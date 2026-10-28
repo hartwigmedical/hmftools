@@ -39,5 +39,52 @@ public class SbxBamUtilsTest
 
         assertEquals(1, duplexIndelIndices.size());
         assertTrue(duplexIndelIndices.contains(41));
+
+        // no leading or trailing zeros
+        ycTagStr = "+10A10I20+";
+
+        duplexIndelIndices = getDuplexIndelIndices(ycTagStr);
+
+        assertEquals(1, duplexIndelIndices.size());
+        assertTrue(duplexIndelIndices.contains(21));
+
+        ycTagStr = "50++0"; // with latest changes, not a legitimate scenario for simplex only, but leave it in for now
+
+        duplexIndelIndices = getDuplexIndelIndices(ycTagStr);
+
+        assertTrue(duplexIndelIndices.isEmpty());
+
+        ycTagStr = "200++";
+
+        duplexIndelIndices = getDuplexIndelIndices(ycTagStr);
+
+        assertTrue(duplexIndelIndices.isEmpty());
+
+        // non-zero 3' overhang
+        ycTagStr = "+10A10I20+20";
+
+        duplexIndelIndices = getDuplexIndelIndices(ycTagStr);
+
+        assertEquals(1, duplexIndelIndices.size());
+        assertTrue(duplexIndelIndices.contains(21));
+
+        // invalid formats
+        ycTagStr = "200--0";
+
+        duplexIndelIndices = getDuplexIndelIndices(ycTagStr);
+
+        assertNull(duplexIndelIndices);
+
+        ycTagStr = "30-200+";
+
+        duplexIndelIndices = getDuplexIndelIndices(ycTagStr);
+
+        assertNull(duplexIndelIndices);
+
+        ycTagStr = "30+200-";
+
+        duplexIndelIndices = getDuplexIndelIndices(ycTagStr);
+
+        assertNull(duplexIndelIndices);
     }
 }
