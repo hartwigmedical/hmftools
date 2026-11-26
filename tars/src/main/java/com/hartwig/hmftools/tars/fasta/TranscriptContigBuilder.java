@@ -24,18 +24,9 @@ public class TranscriptContigBuilder
         List<BaseRegion> spans = sortedExonSpans(transcript);
 
         StringBuilder sequence = new StringBuilder();
-        int previousEnd = -1;
         for(BaseRegion span : spans)
         {
-            if(span.start() <= previousEnd)
-            {
-                throw new IllegalStateException(String.format(
-                        "overlapping exons in transcript %s gene %s: exon [%d,%d] overlaps prior exon ending at %d",
-                        transcript.TransName, gene.GeneId, span.start(), span.end(), previousEnd));
-            }
-
             sequence.append(mRefGenome.getBaseString(gene.Chromosome, span.start(), span.end()));
-            previousEnd = span.end();
         }
 
         return new TranscriptContigResult(
@@ -43,7 +34,7 @@ public class TranscriptContigBuilder
                 spans, sequence.toString());
     }
 
-    // exons are stored by transcription rank; re-sort by genomic start for forward-strand orientation
+    // ensembl stores exons by rank; sort by genomic start
     static List<BaseRegion> sortedExonSpans(final TranscriptData transcript)
     {
         List<ExonData> ordered = new ArrayList<>(transcript.exons());

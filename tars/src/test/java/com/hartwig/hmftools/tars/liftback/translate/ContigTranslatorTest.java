@@ -12,6 +12,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import com.hartwig.hmftools.common.bam.CigarUtils;
@@ -24,6 +25,7 @@ import org.junit.Test;
 
 import htsjdk.samtools.Cigar;
 import htsjdk.samtools.CigarElement;
+import htsjdk.samtools.CigarOperator;
 
 // threeExonContig(), used by most tests below, maps packed contig coordinates to the genome as:
 //
@@ -44,7 +46,7 @@ public class ContigTranslatorTest
         assertEquals(CHR_1, result.chromosome());
         assertEquals(100, result.genomicStart());
         assertEquals("50M", result.genomicCigar().toString());
-        assertTrue(result.impliedIntrons().isEmpty());
+        assertTrue(impliedIntrons(result).isEmpty());
     }
 
     @Test
@@ -55,7 +57,7 @@ public class ContigTranslatorTest
         assertNotNull(result);
         assertEquals(500, result.genomicStart());
         assertEquals("30M", result.genomicCigar().toString());
-        assertTrue(result.impliedIntrons().isEmpty());
+        assertTrue(impliedIntrons(result).isEmpty());
     }
 
     @Test
@@ -67,8 +69,8 @@ public class ContigTranslatorTest
         assertNotNull(result);
         assertEquals(150, result.genomicStart());
         assertEquals("50M100N50M", result.genomicCigar().toString());
-        assertEquals(1, result.impliedIntrons().size());
-        assertEquals(new BaseRegion(200, 299), result.impliedIntrons().get(0));
+        assertEquals(1, impliedIntrons(result).size());
+        assertEquals(new BaseRegion(200, 299), impliedIntrons(result).get(0));
     }
 
     @Test
@@ -80,9 +82,9 @@ public class ContigTranslatorTest
         assertNotNull(result);
         assertEquals(190, result.genomicStart());
         assertEquals("10M100N100M100N20M", result.genomicCigar().toString());
-        assertEquals(2, result.impliedIntrons().size());
-        assertEquals(new BaseRegion(200, 299), result.impliedIntrons().get(0));
-        assertEquals(new BaseRegion(400, 499), result.impliedIntrons().get(1));
+        assertEquals(2, impliedIntrons(result).size());
+        assertEquals(new BaseRegion(200, 299), impliedIntrons(result).get(0));
+        assertEquals(new BaseRegion(400, 499), impliedIntrons(result).get(1));
     }
 
     @Test
@@ -93,7 +95,7 @@ public class ContigTranslatorTest
         assertNotNull(result);
         assertEquals(100, result.genomicStart());
         assertEquals("30M5I20M", result.genomicCigar().toString());
-        assertTrue(result.impliedIntrons().isEmpty());
+        assertTrue(impliedIntrons(result).isEmpty());
     }
 
     @Test
@@ -104,7 +106,7 @@ public class ContigTranslatorTest
         assertNotNull(result);
         assertEquals(100, result.genomicStart());
         assertEquals("30M5D20M", result.genomicCigar().toString());
-        assertTrue(result.impliedIntrons().isEmpty());
+        assertTrue(impliedIntrons(result).isEmpty());
     }
 
     @Test
@@ -116,7 +118,7 @@ public class ContigTranslatorTest
         assertNotNull(result);
         assertEquals(100, result.genomicStart());
         assertEquals("100M", result.genomicCigar().toString());
-        assertTrue(result.impliedIntrons().isEmpty());
+        assertTrue(impliedIntrons(result).isEmpty());
     }
 
     @Test
@@ -239,7 +241,7 @@ public class ContigTranslatorTest
         assertNotNull(small);
         assertEquals(190, small.genomicStart());
         assertEquals("10M100N5D5M", small.genomicCigar().toString());
-        assertEquals(1, small.impliedIntrons().size());
+        assertEquals(1, impliedIntrons(small).size());
 
         ContigTranslateResult large = ContigTranslator.translate(threeExonContig(), 91, cigarFromStr("10M10D5M"));
         assertEquals("10M100N10D5M", large.genomicCigar().toString());
@@ -295,7 +297,7 @@ public class ContigTranslatorTest
         assertEquals(100, result.genomicStart());
         assertFalse(result.genomicCigar().getCigarElements().stream().anyMatch(element -> element.getLength() == 0));
         assertEquals("100M", result.genomicCigar().toString());
-        assertTrue(result.impliedIntrons().isEmpty());
+        assertTrue(impliedIntrons(result).isEmpty());
     }
 
     @Test
@@ -375,5 +377,24 @@ public class ContigTranslatorTest
         ContigTranslator translator = new ContigTranslator(List.of(threeExonContig()));
 
         assertThrows(IllegalStateException.class, () -> translator.liftAlignment("unknown_tx", 1, "10M", 0, true));
+    }
+
+    private static List<BaseRegion> impliedIntrons(final ContigTranslateResult result)
+    {
+        List<BaseRegion> introns = new ArrayList<>();
+        int pos = result.genomicStart();
+        for(CigarElement element : result.genomicCigar().getCigarElements())
+        {
+            if(element.getOperator() == CigarOperator.N)
+            {
+                introns.add(new BaseRegion(pos, pos + element.getLength() - 1));
+            }
+
+            if(element.getOperator().consumesReferenceBases())
+            {
+                pos += element.getLength();
+            }
+        }
+        return introns;
     }
 }

@@ -6,20 +6,24 @@ import com.hartwig.hmftools.tars.liftback.merge.SupplementaryMerger;
 import com.hartwig.hmftools.tars.liftback.overhang.OverhangGate;
 import com.hartwig.hmftools.tars.liftback.select.AlignmentSelector;
 
-// A factory rather than a plain holder because htsjdk's indexed FASTA reader is not thread-safe: each worker gets its
-// own ref genome handle and its own copy of everything holding one.
+import org.jetbrains.annotations.Nullable;
+
+// Built once in TarsApplication and shared by the liftback workers.
+//   - shared: alignment selector, annotation index, supplementary merge config, excluded regions
+//   - per worker: createProcessor() opens a ref genome and builds that worker's processor
 public final class LiftBackResources
 {
     private final AlignmentSelector mAlignmentSelector;
     private final EnsemblAnnotationIndex mEnsemblAnnotationIndex;
     private final String mRefGenomeFile;
     private final SupplementaryConfig mSupplementary;
-    private final ExcludedRegions mExcludedRegions; // nullable: unmaps primaries that land in these regions post-lift
+    @Nullable
+    private final ExcludedRegions mExcludedRegions;
 
     public LiftBackResources(
             final AlignmentSelector alignmentSelector, final EnsemblAnnotationIndex annotationIndex,
             final String refGenomeFile,
-            final SupplementaryConfig supplementary, final ExcludedRegions excludedRegions)
+            final SupplementaryConfig supplementary, @Nullable final ExcludedRegions excludedRegions)
     {
         mAlignmentSelector = alignmentSelector;
         mEnsemblAnnotationIndex = annotationIndex;

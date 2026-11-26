@@ -55,6 +55,38 @@ public final class AlignmentLifter
         return new LiftedRecord(record.getMappingQuality(), 0, 0, alignments);
     }
 
+    private LiftedAlignment liftSelf(final SAMRecord record)
+    {
+        LiftedAlignment lifted = mTranslator.liftAlignment(
+                record.getReferenceName(), record.getAlignmentStart(), record.getCigarString(),
+                getRequiredSamTag(record, NUM_MUTATONS_ATTRIBUTE, SAMRecord::getIntegerAttribute),
+                !record.getReadNegativeStrandFlag());
+        if(lifted == null)
+        {
+            logLiftFailure(record);
+        }
+        return lifted;
+    }
+
+    private void logLiftFailure(final SAMRecord record)
+    {
+        String contig = record.getReferenceName();
+        int pos = record.getAlignmentStart();
+        int readEnd = pos + record.getCigar().getReferenceLength() - 1;
+        String role = record.getSupplementaryAlignmentFlag() ? "supp" : "primary";
+        ContigEntry segment = mTranslator.findSegment(contig, pos);
+
+        if(pos < segment.contigRegion().start() || pos > segment.contigRegion().end())
+        {
+            return;
+        }
+
+        TARS_LOGGER.debug(
+                "lift failed {}: {}:{}-{} {} - segment {} [{}-{}] exons({})",
+                role, contig, pos, readEnd, record.getCigarString(),
+                segment.transName(), segment.contigRegion().start(), segment.contigRegion().end(), segment.exonSpans().size());
+    }
+
     public LiftedRecord liftSupplementary(final SAMRecord record, final OverhangGate overhangGate)
     {
         LiftedAlignment self = liftSelf(record);
@@ -77,38 +109,5 @@ public final class AlignmentLifter
         overhangGate.gatePlacements(alignments, record);
 
         return new LiftedRecord(record.getMappingQuality(), 1, 0, alignments);
-    }
-
-    private LiftedAlignment liftSelf(final SAMRecord record)
-    {
-        LiftedAlignment lifted = mTranslator.liftAlignment(
-                record.getReferenceName(), record.getAlignmentStart(), record.getCigarString(),
-                getRequiredSamTag(record, NUM_MUTATONS_ATTRIBUTE, SAMRecord::getIntegerAttribute),
-                !record.getReadNegativeStrandFlag());
-        if(lifted == null)
-        {
-            logLiftFailure(record);
-        }
-        return lifted;
-    }
-
-    private void logLiftFailure(final SAMRecord record)
-    {
-        String contig = record.getReferenceName();
-        int pos = record.getAlignmentStart();
-        int readEnd = pos + record.getCigar().getReferenceLength() - 1;
-        String role = record.getSupplementaryAlignmentFlag() ? "supp" : "primary";
-        ContigEntry segment = mTranslator.findSegment(contig, pos);
-
-        // findSegment returns the nearest segment for spacer positions.
-        if(pos < segment.contigRegion().start() || pos > segment.contigRegion().end())
-        {
-            return;
-        }
-
-        TARS_LOGGER.debug(
-                "lift failed {}: {}:{}-{} {} - segment {} [{}-{}] exons({})",
-                role, contig, pos, readEnd, record.getCigarString(),
-                segment.transName(), segment.contigRegion().start(), segment.contigRegion().end(), segment.exonSpans().size());
     }
 }

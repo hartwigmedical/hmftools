@@ -11,36 +11,11 @@ import java.util.List;
 
 import org.junit.Test;
 
-// The placement invariant: a record has placements and a chosen one among them, or neither.
 public class LiftedRecordTest
 {
     private static LiftedRecord resolved(final int primaryIndex, final List<LiftedAlignment> alignments)
     {
         return new LiftedRecord(60, 1, primaryIndex, alignments);
-    }
-
-    @Test(expected = IllegalArgumentException.class)
-    public void testResolvedWithoutPlacementRejected()
-    {
-        resolved(LiftedRecord.NO_PRIMARY, List.of(selfAlignment(CHR_1, 1000, "50M")));
-    }
-
-    @Test(expected = IllegalArgumentException.class)
-    public void testResolvedWithoutAlignmentsRejected()
-    {
-        resolved(0, List.of());
-    }
-
-    @Test(expected = IllegalArgumentException.class)
-    public void testPrimaryIndexPastEndRejected()
-    {
-        resolved(2, List.of(selfAlignment(CHR_1, 1000, "50M")));
-    }
-
-    @Test(expected = IllegalArgumentException.class)
-    public void testAlignmentsWithoutAChosenPlacementRejected()
-    {
-        new LiftedRecord(0, 0, LiftedRecord.NO_PRIMARY, List.of(selfAlignment(CHR_1, 1000, "50M")));
     }
 
     @Test

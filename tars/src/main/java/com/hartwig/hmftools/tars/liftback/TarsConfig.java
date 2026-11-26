@@ -4,6 +4,7 @@ import static com.hartwig.hmftools.common.bamops.BamToolName.BAMTOOL_PATH;
 import static com.hartwig.hmftools.common.genome.refgenome.RefGenomeSource.REF_GENOME;
 import static com.hartwig.hmftools.common.genome.refgenome.RefGenomeSource.addRefGenomeFile;
 import static com.hartwig.hmftools.common.genome.refgenome.RefGenomeSource.addRefGenomeVersion;
+import static com.hartwig.hmftools.common.perf.TaskExecutor.THREADS;
 import static com.hartwig.hmftools.common.perf.TaskExecutor.addThreadOptions;
 import static com.hartwig.hmftools.common.perf.TaskExecutor.parseThreads;
 import static com.hartwig.hmftools.common.utils.config.CommonConfig.SAMPLE;
@@ -11,7 +12,6 @@ import static com.hartwig.hmftools.common.utils.config.CommonConfig.SAMPLE_DESC;
 import static com.hartwig.hmftools.common.utils.config.ConfigUtils.CONFIG_FILE_DELIM;
 import static com.hartwig.hmftools.common.utils.config.ConfigUtils.addLoggingOptions;
 import static com.hartwig.hmftools.common.utils.file.FileDelimiters.BAM_EXTENSION;
-import static com.hartwig.hmftools.common.utils.file.FileDelimiters.TSV_EXTENSION;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.OUTPUT_ID;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.addOutputOptions;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.checkCreateOutputDir;
@@ -19,8 +19,8 @@ import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.parseOutput
 import static com.hartwig.hmftools.tars.common.TarsConstants.FILE_ID;
 import static com.hartwig.hmftools.tars.common.TarsConstants.MAX_IMPLIED_INTRON_LENGTH;
 import static com.hartwig.hmftools.tars.common.TarsConstants.MAX_SUPP_MERGES;
-import static com.hartwig.hmftools.tars.common.TarsConstants.MAX_SUPP_READ_OVERLAP;
 import static com.hartwig.hmftools.tars.common.TarsConstants.MIN_IMPLIED_INTRON_LENGTH;
+import static com.hartwig.hmftools.tars.common.TarsConstants.SUPP_MERGE_MAX_OVERLAP_BASES;
 
 import java.util.Arrays;
 import java.util.List;
@@ -39,14 +39,11 @@ public class TarsConfig
     public static final String CONTIG_SIDECAR = "contig_sidecar";
     public static final String CONTIG_SIDECAR_DESC = "Contig sidecar TSV from SpliceFastaBuilder";
 
-    // Supplementary merge always runs; these expose its implied-intron bounds for the FP/yield tradeoff.
     public static final String SUPP_IMPLIED_MIN_INTRON_LENGTH = "supp_implied_min_intron_length";
     public static final String SUPP_IMPLIED_MAX_INTRON_LENGTH = "supp_implied_max_intron_length";
 
     public static final String RNA_UNMAP_REGIONS = "rna_unmap_regions";
-    public static final String RNA_UNMAP_REGIONS_DESC =
-            "Curated excluded regions (Chromosome/PosStart/PosEnd), e.g. RNA rRNA / 7SL / multi-map zones; "
-                    + "a read lifting into any region is excluded post-lift (primary unmapped, supplementaries dropped)";
+    public static final String RNA_UNMAP_REGIONS_DESC = "RNA regions to unmap reads after lift-back, see Isofox README";
 
     public final String SampleId;
     public final List<String> InputBams;
@@ -70,8 +67,7 @@ public class TarsConfig
                 configBuilder.getInteger(SUPP_IMPLIED_MIN_INTRON_LENGTH),
                 configBuilder.getInteger(SUPP_IMPLIED_MAX_INTRON_LENGTH),
                 MAX_SUPP_MERGES,
-                false,
-                MAX_SUPP_READ_OVERLAP);
+                SUPP_MERGE_MAX_OVERLAP_BASES);
         RnaUnmapRegionsFile = configBuilder.getValue(RNA_UNMAP_REGIONS);
         OutputDir = parseOutputDir(configBuilder);
         OutputId = configBuilder.getValue(OUTPUT_ID);
@@ -84,13 +80,22 @@ public class TarsConfig
                     "missing config: outputDir(%s) bamTool(%s)", OutputDir != null, BamToolPath != null));
         }
 
+        if(BamToolName.fromPath(BamToolPath) != BamToolName.SAMTOOLS)
+        {
+            throw new IllegalStateException(String.format("%s must be samtools: %s", BAMTOOL_PATH, BamToolPath));
+        }
+
         if(!checkCreateOutputDir(OutputDir))
         {
             throw new IllegalStateException(String.format("failed to create output directory: %s", OutputDir));
         }
+
+        if(Threads < 1)
+        {
+            throw new IllegalStateException(String.format("%s must be >= 1", THREADS));
+        }
     }
 
-    // common output stem; also namespaces the per-worker shard files so repeated runs into one dir don't clobber each other
     public String filePrefix()
     {
         String prefix = OutputDir + SampleId + "." + FILE_ID;
@@ -107,11 +112,6 @@ public class TarsConfig
         return filePrefix() + (stage != null ? "." + stage : "") + BAM_EXTENSION;
     }
 
-    public String formUnsortedBam() { return formBamFilename("unsorted"); }
-
-    public String formOutputBam() { return formBamFilename(null); }
-
-    public String formSummaryFile() { return filePrefix() + ".summary" + TSV_EXTENSION; }
 
     public static void registerConfig(final ConfigBuilder configBuilder)
     {

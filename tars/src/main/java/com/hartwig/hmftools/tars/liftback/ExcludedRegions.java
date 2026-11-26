@@ -1,8 +1,5 @@
 package com.hartwig.hmftools.tars.liftback;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -16,13 +13,7 @@ public final class ExcludedRegions
 
     ExcludedRegions(final Map<String, List<BaseRegion>> regionsByChromosome)
     {
-        mRegionsByChromosome = new HashMap<>();
-        for(Map.Entry<String, List<BaseRegion>> entry : regionsByChromosome.entrySet())
-        {
-            List<BaseRegion> regions = new ArrayList<>(entry.getValue());
-            Collections.sort(regions);
-            mRegionsByChromosome.put(entry.getKey(), regions);
-        }
+        mRegionsByChromosome = regionsByChromosome;
     }
 
     public static ExcludedRegions load(final String filename)
@@ -43,7 +34,6 @@ public final class ExcludedRegions
             return false;
         }
 
-        // last region starting at or before posEnd; the start<=posEnd guard covers the "all regions after" case.
         BaseRegion region = regions.get(BaseRegion.binarySearch(posEnd, regions));
         return region.start() <= posEnd && region.end() >= posStart;
     }

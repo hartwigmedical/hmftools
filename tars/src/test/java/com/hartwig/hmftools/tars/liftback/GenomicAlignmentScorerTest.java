@@ -95,16 +95,6 @@ public class GenomicAlignmentScorerTest
     }
 
     @Test
-    public void testZeroLengthAlignedBlockIsSkipped()
-    {
-        GenomicAlignmentScorer scorer = new GenomicAlignmentScorer(genome().asRefGenome());
-        SAMRecord record = primaryRecord(CHR_1, 100, "10M");
-        record.setReadBases(bases("A".repeat(10)));
-
-        assertEquals(10, scorer.scoreRecord(refAlt(CHR_1, 100, "5M0M5M", true), record));
-    }
-
-    @Test
     public void testCigarNeedingMoreBasesThanTheReadIsRejected()
     {
         GenomicAlignmentScorer scorer = new GenomicAlignmentScorer(genome().asRefGenome());

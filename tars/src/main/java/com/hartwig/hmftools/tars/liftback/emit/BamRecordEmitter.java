@@ -27,6 +27,8 @@ import com.hartwig.hmftools.tars.liftback.LiftBackStats;
 import com.hartwig.hmftools.tars.liftback.LiftedAlignment;
 import com.hartwig.hmftools.tars.liftback.LiftedRecord;
 
+import org.jetbrains.annotations.Nullable;
+
 import htsjdk.samtools.Cigar;
 import htsjdk.samtools.CigarElement;
 import htsjdk.samtools.SAMRecord;
@@ -36,11 +38,12 @@ import htsjdk.samtools.util.SequenceUtil;
 public final class BamRecordEmitter
 {
     private final RefGenomeInterface mRefGenome;
+    @Nullable
     private final ExcludedRegions mExcludedRegions;
     private final LiftBackStats mStats;
 
     public BamRecordEmitter(
-            final RefGenomeInterface refGenome, final ExcludedRegions excludedRegions, final LiftBackStats stats)
+            final RefGenomeInterface refGenome, @Nullable final ExcludedRegions excludedRegions, final LiftBackStats stats)
     {
         mRefGenome = refGenome;
         mExcludedRegions = excludedRegions;
@@ -57,13 +60,8 @@ public final class BamRecordEmitter
             return;
         }
 
-        SAMRecord primary = records.get(0);
-        LiftedRecord primaryResult = liftedRecords.get(0);
-        boolean finalPrimaryUnmapped = primaryUnmapped || willBeUnmapped(primary, primaryResult);
-        boolean[] willEmit = computeWillEmit(records, liftedRecords, absorbedSupplementaries, finalPrimaryUnmapped);
+        boolean[] willEmit = computeWillEmit(records, liftedRecords, absorbedSupplementaries, !liftedRecords.get(0).hasPlacement());
 
-        // Apply every final placement before building any SA tag, so SA entries take coordinates, cigar, strand, MAPQ and
-        // refreshed NM from the records that are emitted.
         for(int i = 0; i < records.size(); ++i)
         {
             if(!willEmit[i])
@@ -73,11 +71,10 @@ public final class BamRecordEmitter
 
             SAMRecord record = records.get(i);
             LiftedRecord result = liftedRecords.get(i);
-            boolean unmapDecided = primaryUnmapped && record == primary;
             if(!record.isSecondaryOrSupplementary() && !record.getReadUnmappedFlag())
             {
                 ++mStats.PrimariesSeen;
-                if(!result.hasPlacement() && !unmapDecided)
+                if(!result.hasPlacement() && !primaryUnmapped)
                 {
                     ++mStats.LiftFailed;
                 }
@@ -94,9 +91,15 @@ public final class BamRecordEmitter
         {
             if(willEmit[i])
             {
-                writeRecord(records, willEmit, i, primary, matePair, consumer);
+                writeRecord(records, willEmit, i, matePair, consumer);
             }
         }
+    }
+
+    public static boolean exceedsMappingCap(final SAMRecord record, final LiftedRecord result)
+    {
+        return record.getMappingQuality() == 0 && result.numXaAlts() == 0 && result.hasPlacement()
+                && !result.primaryAlignment().fromTxContig();
     }
 
     private boolean[] computeWillEmit(
@@ -146,25 +149,11 @@ public final class BamRecordEmitter
         return !excludes(result);
     }
 
-    private static void writeRecord(
-            final List<SAMRecord> records, final boolean[] willEmit, final int recordIndex, final SAMRecord primary,
-            final LiftedMatePair matePair, final Consumer<SAMRecord> consumer)
+    public boolean excludes(final LiftedRecord result)
     {
-        SAMRecord record = records.get(recordIndex);
-        if(record.getReadUnmappedFlag())
-        {
-            matePair.patchMateFields(record);
-            if(record == primary)
-            {
-                consumer.accept(record);
-            }
-            return;
-        }
-
-        String saTag = SaTagRewriter.buildForRecord(records, willEmit, primary, recordIndex);
-        record.setAttribute(SUPPLEMENTARY_ATTRIBUTE, saTag);
-        matePair.patchMateFields(record);
-        consumer.accept(record);
+        return mExcludedRegions != null && result.hasPlacement()
+                && mExcludedRegions.excludes(
+                result.finalChromosome(), result.finalPos(), result.primaryAlignment().alignedEnd());
     }
 
     static void applyResultToRecord(final SAMRecord record, final LiftedRecord result, final LiftedMatePair matePair)
@@ -219,24 +208,6 @@ public final class BamRecordEmitter
         }
     }
 
-    static boolean willBeUnmapped(final SAMRecord record, final LiftedRecord result)
-    {
-        return !result.hasPlacement() || exceedsMappingCap(record, result);
-    }
-
-    public static boolean exceedsMappingCap(final SAMRecord record, final LiftedRecord result)
-    {
-        return record.getMappingQuality() == 0 && result.numXaAlts() == 0 && result.hasPlacement()
-                && !result.primaryAlignment().fromTxContig();
-    }
-
-    public boolean excludes(final LiftedRecord result)
-    {
-        return mExcludedRegions != null && result.hasPlacement()
-                && mExcludedRegions.excludes(
-                result.finalChromosome(), result.finalPos(), result.primaryAlignment().alignedEnd());
-    }
-
     private void refreshNmDropMd(final SAMRecord record)
     {
         record.setAttribute(MISMATCHES_AND_DELETIONS_ATTRIBUTE, null);
@@ -283,10 +254,26 @@ public final class BamRecordEmitter
                 case S:
                     readIndex += length;
                     break;
-                case P:
-                    break;
             }
         }
         return editDistance;
+    }
+
+    private static void writeRecord(
+            final List<SAMRecord> records, final boolean[] willEmit, final int recordIndex,
+            final LiftedMatePair matePair, final Consumer<SAMRecord> consumer)
+    {
+        SAMRecord record = records.get(recordIndex);
+        if(record.getReadUnmappedFlag())
+        {
+            matePair.patchMateFields(record);
+            consumer.accept(record);
+            return;
+        }
+
+        String saTag = SaTagRewriter.buildForRecord(records, willEmit, recordIndex);
+        record.setAttribute(SUPPLEMENTARY_ATTRIBUTE, saTag);
+        matePair.patchMateFields(record);
+        consumer.accept(record);
     }
 }

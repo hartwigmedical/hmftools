@@ -16,10 +16,8 @@ import org.jetbrains.annotations.Nullable;
 
 import htsjdk.samtools.SAMRecord;
 
-// Scoped to a single name group, so the pair is two slots rather than a keyed cache.
 public record LiftedMatePair(@Nullable LiftedRecord firstInPair, @Nullable LiftedRecord secondInPair)
 {
-    // null until the mate has been lifted: /1 is decided before /2 exists, so it sees no mate.
     @Nullable
     public LiftedRecord mateOf(final boolean firstOfPair)
     {
@@ -36,11 +34,8 @@ public record LiftedMatePair(@Nullable LiftedRecord firstInPair, @Nullable Lifte
         record.setMappingQuality(0);
         record.setProperPairFlag(false);
         record.setInferredInsertSize(0);
-        if(!record.isSecondaryOrSupplementary())
-        {
-            String chromosome = originalChromosome.replaceAll(UNMAPP_COORDS_DELIM, "");
-            record.setAttribute(UNMAP_ATTRIBUTE, chromosome + UNMAPP_COORDS_DELIM + originalPosition);
-        }
+        String chromosome = originalChromosome.replaceAll(UNMAPP_COORDS_DELIM, "");
+        record.setAttribute(UNMAP_ATTRIBUTE, chromosome + UNMAPP_COORDS_DELIM + originalPosition);
 
         if(mate != null && mate.hasPlacement())
         {
@@ -68,6 +63,20 @@ public record LiftedMatePair(@Nullable LiftedRecord firstInPair, @Nullable Lifte
         {
             record.setAttribute(SUPPLEMENTARY_ATTRIBUTE, null);
         }
+    }
+
+    private static void clearReadCoordinates(final SAMRecord record)
+    {
+        record.setAlignmentStart(NO_POSITION);
+        record.setReferenceIndex(NO_CHROMOSOME_INDEX);
+        record.setReferenceName(NO_CHROMOSOME_NAME);
+    }
+
+    private static void clearMateCoordinates(final SAMRecord record)
+    {
+        record.setMateAlignmentStart(NO_POSITION);
+        record.setMateReferenceIndex(NO_CHROMOSOME_INDEX);
+        record.setMateReferenceName(NO_CHROMOSOME_NAME);
     }
 
     public void patchMateFields(final SAMRecord record)
@@ -111,20 +120,6 @@ public record LiftedMatePair(@Nullable LiftedRecord firstInPair, @Nullable Lifte
         }
     }
 
-    private static void clearReadCoordinates(final SAMRecord record)
-    {
-        record.setAlignmentStart(NO_POSITION);
-        record.setReferenceIndex(NO_CHROMOSOME_INDEX);
-        record.setReferenceName(NO_CHROMOSOME_NAME);
-    }
-
-    private static void clearMateCoordinates(final SAMRecord record)
-    {
-        record.setMateAlignmentStart(NO_POSITION);
-        record.setMateReferenceIndex(NO_CHROMOSOME_INDEX);
-        record.setMateReferenceName(NO_CHROMOSOME_NAME);
-    }
-
     private static void applyMappedMate(final SAMRecord record, final LiftedRecord mate)
     {
         record.setMateUnmappedFlag(false);
@@ -152,8 +147,6 @@ public record LiftedMatePair(@Nullable LiftedRecord firstInPair, @Nullable Lifte
         record.setInferredInsertSize(computeInferredInsertSize(record, mate));
     }
 
-    // TLEN: signed distance between mates' 5' ends, +/-1 so the leftmost-5' mate is positive. Using 5' ends rather than
-    // alignment start fixes the sign for same-start pairs and the magnitude when softclips extend an end.
     static int computeInferredInsertSize(final SAMRecord record, final LiftedRecord mate)
     {
         int readFivePrime = record.getReadNegativeStrandFlag() ? record.getAlignmentEnd() : record.getAlignmentStart();

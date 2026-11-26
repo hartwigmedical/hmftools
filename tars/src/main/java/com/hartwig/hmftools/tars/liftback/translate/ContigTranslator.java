@@ -26,12 +26,8 @@ import htsjdk.samtools.Cigar;
 import htsjdk.samtools.CigarElement;
 import htsjdk.samtools.CigarOperator;
 
-// Translates a transcript-contig alignment (pos + cigar) to genome coordinates, re-inserting introns as N gaps.
-// Holds the sidecar segments per alt contig so a position resolves to its owning transcript first; translate() is the
-// coordinate walk on its own and needs no index.
 public final class ContigTranslator
 {
-    // sorted by contigStart for binary search back to the owning transcript.
     private final Map<String, List<ContigEntry>> mSegmentsByAltContig;
 
     public ContigTranslator(final List<ContigEntry> entries)
@@ -52,14 +48,11 @@ public final class ContigTranslator
         return mSegmentsByAltContig.keySet();
     }
 
-    // Lifts one placement to genomic coordinates. Returns null for an unknown alt contig or a position outside any
-    // transcript; ref-genome placements pass through unchanged.
     public LiftedAlignment liftAlignment(
             final String contig, final int pos, final String cigarStr, final int nm, final boolean forwardStrand)
     {
         if(!mSegmentsByAltContig.containsKey(contig))
         {
-            // an unknown alt contig must not pass through as ref - that would leak _tx contig names into the BAM.
             if(contig.endsWith(ALT_CONTIG_SUFFIX))
             {
                 throw new IllegalStateException(String.format("alt contig(%s) missing from the sidecar", contig));
@@ -81,37 +74,6 @@ public final class ContigTranslator
                 true, forwardStrand, Orientation.fromByte((byte) entry.strand()));
     }
 
-    public List<LiftedAlignment> liftXaAlignments(final String xaTag)
-    {
-        List<LiftedAlignment> lifted = new ArrayList<>();
-        if(xaTag == null)
-        {
-            return lifted;
-        }
-
-        Set<AlignmentKey> seenKeys = new HashSet<>();
-        for(String entry : xaTag.split(";"))
-        {
-            String[] fields = entry.split(",");
-            if(fields.length != 4)
-            {
-                throw new IllegalStateException(String.format("malformed XA(%s) entry(%s)", xaTag, entry));
-            }
-
-            int signedPosition = Integer.parseInt(fields[1]);
-            LiftedAlignment alignment = liftAlignment(
-                    fields[0], Math.abs(signedPosition), fields[2], Integer.parseInt(fields[3]), signedPosition >= 0);
-            if(alignment != null && seenKeys.add(alignment.key()))
-            {
-                lifted.add(alignment);
-            }
-        }
-
-        return lifted;
-    }
-
-    // Segment owning altPos, or null when the contig is unknown. A spacer or leading-overhang position resolves to the
-    // nearest segment so the overhang clamp can salvage it.
     ContigEntry findSegment(final String altContig, final int altPos)
     {
         List<ContigEntry> segments = mSegmentsByAltContig.get(altContig);
@@ -133,8 +95,6 @@ public final class ContigTranslator
         return segment;
     }
 
-    // index of the last segment with contigStart <= altPos, or 0 when altPos precedes the first. Mirrors
-    // BaseRegion.binarySearch, which cannot be applied directly since segments are ContigEntry.
     private static int floorIndexByContigStart(final List<ContigEntry> segments, final int altPos)
     {
         int low = 0;
@@ -205,7 +165,6 @@ public final class ContigTranslator
         throw new IllegalStateException(String.format("localPos(%d) beyond exon length(%d)", localPos, exonLengthSoFar));
     }
 
-    // Walks the clamped contig-space CIGAR, emitting an N at every exon boundary crossed.
     private static ContigTranslateResult walkCigarToGenome(
             final ContigEntry contig, final List<BaseRegion> spans, final SpanLocation start, final Cigar cigar)
     {
@@ -260,7 +219,6 @@ public final class ContigTranslator
                 new Cigar(normalize(outElements)));
     }
 
-    // A D straddling an exon boundary lifts as xD nN yD; folding the small flanking Ds into the N preserves both spans.
     static List<CigarElement> mergeDeletionsIntoSplice(final List<CigarElement> elements)
     {
         if(elements.size() < 3)
@@ -281,8 +239,6 @@ public final class ContigTranslator
 
             int splicedLength = element.getLength();
 
-            // Absorb only while an aligned block still flanks that side of the splice. Absorbing a terminal deletion
-            // would leave the N at the end of the cigar, which downstream reads as a junction with no exon beside it.
             if(result.size() >= 2 && isAbsorbableDeletion(result.get(result.size() - 1))
                     && isMatchOrEqualOp(result.get(result.size() - 2).getOperator()))
             {
@@ -314,8 +270,36 @@ public final class ContigTranslator
         return element.getOperator() == CigarOperator.D && element.getLength() <= MAX_MERGED_DELETION_BP;
     }
 
+    public List<LiftedAlignment> liftXaAlignments(final String xaTag)
+    {
+        List<LiftedAlignment> lifted = new ArrayList<>();
+        if(xaTag == null)
+        {
+            return lifted;
+        }
+
+        Set<AlignmentKey> seenKeys = new HashSet<>();
+        for(String entry : xaTag.split(";"))
+        {
+            String[] fields = entry.split(",");
+            if(fields.length != 4)
+            {
+                throw new IllegalStateException(String.format("malformed XA(%s) entry(%s)", xaTag, entry));
+            }
+
+            int signedPosition = Integer.parseInt(fields[1]);
+            LiftedAlignment alignment = liftAlignment(
+                    fields[0], Math.abs(signedPosition), fields[2], Integer.parseInt(fields[3]), signedPosition >= 0);
+            if(alignment != null && seenKeys.add(alignment.key()))
+            {
+                lifted.add(alignment);
+            }
+        }
+
+        return lifted;
+    }
+
     private record SpanLocation(int spanIndex, int genomicPos)
     {
     }
-
 }

@@ -26,8 +26,9 @@ import com.hartwig.hmftools.tars.fasta.TranscriptContigBuilder.TranscriptContigR
 // builds one contig sequence per chromosome (trans1 + N-spacer + trans2 + ...) plus a sidecar file for liftback
 public class SpliceFastaBuilder
 {
-    // N-padding between transcripts on the same alt contig
+    // N-padding between transcripts on the same alt contig, longer than any read so no alignment spans two transcripts
     private static final int SPACER_LENGTH = 500;
+
     private static final String TRANSCRIPT_CONTIGS_FILE_ID = ".fasta";
     private static final String CONTIG_MAPPINGS_FILE_ID = ".rna_contigs_mappings.tsv";
 
@@ -45,6 +46,8 @@ public class SpliceFastaBuilder
 
     public void run()
     {
+        TARS_LOGGER.info("starting SpliceFastaBuilder");
+
         long startTimeMs = System.currentTimeMillis();
 
         RefGenomeSource refGenome = RefGenomeSource.loadRefGenome(mConfig.RefGenomeFile);
@@ -53,12 +56,28 @@ public class SpliceFastaBuilder
             throw new IllegalStateException(String.format("failed to load ref genome: %s", mConfig.RefGenomeFile));
         }
 
+        loadEnsemblCache();
+
+        List<ContigEntry> contigEntries = writeTranscriptFasta(refGenome);
+
+        ContigSidecar.write(mConfig.formFilename(CONTIG_MAPPINGS_FILE_ID), contigEntries);
+
+        TARS_LOGGER.info("SpliceFastaBuilder complete, mins({})", runTimeMinsStr(startTimeMs));
+    }
+
+    private void loadEnsemblCache()
+    {
         TARS_LOGGER.info("loading ensembl cache from {}", mConfig.EnsemblDataDir);
         mEnsemblDataCache.setRequiredData(true, false, false, false); // exons only
-        mEnsemblDataCache.load(false);
+        if(!mEnsemblDataCache.load(false))
+        {
+            throw new IllegalStateException(String.format("failed to load ensembl data cache: %s", mConfig.EnsemblDataDir));
+        }
+    }
 
+    private List<ContigEntry> writeTranscriptFasta(final RefGenomeSource refGenome)
+    {
         String fastaFile = mConfig.formFilename(TRANSCRIPT_CONTIGS_FILE_ID);
-        String mappingsFile = mConfig.formFilename(CONTIG_MAPPINGS_FILE_ID);
 
         TranscriptContigBuilder builder = new TranscriptContigBuilder(refGenome);
 
@@ -91,9 +110,7 @@ public class SpliceFastaBuilder
                 "wrote {} transcript contigs to {} (skipped {} single-exon)",
                 contigsWritten, fastaFile, mSkippedSingleExon);
 
-        ContigSidecar.write(mappingsFile, contigEntries);
-
-        TARS_LOGGER.info("SpliceFastaBuilder complete, mins({})", runTimeMinsStr(startTimeMs));
+        return contigEntries;
     }
 
     private List<TranscriptContigResult> buildChromosomeTranscripts(
@@ -114,8 +131,7 @@ public class SpliceFastaBuilder
 
             for(TranscriptData transcript : transcripts)
             {
-                // single-exon transcripts have no junctions, so no contig; record the exon as an annotation-only
-                // row so the liftback exon index covers the full ensembl cache
+                // added to sidecar so liftback does not need ensembl cache
                 if(transcript.exons().size() < 2)
                 {
                     ++mSkippedSingleExon;
@@ -127,7 +143,6 @@ public class SpliceFastaBuilder
                 {
                     TranscriptContigResult result = builder.build(gene, transcript);
 
-                    // an all-N sequence cannot be aligned to, so no contig; keep its exons as annotation only
                     if(result.sequence().chars().allMatch(c -> c == 'N' || c == 'n'))
                     {
                         contigEntries.add(ContigEntry.annotationOnly(

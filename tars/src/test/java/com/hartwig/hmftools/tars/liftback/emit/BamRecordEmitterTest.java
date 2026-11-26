@@ -101,32 +101,29 @@ public class BamRecordEmitterTest
     }
 
     @Test
-    public void testWillBeUnmapped()
+    public void testExceedsMappingCap()
     {
         AlignmentSelector selector = new AlignmentSelector(
                 List.of(threeExonContig()), EnsemblAnnotationIndex.fromContigEntries(List.of(threeExonContig())));
 
-        SAMRecord unliftable = unmappedRecord();
-        assertTrue(BamRecordEmitter.willBeUnmapped(unliftable, resolve(selector, unliftable, EMPTY_REF_GENOME)));
-
         SAMRecord clean = newRecord(TX_CONTIG, 51, "100M");
-        assertFalse(BamRecordEmitter.willBeUnmapped(clean, resolve(selector, clean, EMPTY_REF_GENOME)));
+        assertFalse(BamRecordEmitter.exceedsMappingCap(clean, resolve(selector, clean, EMPTY_REF_GENOME)));
 
         SAMRecord overCap = newRecord(CHR_1, 1000, "100M");
         overCap.setMappingQuality(0);
-        assertTrue(BamRecordEmitter.willBeUnmapped(overCap, resolve(selector, overCap, EMPTY_REF_GENOME)));
+        assertTrue(BamRecordEmitter.exceedsMappingCap(overCap, resolve(selector, overCap, EMPTY_REF_GENOME)));
 
         // Transcript hits may collapse to one genomic locus, so the genomic over-cap rule does not apply.
         SAMRecord txOverCap = newRecord(TX_CONTIG, 51, "100M");
         txOverCap.setMappingQuality(0);
-        assertFalse(BamRecordEmitter.willBeUnmapped(txOverCap, resolve(selector, txOverCap, EMPTY_REF_GENOME)));
+        assertFalse(BamRecordEmitter.exceedsMappingCap(txOverCap, resolve(selector, txOverCap, EMPTY_REF_GENOME)));
 
         SAMRecord multimapper = newRecord(TX_CONTIG, 51, "100M");
         multimapper.setMappingQuality(0);
         multimapper.setAttribute("XA", CHR_1 + ",+5000,100M,0;");
         multimapper.setReadBases(TarsTestFixtures.bases("A".repeat(100)));
         RefGenomeInterface ref = new TarsTestFixtures.TestGenome().with(CHR_1, 5200, 'A').asRefGenome();
-        assertFalse(BamRecordEmitter.willBeUnmapped(multimapper, resolve(selector, multimapper, ref)));
+        assertFalse(BamRecordEmitter.exceedsMappingCap(multimapper, resolve(selector, multimapper, ref)));
     }
 
     @Test
@@ -325,13 +322,5 @@ public class BamRecordEmitterTest
         BamRecordEmitter.applyResultToRecord(record, resolve(selector, record, EMPTY_REF_GENOME), new LiftedMatePair(null, null));
 
         assertEquals(Integer.valueOf(100), record.getIntegerAttribute("AS"));
-    }
-
-    private static SAMRecord unmappedRecord()
-    {
-        SAMRecord record = new SAMRecord(new SAMFileHeader());
-        record.setReadName("u");
-        record.setReadUnmappedFlag(true);
-        return record;
     }
 }

@@ -7,15 +7,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 
-import com.hartwig.hmftools.common.bam.CigarUtils;
-
-import htsjdk.samtools.Cigar;
 import htsjdk.samtools.SAMFileHeader;
 import htsjdk.samtools.SAMFileWriter;
 import htsjdk.samtools.SAMFileWriterFactory;
 import htsjdk.samtools.SAMRecord;
 
-// Owns its processor and ref genome handle so nothing serialises across workers.
+// Runs one LiftBackGroupProcessor on its own thread; TarsApplication starts one per thread.
+//   - in: read chunks from ShardedChunkProducer, split here into read-name groups
+//   - out: lifted records to its own unsorted shard BAM, concatenated and sorted by TarsApplication at the end
 public class LiftBackWorker extends Thread
 {
     private final BlockingQueue<List<SAMRecord>> mQueue;
@@ -31,8 +30,6 @@ public class LiftBackWorker extends Thread
         mShardWriter = new SAMFileWriterFactory().makeBAMWriter(header, false, new File(shardBam));
     }
 
-    // counters are incremented on the pre-lift record so they count inputs not emitted records; read by TarsApplication
-    // only after the worker threads join
     public LiftBackStats stats() { return mProcessor.stats(); }
 
     @Override
@@ -68,46 +65,13 @@ public class LiftBackWorker extends Thread
             String name = record.getReadName();
             if(currentName != null && !name.equals(currentName))
             {
-                mProcessor.processNameGroup(group, this::write);
+                mProcessor.processNameGroup(group, mShardWriter::addAlignment);
                 group.clear();
             }
             group.add(record);
             currentName = name;
         }
 
-        mProcessor.processNameGroup(group, this::write);
-    }
-
-    private void write(final SAMRecord record)
-    {
-        sanitizeForOutput(record);
-        mShardWriter.addAlignment(record);
-    }
-
-    // htsjdk and REDUX reject zero-length CIGAR elements or a SEQ length that disagrees with the CIGAR. Normalise safe
-    // structural noise, but fail on a length mismatch rather than inventing an alignment that the input did not support.
-    static void sanitizeForOutput(final SAMRecord record)
-    {
-        if(record.getReadUnmappedFlag())
-        {
-            return;
-        }
-
-        Cigar cigar = record.getCigar();
-        Cigar cleaned = CigarUtils.normalize(cigar);
-
-        int seqLength = record.getReadLength();
-
-        if(cleaned.getReadLength() != seqLength)
-        {
-            throw new IllegalStateException(String.format(
-                    "read(%s) SEQ length(%d) disagrees with CIGAR(%s) read length(%d)",
-                    record.getReadName(), seqLength, cleaned, cleaned.getReadLength()));
-        }
-
-        if(!cleaned.equals(cigar))
-        {
-            record.setCigar(cleaned);
-        }
+        mProcessor.processNameGroup(group, mShardWriter::addAlignment);
     }
 }

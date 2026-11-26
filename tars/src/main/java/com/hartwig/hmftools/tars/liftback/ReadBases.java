@@ -2,7 +2,6 @@ package com.hartwig.hmftools.tars.liftback;
 
 import com.hartwig.hmftools.common.codon.Nucleotides;
 
-// Built per record on one worker thread, so the lazily filled reverse complement needs no synchronisation.
 public final class ReadBases
 {
     private final byte[] mBases;

@@ -4,7 +4,9 @@ import static com.hartwig.hmftools.common.bam.SamRecordUtils.NO_CHROMOSOME_NAME;
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.SUPPLEMENTARY_ATTRIBUTE;
 import static com.hartwig.hmftools.common.test.GeneTestUtils.CHR_1;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.TX_CONTIG;
+import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.assertValidCigar;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.bases;
+import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.junctionIndex;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.pairedUnmappedRecord;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.primaryRecord;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.refGenome;
@@ -22,7 +24,6 @@ import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -32,7 +33,6 @@ import com.hartwig.hmftools.common.region.BaseRegion;
 import com.hartwig.hmftools.common.region.ChrBaseRegion;
 import com.hartwig.hmftools.tars.liftback.TarsTestFixtures.TestGenome;
 import com.hartwig.hmftools.tars.liftback.merge.SupplementaryMerger;
-import com.hartwig.hmftools.tars.liftback.merge.SupplementaryMerger.RejectReason;
 import com.hartwig.hmftools.tars.liftback.overhang.OverhangGate;
 import com.hartwig.hmftools.tars.liftback.select.AlignmentSelector;
 
@@ -61,6 +61,11 @@ public class LiftBackGroupProcessorTest
     {
         List<SAMRecord> emitted = new ArrayList<>();
         processor(supplementaryMerger, refGenome, excludedRegions).processNameGroup(group, emitted::add);
+
+        for(SAMRecord record : emitted)
+        {
+            assertValidCigar(record);
+        }
         return emitted;
     }
 
@@ -71,17 +76,14 @@ public class LiftBackGroupProcessorTest
 
     private static ExcludedRegions excludedRegion(final String chromosome, final int start, final int end)
     {
-        // mutable: the ExcludedRegions ctor sorts the list in place
-        Map<String, List<BaseRegion>> regions = new HashMap<>();
-        regions.put(chromosome, new ArrayList<>(List.of(new BaseRegion(start, end))));
-        return new ExcludedRegions(regions);
+        return new ExcludedRegions(Map.of(chromosome, List.of(new BaseRegion(start, end))));
     }
 
     // a non-null merger activates the AS-unmap gate, but with no annotated junctions it cannot improve any primary
     private static SupplementaryMerger noopSupplementary()
     {
         return new SupplementaryMerger(
-                EnsemblAnnotationIndex.fromJunctions(Collections.emptySet()), refGenome(CHR_1, REF_BASES), supplementaryConfig());
+                junctionIndex(Collections.emptySet()), refGenome(CHR_1, REF_BASES), supplementaryConfig());
     }
 
     @Test
@@ -143,27 +145,6 @@ public class LiftBackGroupProcessorTest
         assertEquals(2, totals.RecordsSeen);
         assertEquals(2, totals.PrimariesSeen);
         assertEquals(2, totals.UnmappedExcludedRegion);
-    }
-
-    @Test
-    public void testSupplementaryMergeRejectReasonStatsAggregate()
-    {
-        LiftBackStats first = new LiftBackStats();
-        first.SupplementaryMergeAttempts = 1;
-        first.recordSupplementaryMergeRejection(RejectReason.NO_TERMINAL_SOFTCLIP);
-        LiftBackStats second = new LiftBackStats();
-        second.SupplementaryMergeAttempts = 2;
-        second.SupplementaryMergeSuccessfulCandidates = 1;
-        second.recordSupplementaryMergeRejection(RejectReason.DIFFERENT_CHROMOSOME);
-
-        LiftBackStats totals = new LiftBackStats();
-        totals.add(first);
-        totals.add(second);
-
-        assertEquals(3, totals.SupplementaryMergeAttempts);
-        assertEquals(1, totals.SupplementaryMergeSuccessfulCandidates);
-        assertEquals(1, totals.supplementaryMergeRejections(RejectReason.NO_TERMINAL_SOFTCLIP));
-        assertEquals(1, totals.supplementaryMergeRejections(RejectReason.DIFFERENT_CHROMOSOME));
     }
 
     @Test
@@ -563,7 +544,7 @@ public class LiftBackGroupProcessorTest
         middle.setReadBases(bases("A".repeat(151)));
         last.setReadBases(bases("A".repeat(151)));
         SupplementaryMerger merger = new SupplementaryMerger(
-                EnsemblAnnotationIndex.fromJunctions(
+                junctionIndex(
                         Set.of(new ChrBaseRegion(CHR_1, 1050, 1999), new ChrBaseRegion(CHR_1, 2060, 2999))),
                 refGenome(CHR_1, REF_BASES), supplementaryConfig());
         RefGenomeInterface ref = new TestGenome().with(CHR_1, 4000, 'A').asRefGenome();
@@ -605,7 +586,7 @@ public class LiftBackGroupProcessorTest
         RefGenomeInterface ref = new TestGenome().with(CHR_1, 2000, 'A').asRefGenome();
         LiftBackGroupProcessor processor = processor(
                 new SupplementaryMerger(
-                        EnsemblAnnotationIndex.fromJunctions(Collections.emptySet()), refGenome(CHR_1, REF_BASES), supplementaryConfig()),
+                        junctionIndex(Collections.emptySet()), refGenome(CHR_1, REF_BASES), supplementaryConfig()),
                 ref, null);
         List<SAMRecord> emitted = new ArrayList<>();
         processor.processNameGroup(List.of(primary, supplementary), emitted::add);
@@ -614,8 +595,6 @@ public class LiftBackGroupProcessorTest
         assertEquals(CHR_1, emitted.get(0).getReferenceName());
         assertEquals(1000, emitted.get(0).getAlignmentStart());
         assertEquals("50M150N50M", emitted.get(0).getCigarString());
-        assertEquals(1, processor.stats().SupplementaryMergeAttempts);
-        assertEquals(1, processor.stats().SupplementaryMergeSuccessfulCandidates);
     }
 
     @Test
@@ -636,7 +615,7 @@ public class LiftBackGroupProcessorTest
         List<SAMRecord> emitted = process(
                 List.of(primary, supplementary),
                 new SupplementaryMerger(
-                        EnsemblAnnotationIndex.fromJunctions(Collections.emptySet()), refGenome(CHR_1, REF_BASES), supplementaryConfig()),
+                        junctionIndex(Collections.emptySet()), refGenome(CHR_1, REF_BASES), supplementaryConfig()),
                 ref, null);
 
         assertEquals(2, emitted.size());
@@ -651,27 +630,6 @@ public class LiftBackGroupProcessorTest
         assertTrue(emittedSupplementary.getStringAttribute("SA").startsWith(CHR_1 + ",1000,"));
         assertEquals(Integer.valueOf(50), emittedSupplementary.getIntegerAttribute("AS"));
         assertEquals(Integer.valueOf(0), emittedSupplementary.getIntegerAttribute("NM"));
-    }
-
-    @Test
-    public void testSupplementaryMergeRejectionIsCounted()
-    {
-        SAMRecord primary = unpairedPrimaryRecord(CHR_1, 1000, "100M");
-        SAMRecord supplementary = unpairedSupplementaryRecord(
-                CHR_1, 1200, "50S50M", CHR_1 + ",1000,+,100M,60,0;");
-
-        LiftBackGroupProcessor processor = processor(
-                new SupplementaryMerger(
-                        EnsemblAnnotationIndex.fromJunctions(Collections.emptySet()), refGenome(CHR_1, REF_BASES), supplementaryConfig()),
-                refGenome(CHR_1, REF_BASES), null);
-        processor.processNameGroup(
-                List.of(primary, supplementary), record ->
-                {
-                });
-
-        assertEquals(1, processor.stats().SupplementaryMergeAttempts);
-        assertEquals(0, processor.stats().SupplementaryMergeSuccessfulCandidates);
-        assertEquals(1, processor.stats().supplementaryMergeRejections(RejectReason.NO_TERMINAL_SOFTCLIP));
     }
 
     @Test

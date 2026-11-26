@@ -17,16 +17,6 @@ import htsjdk.samtools.CigarOperator;
 
 public class SpliceJunctions
 {
-    // Splice-motif strength of a candidate junction, weakest to strongest. Declaration order is meaningful: candidates
-    // are ranked with compareTo.
-    public enum Tier
-    {
-        NONE,            // neither donor nor acceptor matches a known splice motif
-        SEMI_CANONICAL,  // GC-AG / AT-AC (and reverse-complement equivalents)
-        CANONICAL,       // GT-AG (~99% of splice sites)
-        ANNOTATED        // matches an annotated junction from the sidecar
-    }
-
     private final EnsemblAnnotationIndex mEnsemblAnnotationIndex;
     private final RefGenomeInterface mRefGenome;
 
@@ -47,6 +37,32 @@ public class SpliceJunctions
         return motifTier(donor, acceptor);
     }
 
+    static Tier motifTier(final byte[] donorBases, final byte[] acceptorBases)
+    {
+        String donor = upperCase(donorBases);
+        String acceptor = upperCase(acceptorBases);
+
+        if(donor.equals("GT") && acceptor.equals("AG") || donor.equals("CT") && acceptor.equals("AC"))
+        {
+            return Tier.CANONICAL;
+        }
+        if(donor.equals("GC") && acceptor.equals("AG") || donor.equals("CT") && acceptor.equals("GC"))
+        {
+            return Tier.SEMI_CANONICAL;
+        }
+        if(donor.equals("AT") && acceptor.equals("AC") || donor.equals("GT") && acceptor.equals("AT"))
+        {
+            return Tier.SEMI_CANONICAL;
+        }
+        return Tier.NONE;
+    }
+
+    // the reference is soft-masked, so repeat-region bases arrive lower case
+    private static String upperCase(final byte[] bases)
+    {
+        return new String(bases, StandardCharsets.US_ASCII).toUpperCase();
+    }
+
     @Nullable
     public Orientation strand(final ChrBaseRegion intron)
     {
@@ -61,7 +77,26 @@ public class SpliceJunctions
         return motifStrand(donor, acceptor);
     }
 
-    // 0 unless every N gap in the cigar agrees on a strand
+    @Nullable
+    static Orientation motifStrand(final byte[] donorBases, final byte[] acceptorBases)
+    {
+        String donor = upperCase(donorBases);
+        String acceptor = upperCase(acceptorBases);
+        if(donor.equals("GT") && acceptor.equals("AG")
+                || donor.equals("GC") && acceptor.equals("AG")
+                || donor.equals("AT") && acceptor.equals("AC"))
+        {
+            return Orientation.FORWARD;
+        }
+        if(donor.equals("CT") && acceptor.equals("AC")
+                || donor.equals("CT") && acceptor.equals("GC")
+                || donor.equals("GT") && acceptor.equals("AT"))
+        {
+            return Orientation.REVERSE;
+        }
+        return null;
+    }
+
     @Nullable
     public Orientation spliceStrand(final String chromosome, final int start, final String cigar)
     {
@@ -87,51 +122,11 @@ public class SpliceJunctions
         return strand;
     }
 
-    @Nullable
-    static Orientation motifStrand(final byte[] donorBases, final byte[] acceptorBases)
+    public enum Tier
     {
-        String donor = upperCase(donorBases);
-        String acceptor = upperCase(acceptorBases);
-        if(donor.equals("GT") && acceptor.equals("AG")
-                || donor.equals("GC") && acceptor.equals("AG")
-                || donor.equals("AT") && acceptor.equals("AC"))
-        {
-            return Orientation.FORWARD;
-        }
-        if(donor.equals("CT") && acceptor.equals("AC")
-                || donor.equals("CT") && acceptor.equals("GC")
-                || donor.equals("GT") && acceptor.equals("AT"))
-        {
-            return Orientation.REVERSE;
-        }
-        return null;
-    }
-
-    // Donor/acceptor 2-base flanks: GT-AG canonical (~99% of sites), GC-AG and AT-AC semi-canonical. The strand is
-    // unknown at scan time, so each motif's reverse complement is accepted too.
-    static Tier motifTier(final byte[] donorBases, final byte[] acceptorBases)
-    {
-        String donor = upperCase(donorBases);
-        String acceptor = upperCase(acceptorBases);
-
-        if(donor.equals("GT") && acceptor.equals("AG") || donor.equals("CT") && acceptor.equals("AC"))
-        {
-            return Tier.CANONICAL;
-        }
-        if(donor.equals("GC") && acceptor.equals("AG") || donor.equals("CT") && acceptor.equals("GC"))
-        {
-            return Tier.SEMI_CANONICAL;
-        }
-        if(donor.equals("AT") && acceptor.equals("AC") || donor.equals("GT") && acceptor.equals("AT"))
-        {
-            return Tier.SEMI_CANONICAL;
-        }
-        return Tier.NONE;
-    }
-
-    // the reference is soft-masked, so repeat-region bases arrive lower case
-    private static String upperCase(final byte[] bases)
-    {
-        return new String(bases, StandardCharsets.US_ASCII).toUpperCase();
+        NONE,            // neither donor nor acceptor matches a known splice motif
+        SEMI_CANONICAL,  // GC-AG / AT-AC (and reverse-complement equivalents)
+        CANONICAL,       // GT-AG (~99% of splice sites)
+        ANNOTATED        // matches an annotated junction from the sidecar
     }
 }

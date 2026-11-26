@@ -16,8 +16,7 @@ public record ContigEntry(
         int strand,
         List<BaseRegion> exonSpans)
 {
-    // a transcript skipped from the FASTA (contigStart==0, no contig) whose exons are still recorded, so the
-    // liftback exon index covers all of ensembl
+    // single-exon and N-masked transcripts: exons only, no entry in the transcriptome
     public static ContigEntry annotationOnly(
             final String geneId, final String geneName, final String transName, final String chromosome,
             final int strand, final List<BaseRegion> exonSpans)

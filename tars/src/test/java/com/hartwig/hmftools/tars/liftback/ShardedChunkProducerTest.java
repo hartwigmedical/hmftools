@@ -204,12 +204,10 @@ public class ShardedChunkProducerTest
 
     private List<SAMRecord> produce(final List<File> bams) throws Exception
     {
-        File ref = mFolder.newFile("ref.fa");
-
         int workers = 2;
         BlockingQueue<List<SAMRecord>> queue = new LinkedBlockingQueue<>(2);
         ShardedChunkProducer producer = new ShardedChunkProducer(
-                bams.stream().map(File::getAbsolutePath).collect(Collectors.toList()), ref.getAbsolutePath(), queue, workers, 8, 4);
+                bams.stream().map(File::getAbsolutePath).collect(Collectors.toList()), queue, workers, 8, 4);
         producer.setDaemon(true);
         producer.start();
 

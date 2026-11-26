@@ -1,6 +1,7 @@
 package com.hartwig.hmftools.tars.liftback;
 
 import static com.hartwig.hmftools.common.genome.refgenome.RefGenomeVersion.V38;
+import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.junctionIndex;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -79,7 +80,7 @@ public class EnsemblAnnotationIndexTest
     @Test
     public void testContainsJunctionByValue()
     {
-        EnsemblAnnotationIndex annotationIndex = EnsemblAnnotationIndex.fromJunctions(Set.of(new ChrBaseRegion(CHR_1, 200, 299)));
+        EnsemblAnnotationIndex annotationIndex = junctionIndex(Set.of(new ChrBaseRegion(CHR_1, 200, 299)));
 
         assertTrue(annotationIndex.containsJunction(new ChrBaseRegion(CHR_1, 200, 299)));
         assertFalse(annotationIndex.containsJunction(new ChrBaseRegion(CHR_1, 200, 300)));
@@ -89,7 +90,7 @@ public class EnsemblAnnotationIndexTest
     @Test
     public void testEmptyJunctionIndex()
     {
-        EnsemblAnnotationIndex annotationIndex = EnsemblAnnotationIndex.fromJunctions(Set.of());
+        EnsemblAnnotationIndex annotationIndex = junctionIndex(Set.of());
 
         assertEquals(0, annotationIndex.junctionCount());
         assertFalse(annotationIndex.containsJunction(new ChrBaseRegion(CHR_1, 200, 299)));

@@ -25,7 +25,7 @@ public class SaTagRewriterTest
         supp.setAttribute("NM", 3);
 
         String saTag = SaTagRewriter.buildForRecord(
-                List.of(primary, supp), new boolean[] { true, true }, primary, 0);
+                List.of(primary, supp), new boolean[] { true, true }, 0);
 
         assertEquals(CHR_1 + ",250,-,30M20S,42,3", saTag);
     }
@@ -45,7 +45,7 @@ public class SaTagRewriterTest
         List<SAMRecord> records = List.of(primary, target, sibling, dropped);
 
         String saTag = SaTagRewriter.buildForRecord(
-                records, new boolean[] { true, true, true, false }, primary, 1);
+                records, new boolean[] { true, true, true, false }, 1);
 
         assertEquals(
                 CHR_1 + ",100,+,50M,55,1;" + CHR_1 + ",400,-,20S30M,41,4",
@@ -58,6 +58,6 @@ public class SaTagRewriterTest
         SAMRecord primary = primaryRecord(CHR_1, 100, "50M");
         SAMRecord dropped = supplementaryRecord(CHR_1, 250, "30M20S", "stale");
 
-        assertNull(SaTagRewriter.buildForRecord(List.of(primary, dropped), new boolean[] { true, false }, primary, 0));
+        assertNull(SaTagRewriter.buildForRecord(List.of(primary, dropped), new boolean[] { true, false }, 0));
     }
 }

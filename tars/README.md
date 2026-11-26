@@ -216,7 +216,7 @@ Required arguments:
 | input_bam      | Path   | Aligner output against the combined FASTA, **name-grouped** (not coord-sorted). Separate with `,` for multiple lane BAMs |
 | ref_genome     | Path   | The same combined genome + transcript FASTA used at alignment, with its `.fai` and `.dict` beside it        |
 | contig_sidecar | Path   | Contig sidecar TSV from `SpliceFastaBuilder` (`*.rna_contigs_mappings.tsv`)                                 |
-| bamtool        | Path   | Path to samtools or sambamba; concatenates, sorts, and indexes the output                                   |
+| bamtool        | Path   | Path to samtools; concatenates, sorts, and indexes the output                                               |
 | output_dir     | Path   | Directory for the lifted BAM and summary file; created if it does not exist                                 |
 
 Optional arguments:

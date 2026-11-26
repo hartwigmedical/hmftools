@@ -7,8 +7,8 @@ import static com.hartwig.hmftools.common.genome.refgenome.RefGenomeVersion.V38;
 import static com.hartwig.hmftools.common.test.GeneTestUtils.CHR_1;
 import static com.hartwig.hmftools.tars.common.TarsConstants.MAX_IMPLIED_INTRON_LENGTH;
 import static com.hartwig.hmftools.tars.common.TarsConstants.MAX_SUPP_MERGES;
-import static com.hartwig.hmftools.tars.common.TarsConstants.MAX_SUPP_READ_OVERLAP;
 import static com.hartwig.hmftools.tars.common.TarsConstants.MIN_IMPLIED_INTRON_LENGTH;
+import static com.hartwig.hmftools.tars.common.TarsConstants.SUPP_MERGE_MAX_OVERLAP_BASES;
 
 import static org.junit.Assert.assertEquals;
 
@@ -16,19 +16,24 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
+import com.hartwig.hmftools.common.bam.CigarUtils;
 import com.hartwig.hmftools.common.genome.refgenome.RefGenomeInterface;
 import com.hartwig.hmftools.common.region.BaseRegion;
 import com.hartwig.hmftools.common.region.ChrBaseRegion;
 import com.hartwig.hmftools.common.test.MockRefGenome;
 import com.hartwig.hmftools.tars.common.ContigEntry;
+import com.hartwig.hmftools.tars.liftback.merge.SupplementaryAlignmentResolver;
 import com.hartwig.hmftools.tars.liftback.merge.SupplementaryConfig;
 import com.hartwig.hmftools.tars.liftback.overhang.OverhangGate;
 import com.hartwig.hmftools.tars.liftback.select.AlignmentSelector;
 
+import htsjdk.samtools.Cigar;
 import htsjdk.samtools.CigarElement;
 import htsjdk.samtools.SAMFileHeader;
 import htsjdk.samtools.SAMFileWriter;
@@ -53,7 +58,7 @@ public final class TarsTestFixtures
     {
         return new SupplementaryConfig(
                 MIN_IMPLIED_INTRON_LENGTH, MAX_IMPLIED_INTRON_LENGTH,
-                MAX_SUPP_MERGES, false, MAX_SUPP_READ_OVERLAP);
+                MAX_SUPP_MERGES, SUPP_MERGE_MAX_OVERLAP_BASES);
     }
 
     public static SAMFileHeader nameGroupedHeader(final SAMSequenceRecord... sequences)
@@ -98,6 +103,11 @@ public final class TarsTestFixtures
         }
         ContigEntry entry = ContigEntry.annotationOnly(GENE_ID, GENE_NAME, TRANS_NAME, V38.versionedChromosome(chromosome), 1, spans);
         return EnsemblAnnotationIndex.fromContigEntries(List.of(entry));
+    }
+
+    public static EnsemblAnnotationIndex junctionIndex(final Set<ChrBaseRegion> junctions)
+    {
+        return new EnsemblAnnotationIndex(new HashMap<>(), junctions, Collections.emptyMap());
     }
 
     public static SAMRecord primaryRecord(final String contig, final int pos, final String cigar)
@@ -303,6 +313,16 @@ public final class TarsTestFixtures
         assertEquals(cigar, record.getCigarString());
     }
 
+    public static void assertValidCigar(final SAMRecord record)
+    {
+        if(record.getReadUnmappedFlag())
+            return;
+
+        Cigar cigar = record.getCigar();
+        assertEquals(record.getReadName() + " cigar not normalized", CigarUtils.normalize(cigar), cigar);
+        assertEquals(record.getReadName() + " cigar read length", record.getReadLength(), cigar.getReadLength());
+    }
+
     public static LiftedAlignment selfAlignment(final String chrom, final int pos, final String cigar)
     {
         return new LiftedAlignment(chrom, pos, cigar, 0, false, true, null);
@@ -327,7 +347,7 @@ public final class TarsTestFixtures
         OverhangGate overhangGate = new OverhangGate(refGenome);
         if(record.getSupplementaryAlignmentFlag())
         {
-            return AlignmentSelector.finaliseSupplementary(selector.liftSupplementaryAlignment(record, overhangGate));
+            return SupplementaryAlignmentResolver.raiseSingleLocusMapQuality(selector.liftSupplementaryAlignment(record, overhangGate));
         }
 
         LiftedRecord alignments = selector.liftPrimaryAlignments(record, overhangGate);

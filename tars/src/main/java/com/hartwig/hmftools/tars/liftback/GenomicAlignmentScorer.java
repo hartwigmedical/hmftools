@@ -24,7 +24,6 @@ import htsjdk.samtools.CigarOperator;
 import htsjdk.samtools.SAMRecord;
 import htsjdk.samtools.TextCigarCodec;
 
-// Cigars are left unchanged: the only soft-clip walk in TARS is the weak-overhang collapse in OverhangGate.
 public class GenomicAlignmentScorer
 {
     private final RefGenomeInterface mRefGenome;
@@ -58,27 +57,11 @@ public class GenomicAlignmentScorer
         return scored;
     }
 
-    public int scoreRecord(final LiftedAlignment alignment, final SAMRecord record)
-    {
-        return scoreAlignment(alignment, record, new ReadBases(record.getReadBases()));
-    }
-
     private int scoreAlignment(final LiftedAlignment alignment, final SAMRecord record, final ReadBases readBases)
     {
         byte[] alignmentBases = alignment.forwardStrand() != record.getReadNegativeStrandFlag()
                 ? readBases.getBases() : readBases.getReverseComplement();
         Cigar cigar = CigarUtils.cigarFromStr(alignment.liftedCigar());
-
-        int chromosomeLength = mRefGenome.getChromosomeLength(alignment.liftedPosition().Chromosome);
-        int alignedEnd = alignment.liftedPosition().Position + cigar.getReferenceLength() - 1;
-        if(alignment.liftedPosition().Position < 1 || alignedEnd > chromosomeLength)
-        {
-            throw new IllegalStateException(format(
-                    "read(%s) alignment(%s:%d %s) outside chromosomeLength(%d)",
-                    readToString(record), alignment.liftedPosition().Chromosome, alignment.liftedPosition().Position,
-                    alignment.liftedCigar(),
-                    chromosomeLength));
-        }
 
         if(cigar.getReadLength() > alignmentBases.length)
         {
@@ -91,82 +74,6 @@ public class GenomicAlignmentScorer
 
         return genomicAlignmentScore(
                 mRefGenome, alignment.liftedPosition().Chromosome, alignment.liftedPosition().Position, cigar, alignmentBases);
-    }
-
-    // An intron-only lift preserves BWA's scoring operations: the transcript contig contains the same exonic bases and
-    // N has no alignment-score cost. Any other CIGAR change makes the input AS stale and requires a genomic rescore.
-    public static boolean requiresRescore(final SAMRecord record, final LiftedAlignment alignment)
-    {
-        List<CigarElement> liftedOps = new ArrayList<>();
-        for(CigarElement element : TextCigarCodec.decode(alignment.liftedCigar()).getCigarElements())
-        {
-            if(element.getOperator() != CigarOperator.N)
-            {
-                liftedOps.add(element);
-            }
-        }
-
-        List<CigarElement> inputOps = new ArrayList<>(record.getCigar().getCigarElements());
-        if(record.getReadNegativeStrandFlag() == alignment.forwardStrand())
-        {
-            Collections.reverse(inputOps);
-        }
-
-        return !mergeAdjacentSameOp(liftedOps).equals(mergeAdjacentSameOp(inputOps));
-    }
-
-    public static boolean requiresRescore(final SAMRecord record, final LiftedRecord lifted)
-    {
-        return lifted.primaryIndex() != 0 || requiresRescore(record, lifted.primaryAlignment());
-    }
-
-    public static byte[] referenceBases(
-            final RefGenomeInterface refGenome, final String chromosome, final int posStart, final int posEnd)
-    {
-        int chromosomeLength = refGenome.getChromosomeLength(chromosome);
-        if(posStart < 1 || posEnd < posStart || posEnd > chromosomeLength)
-        {
-            throw new IllegalStateException(format(
-                    "ref bases window(%s:%d-%d) invalid for chromosomeLength(%d)", chromosome, posStart, posEnd, chromosomeLength));
-        }
-
-        return refGenome.getBases(chromosome, posStart, posEnd);
-    }
-
-    public static int alignedBaseScore(final byte readBase, final byte refBase)
-    {
-        return basesEqual(readBase, refBase) ? MATCH : MISMATCH;
-    }
-
-    // bwa-mem score of read vs ref over their overlapping length.
-    public static int ungappedScore(final byte[] read, final byte[] ref)
-    {
-        int total = 0;
-        int length = Math.min(read.length, ref.length);
-        for(int i = 0; i < length; ++i)
-        {
-            total += alignedBaseScore(read[i], ref[i]);
-        }
-        return total;
-    }
-
-    // Longest prefix reaching the highest cumulative bwa-mem score, 0 if none positive; the >= tie extends past an internal mismatch.
-    public static int bestScoringPrefixLength(final byte[] read, final byte[] ref)
-    {
-        int length = Math.min(read.length, ref.length);
-        int score = 0;
-        int bestScore = 0;
-        int bestLength = 0;
-        for(int i = 0; i < length; ++i)
-        {
-            score += alignedBaseScore(read[i], ref[i]);
-            if(score >= bestScore && score > 0)
-            {
-                bestScore = score;
-                bestLength = i + 1;
-            }
-        }
-        return bestLength;
     }
 
     public static int genomicAlignmentScore(
@@ -185,13 +92,10 @@ public class GenomicAlignmentScorer
                 case M:
                 case EQ:
                 case X:
-                    if(length > 0)
+                    byte[] ref = referenceBases(refGenome, chromosome, refPos, refPos + length - 1);
+                    for(int i = 0; i < length; ++i)
                     {
-                        byte[] ref = referenceBases(refGenome, chromosome, refPos, refPos + length - 1);
-                        for(int i = 0; i < length; ++i)
-                        {
-                            totalScore += alignedBaseScore(readBases[queryPos + i], ref[i]);
-                        }
+                        totalScore += alignedBaseScore(readBases[queryPos + i], ref[i]);
                     }
                     queryPos += length;
                     refPos += length;
@@ -221,5 +125,82 @@ public class GenomicAlignmentScorer
         }
 
         return totalScore;
+    }
+
+    public static byte[] referenceBases(
+            final RefGenomeInterface refGenome, final String chromosome, final int posStart, final int posEnd)
+    {
+        int chromosomeLength = refGenome.getChromosomeLength(chromosome);
+        if(posStart < 1 || posEnd < posStart || posEnd > chromosomeLength)
+        {
+            throw new IllegalStateException(format(
+                    "ref bases window(%s:%d-%d) invalid for chromosomeLength(%d)", chromosome, posStart, posEnd, chromosomeLength));
+        }
+
+        return refGenome.getBases(chromosome, posStart, posEnd);
+    }
+
+    public static int alignedBaseScore(final byte readBase, final byte refBase)
+    {
+        return basesEqual(readBase, refBase) ? MATCH : MISMATCH;
+    }
+
+    public int scoreRecord(final LiftedAlignment alignment, final SAMRecord record)
+    {
+        return scoreAlignment(alignment, record, new ReadBases(record.getReadBases()));
+    }
+
+    public static boolean requiresRescore(final SAMRecord record, final LiftedAlignment alignment)
+    {
+        List<CigarElement> liftedOps = new ArrayList<>();
+        for(CigarElement element : TextCigarCodec.decode(alignment.liftedCigar()).getCigarElements())
+        {
+            if(element.getOperator() != CigarOperator.N)
+            {
+                liftedOps.add(element);
+            }
+        }
+
+        List<CigarElement> inputOps = new ArrayList<>(record.getCigar().getCigarElements());
+        if(record.getReadNegativeStrandFlag() == alignment.forwardStrand())
+        {
+            Collections.reverse(inputOps);
+        }
+
+        return !mergeAdjacentSameOp(liftedOps).equals(mergeAdjacentSameOp(inputOps));
+    }
+
+    public static boolean requiresRescore(final SAMRecord record, final LiftedRecord lifted)
+    {
+        return lifted.primaryIndex() != 0 || requiresRescore(record, lifted.primaryAlignment());
+    }
+
+    public static int ungappedScore(final byte[] read, final byte[] ref)
+    {
+        int total = 0;
+        int length = read.length;
+        for(int i = 0; i < length; ++i)
+        {
+            total += alignedBaseScore(read[i], ref[i]);
+        }
+        return total;
+    }
+
+    public static int bestScoringPrefixLength(final byte[] read, final byte[] ref)
+    {
+        int length = read.length;
+        int score = 0;
+        int bestScore = 0;
+        int bestLength = 0;
+        for(int i = 0; i < length; ++i)
+        {
+            score += alignedBaseScore(read[i], ref[i]);
+            if(score >= bestScore && score > 0)
+            {
+                bestScore = score;
+                bestLength = i + 1;
+            }
+        }
+        return bestLength;
     }
 }

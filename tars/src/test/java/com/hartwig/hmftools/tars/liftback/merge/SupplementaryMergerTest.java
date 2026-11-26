@@ -25,7 +25,6 @@ import com.hartwig.hmftools.tars.liftback.TarsTestFixtures.TestGenome;
 import com.hartwig.hmftools.tars.liftback.merge.SupplementaryMerger.Placement;
 import com.hartwig.hmftools.tars.liftback.merge.SupplementaryMerger.RejectReason;
 import com.hartwig.hmftools.tars.liftback.merge.SupplementaryMerger.Result;
-import com.hartwig.hmftools.tars.liftback.select.AlignmentSelector.RecordAlignment;
 
 import org.junit.Test;
 
@@ -71,7 +70,7 @@ public class SupplementaryMergerTest
     private SupplementaryMerger defaultMerger(final Set<ChrBaseRegion> annotated)
     {
         return new SupplementaryMerger(
-                EnsemblAnnotationIndex.fromJunctions(annotated), mRefGenome, TarsTestFixtures.supplementaryConfig());
+                TarsTestFixtures.junctionIndex(annotated), mRefGenome, TarsTestFixtures.supplementaryConfig());
     }
 
     private static void assertRejected(
@@ -80,6 +79,16 @@ public class SupplementaryMergerTest
         Result result = merger.merge(placement);
         assertFalse(reason.name(), result.merged());
         assertEquals(reason, result.rejectReason());
+    }
+
+    @Test
+    public void testRejectJunctionShiftThatEmptiesAnchorBlock()
+    {
+        assertRejected(
+                RejectReason.SHORT_ANCHOR, defaultMerger(annotated()),
+                placement(
+                        CHR1, true, 100, 1000, "40M10D2M58S",
+                        supp(0, CHR1, true, 2000, "38S62M", 60)));
     }
 
     @Test
@@ -273,30 +282,15 @@ public class SupplementaryMergerTest
     }
 
     @Test
-    public void testRejectNovelJunctionWhenAnnotatedOnly()
+    public void testAcceptNovelJunction()
     {
-        SupplementaryConfig strict = new SupplementaryConfig(21, 1_000_000, 4, true, 5);
+        SupplementaryConfig perm = new SupplementaryConfig(21, 1_000_000, 4, 0);
         Placement cand = placement(
                 CHR1, true, READ_LEN, 1000, "94M57S",
                 supp(0, CHR1, true, 1200, "94S57M", 60));
 
         Result result = new SupplementaryMerger(
-                EnsemblAnnotationIndex.fromJunctions(Collections.emptySet()), mRefGenome, strict).merge(cand);
-
-        assertFalse(result.merged());
-        assertEquals(RejectReason.NOVEL_JUNCTION, result.rejectReason());
-    }
-
-    @Test
-    public void testAcceptNovelJunctionWhenAnnotatedOnlyFalse()
-    {
-        SupplementaryConfig perm = new SupplementaryConfig(21, 1_000_000, 4, false, 0);
-        Placement cand = placement(
-                CHR1, true, READ_LEN, 1000, "94M57S",
-                supp(0, CHR1, true, 1200, "94S57M", 60));
-
-        Result result = new SupplementaryMerger(
-                EnsemblAnnotationIndex.fromJunctions(Collections.emptySet()), mRefGenome, perm).merge(cand);
+                TarsTestFixtures.junctionIndex(Collections.emptySet()), mRefGenome, perm).merge(cand);
 
         assertTrue(result.merged());
         assertEquals("94M106N57M", result.mergedCigar());
@@ -488,7 +482,7 @@ public class SupplementaryMergerTest
     public void testChainDepthCap()
     {
         SupplementaryConfig cappedConfig =
-                new SupplementaryConfig(21, 1_000_000, 2, true, 0);
+                new SupplementaryConfig(21, 1_000_000, 2, 0);
 
         int primaryStart = 1000;
         Placement cand = placement(
@@ -504,7 +498,7 @@ public class SupplementaryMergerTest
                 new ChrBaseRegion(CHR1, 3030, 3999),
                 new ChrBaseRegion(CHR1, 4030, 4999));
 
-        Result result = new SupplementaryMerger(EnsemblAnnotationIndex.fromJunctions(set), mRefGenome, cappedConfig).merge(cand);
+        Result result = new SupplementaryMerger(TarsTestFixtures.junctionIndex(set), mRefGenome, cappedConfig).merge(cand);
 
         assertTrue(result.merged());
         assertEquals(2, result.chainDepth());
@@ -617,21 +611,6 @@ public class SupplementaryMergerTest
     }
 
     @Test
-    public void testNoAnnotatedPositionWithAnnotatedOnlyTrueRejects()
-    {
-        SupplementaryConfig strict = new SupplementaryConfig(21, 1_000_000, 4, true, 5);
-        Placement cand = placement(
-                CHR1, true, 151, 1001, "94M57S",
-                supp(0, CHR1, true, 1500, "92S59M", 60));
-
-        Result result = new SupplementaryMerger(
-                EnsemblAnnotationIndex.fromJunctions(Collections.emptySet()), mRefGenome, strict).merge(cand);
-
-        assertFalse(result.merged());
-        assertEquals(RejectReason.NOVEL_JUNCTION, result.rejectReason());
-    }
-
-    @Test
     public void testNoAnnotatedPositionWithDefaultsFallsBackToMidpoint()
     {
         Placement cand = placement(
@@ -647,7 +626,7 @@ public class SupplementaryMergerTest
     private static SupplementaryMerger mergerWithRef(final Set<ChrBaseRegion> annotated, final TestGenome genome)
     {
         return new SupplementaryMerger(
-                EnsemblAnnotationIndex.fromJunctions(annotated), genome.asRefGenome(), TarsTestFixtures.supplementaryConfig());
+                TarsTestFixtures.junctionIndex(annotated), genome.asRefGenome(), TarsTestFixtures.supplementaryConfig());
     }
 
     private static TestGenome refWithCanonicalIntron(final int chromLen, final int intronStart, final int intronEnd)

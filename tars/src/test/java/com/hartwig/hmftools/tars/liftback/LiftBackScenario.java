@@ -1,6 +1,8 @@
 package com.hartwig.hmftools.tars.liftback;
 
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.EMPTY_REF_GENOME;
+import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.assertValidCigar;
+import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.junctionIndex;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.primaryRecord;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.secondMateRecord;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.supplementaryConfig;
@@ -111,7 +113,7 @@ public final class LiftBackScenario
     public Result run()
     {
         RefGenomeInterface ref = mGenome != null ? mGenome.asRefGenome() : EMPTY_REF_GENOME;
-        EnsemblAnnotationIndex annotationIndex = EnsemblAnnotationIndex.fromJunctions(mAnnotatedIntrons);
+        EnsemblAnnotationIndex annotationIndex = junctionIndex(mAnnotatedIntrons);
 
         AlignmentSelector selector = new AlignmentSelector(
                 mContigs, mEnsemblAnnotationIndex != null ? mEnsemblAnnotationIndex : annotationIndex);
@@ -125,13 +127,14 @@ public final class LiftBackScenario
         List<SAMRecord> emitted = new ArrayList<>();
         for(List<SAMRecord> group : groupByReadName())
         {
-            processor.processNameGroup(
-                    group, record ->
-                    {
-                        LiftBackWorker.sanitizeForOutput(record);
-                        emitted.add(record);
-                    });
+            processor.processNameGroup(group, emitted::add);
         }
+
+        for(SAMRecord record : emitted)
+        {
+            assertValidCigar(record);
+        }
+
         return new Result(emitted);
     }
 

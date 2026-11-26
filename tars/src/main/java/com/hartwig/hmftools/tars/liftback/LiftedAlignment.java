@@ -23,7 +23,6 @@ public record LiftedAlignment(
         int numMismatches,
         boolean fromTxContig,
         boolean forwardStrand,
-        // +1 forward / -1 reverse for tx-contig alignments; 0 when no transcript strand is known.
         @Nullable Orientation transcriptStrand,
         List<Integer> mergedSupplementaryIndices,
         List<ChrBaseRegion> mergedSupplementaryIntrons,
@@ -57,6 +56,42 @@ public record LiftedAlignment(
                 fromTxContig, forwardStrand, transcriptStrand,
                 mergedSupplementaryIndices, mergedSupplementaryIntrons, mergedSupplementaryMapQuality,
                 alignedBlocks(liftedPos, liftedCigar), dropped, null);
+    }
+
+    private static List<BaseRegion> alignedBlocks(final int liftedPos, final String liftedCigar)
+    {
+        List<BaseRegion> blocks = new ArrayList<>();
+        int referencePosition = liftedPos;
+        int blockStart = -1;
+        int blockEnd = -1;
+
+        for(CigarElement element : CigarUtils.cigarFromStr(liftedCigar).getCigarElements())
+        {
+            CigarOperator operator = element.getOperator();
+            if(operator == CigarOperator.N)
+            {
+                if(blockStart >= 0)
+                {
+                    blocks.add(new BaseRegion(blockStart, blockEnd));
+                    blockStart = -1;
+                }
+                referencePosition += element.getLength();
+            }
+            else if(operator.consumesReferenceBases())
+            {
+                if(blockStart < 0)
+                {
+                    blockStart = referencePosition;
+                }
+                referencePosition += element.getLength();
+                blockEnd = referencePosition - 1;
+            }
+        }
+        if(blockStart >= 0)
+        {
+            blocks.add(new BaseRegion(blockStart, blockEnd));
+        }
+        return blocks;
     }
 
     public LiftedAlignment withSupplementaryMerge(
@@ -118,8 +153,6 @@ public record LiftedAlignment(
         return liftedPosition.Position + CigarUtils.calcCigarAlignedLength(liftedCigar) - 1;
     }
 
-    // Minimum genomic gap between aligned reference blocks. N operations split blocks because they are RNA introns,
-    // not aligned sequence; treating the outer CIGAR span as one interval would make a mate inside an intron distance 0.
     public int alignedBlockDistance(final LiftedAlignment other)
     {
         if(!liftedPosition.Chromosome.equals(other.liftedPosition.Chromosome))
@@ -151,44 +184,7 @@ public record LiftedAlignment(
         return closest;
     }
 
-    private static List<BaseRegion> alignedBlocks(final int liftedPos, final String liftedCigar)
-    {
-        List<BaseRegion> blocks = new ArrayList<>();
-        int referencePosition = liftedPos;
-        int blockStart = -1;
-        int blockEnd = -1;
-
-        for(CigarElement element : CigarUtils.cigarFromStr(liftedCigar).getCigarElements())
-        {
-            CigarOperator operator = element.getOperator();
-            if(operator == CigarOperator.N)
-            {
-                if(blockStart >= 0)
-                {
-                    blocks.add(new BaseRegion(blockStart, blockEnd));
-                    blockStart = -1;
-                }
-                referencePosition += element.getLength();
-            }
-            else if(operator.consumesReferenceBases())
-            {
-                if(blockStart < 0)
-                {
-                    blockStart = referencePosition;
-                }
-                referencePosition += element.getLength();
-                blockEnd = referencePosition - 1;
-            }
-        }
-        if(blockStart >= 0)
-        {
-            blocks.add(new BaseRegion(blockStart, blockEnd));
-        }
-        return blocks;
-    }
-
-    // Same-locus test shared by the locus count and the XA build: the two must agree. False against a null other, so an
-    // absent primary collapses nothing.
+    // Same-locus test shared by the locus count and the XA build: the two must agree.
     public boolean overlaps(final LiftedAlignment other)
     {
         if(!liftedPosition.Chromosome.equals(other.liftedPosition.Chromosome))

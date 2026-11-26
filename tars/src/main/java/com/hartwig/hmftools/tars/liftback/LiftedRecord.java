@@ -11,26 +11,11 @@ import org.jetbrains.annotations.Nullable;
 
 public record LiftedRecord(
         int updatedMapQuality,
-        // locus count as decided; deliberately NOT recomputed by later primary-only revisions
         int numLoci,
-        // index of the chosen placement in liftedAlignments; 0 is the aligner's own primary, so anything else is a swap
         int primaryIndex,
         List<LiftedAlignment> liftedAlignments)
 {
     public static final int NO_PRIMARY = -1;
-
-    public LiftedRecord
-    {
-        boolean validIndex = liftedAlignments.isEmpty()
-                ? primaryIndex == NO_PRIMARY
-                : primaryIndex >= 0 && primaryIndex < liftedAlignments.size();
-
-        if(!validIndex)
-        {
-            throw new IllegalArgumentException(String.format(
-                    "primary index(%d) of %d alignment(s)", primaryIndex, liftedAlignments.size()));
-        }
-    }
 
     public static LiftedRecord unmapped()
     {
@@ -49,7 +34,6 @@ public record LiftedRecord(
         return altCount;
     }
 
-    // false when nothing lifted; the placement accessors below throw in that case.
     public boolean hasPlacement()
     {
         return primaryIndex >= 0;
@@ -85,7 +69,6 @@ public record LiftedRecord(
         return primaryAlignment().cigarHasN();
     }
 
-    // +1/-1 for a tx-contig-derived primary; 0 otherwise.
     @Nullable
     public Orientation transcriptStrand()
     {
@@ -114,8 +97,6 @@ public record LiftedRecord(
         return withLiftedAlignments(revised);
     }
 
-    // alts overlapping the primary's span are excluded: a shared-exon isoform read lifting back onto the primary's
-    // coords carries no alternative-position info
     public String xaTag()
     {
         LiftedAlignment primary = primaryAlignment();

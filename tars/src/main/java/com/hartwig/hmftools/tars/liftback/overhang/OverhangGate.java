@@ -54,10 +54,6 @@ public class OverhangGate
         }
     }
 
-    public record Outcome(LiftedAlignment alignment, boolean dropped)
-    {
-    }
-
     public Outcome gate(final LiftedAlignment alignment, final byte[] readBases)
     {
         int pos = alignment.liftedPosition().Position;
@@ -89,9 +85,40 @@ public class OverhangGate
         return new Outcome(alignment.withLiftedCigar(pos, working), dropped);
     }
 
-    private record Overhang(
-            int softclipLength, int anchorLength, int intronIndex, int intronLength, int nearIndex, int window)
+    private CollapseResult tryCollapseLeading(
+            final String chromosome, final int alignmentStart, final String cigar, final byte[] readBases)
     {
+        List<CigarElement> elements = CigarUtils.cigarElementsFromStr(cigar);
+        Overhang overhang = findOverhang(true, cigar, elements);
+        if(overhang == null)
+        {
+            return CollapseResult.unchanged();
+        }
+
+        int window = overhang.window();
+        int nearStart = alignmentStart + overhang.anchorLength() + overhang.intronLength();
+        byte[] windowRef = referenceBases(mRefGenome, chromosome, nearStart - window, nearStart - 1);
+
+        byte[] anchorRead = Arrays.copyOfRange(
+                readBases, overhang.softclipLength(), overhang.softclipLength() + overhang.anchorLength());
+        byte[] anchorRef = referenceBases(mRefGenome, chromosome, alignmentStart, alignmentStart + overhang.anchorLength() - 1);
+        int overhangScore = ungappedScore(anchorRead, anchorRef);
+        if(keepJunction(overhangScore, anchorRead, windowRef, overhang.softclipLength()))
+        {
+            return CollapseResult.unchanged();
+        }
+
+        int extended = bestScoringPrefixLength(reverseArray(Arrays.copyOfRange(readBases, 0, window)), reverseArray(windowRef));
+
+        CigarElement nearExon = elements.get(overhang.nearIndex());
+        List<CigarElement> merged = new ArrayList<>();
+        if(window > extended)
+        {
+            merged.add(new CigarElement(window - extended, CigarOperator.S));
+        }
+        merged.add(new CigarElement(extended + nearExon.getLength(), CigarOperator.M));
+        merged.addAll(elements.subList(overhang.nearIndex() + 1, elements.size()));
+        return new CollapseResult(true, nearStart - extended, CigarUtils.cigarElementsToStr(merged));
     }
 
     private static Overhang findOverhang(final boolean leading, final String cigar, final List<CigarElement> elements)
@@ -125,6 +152,21 @@ public class OverhangGate
         return new Overhang(
                 softclipLength, anchor.getLength(), intronIndex, elements.get(intronIndex).getLength(), nearIndex,
                 anchor.getLength() + softclipLength);
+    }
+
+    private static boolean keepJunction(final int overhangScore, final byte[] anchorRead, final byte[] windowRef, final int softclipLength)
+    {
+        if(softclipLength > 0)
+        {
+            return overhangScore > MIN_OVERHANG_SCORE;
+        }
+        if(overhangScore > 0)
+        {
+            return true;
+        }
+        byte[] contiguousRef = Arrays.copyOfRange(windowRef, 0, anchorRead.length);
+        int altRefScore = ungappedScore(anchorRead, contiguousRef);
+        return altRefScore <= overhangScore;
     }
 
     private CollapseResult tryCollapseTrailing(
@@ -164,55 +206,13 @@ public class OverhangGate
         return new CollapseResult(true, alignmentStart, CigarUtils.cigarElementsToStr(merged));
     }
 
-    private CollapseResult tryCollapseLeading(
-            final String chromosome, final int alignmentStart, final String cigar, final byte[] readBases)
+    public record Outcome(LiftedAlignment alignment, boolean dropped)
     {
-        List<CigarElement> elements = CigarUtils.cigarElementsFromStr(cigar);
-        Overhang overhang = findOverhang(true, cigar, elements);
-        if(overhang == null)
-        {
-            return CollapseResult.unchanged();
-        }
-
-        int window = overhang.window();
-        int nearStart = alignmentStart + overhang.anchorLength() + overhang.intronLength();
-        byte[] windowRef = referenceBases(mRefGenome, chromosome, nearStart - window, nearStart - 1);
-
-        byte[] anchorRead = Arrays.copyOfRange(
-                readBases, overhang.softclipLength(), overhang.softclipLength() + overhang.anchorLength());
-        byte[] anchorRef = referenceBases(mRefGenome, chromosome, alignmentStart, alignmentStart + overhang.anchorLength() - 1);
-        int overhangScore = ungappedScore(anchorRead, anchorRef);
-        if(keepJunction(overhangScore, anchorRead, windowRef, overhang.softclipLength()))
-        {
-            return CollapseResult.unchanged();
-        }
-
-        int extended = bestScoringPrefixLength(reverseArray(Arrays.copyOfRange(readBases, 0, window)), reverseArray(windowRef));
-
-        CigarElement nearExon = elements.get(overhang.nearIndex());
-        List<CigarElement> merged = new ArrayList<>();
-        if(window > extended)
-        {
-            merged.add(new CigarElement(window - extended, CigarOperator.S));
-        }
-        merged.add(new CigarElement(extended + nearExon.getLength(), CigarOperator.M));
-        merged.addAll(elements.subList(overhang.nearIndex() + 1, elements.size()));
-        return new CollapseResult(true, nearStart - extended, CigarUtils.cigarElementsToStr(merged));
     }
 
-    private static boolean keepJunction(final int overhangScore, final byte[] anchorRead, final byte[] windowRef, final int softclipLength)
+    private record Overhang(
+            int softclipLength, int anchorLength, int intronIndex, int intronLength, int nearIndex, int window)
     {
-        if(softclipLength > 0)
-        {
-            return overhangScore > MIN_OVERHANG_SCORE;
-        }
-        if(overhangScore > 0)
-        {
-            return true;
-        }
-        byte[] contiguousRef = Arrays.copyOfRange(windowRef, 0, anchorRead.length);
-        int altRefScore = ungappedScore(anchorRead, contiguousRef);
-        return altRefScore <= overhangScore;
     }
 
     private record CollapseResult(boolean collapsed, int pos, String cigar)
@@ -222,5 +222,4 @@ public class OverhangGate
             return new CollapseResult(false, 0, null);
         }
     }
-
 }

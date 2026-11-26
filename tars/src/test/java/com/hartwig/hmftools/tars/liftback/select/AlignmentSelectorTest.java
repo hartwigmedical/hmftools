@@ -469,13 +469,13 @@ public class AlignmentSelectorTest
         for(MapQualityCase test : cases)
         {
             assertEquals(
-                    test.name(), test.expected(), AlignmentSelector.decidePrimaryMapQuality(
-                            test.input(), test.loci(), test.hiddenTie(), test.fromTx(), test.inExon(), test.randomTie()));
+                    test.name(), test.expected(), AlignmentSelector.primaryMapQuality(
+                            test.input(), test.loci(), test.xsEqualsAs(), test.fromTx(), test.inExon(), test.randomTie()));
         }
     }
 
     private record MapQualityCase(
-            String name, int input, int loci, boolean hiddenTie, boolean fromTx,
+            String name, int input, int loci, boolean xsEqualsAs, boolean fromTx,
             boolean inExon, boolean randomTie, int expected)
     {
     }
@@ -527,43 +527,43 @@ public class AlignmentSelectorTest
         return list;
     }
 
-    private static boolean concordantOf(final LiftedAlignment... alignments)
+    private static boolean refAndTxAgreeOf(final LiftedAlignment... alignments)
     {
-        return AlignmentSelector.isConcordant(set(alignments));
+        return AlignmentSelector.refAndTxAgree(set(alignments));
     }
 
     @Test
-    public void testConcordant()
+    public void testRefAndTxAgree()
     {
-        assertTrue(concordantOf(
+        assertTrue(refAndTxAgreeOf(
                 ref(CHR1, 100, FULL_MATCH_CIGAR),
                 tx(CHR1, 100, FULL_MATCH_CIGAR, 0)));
 
-        assertFalse(concordantOf(
+        assertFalse(refAndTxAgreeOf(
                 ref(CHR1, 100, FULL_MATCH_CIGAR),
                 tx(CHR1, 100, TX_JUNCTION_CIGAR, 0)));
 
-        assertFalse(concordantOf(
+        assertFalse(refAndTxAgreeOf(
                 ref(CHR1, 100, SOFTCLIP_CIGAR),
                 tx(CHR1, 100, FULL_MATCH_CIGAR, 0)));
 
-        assertFalse(concordantOf(ref(CHR1, 100, FULL_MATCH_CIGAR)));
-        assertFalse(concordantOf(tx(CHR1, 100, TX_JUNCTION_CIGAR, 0)));
-        assertFalse(concordantOf(
+        assertFalse(refAndTxAgreeOf(ref(CHR1, 100, FULL_MATCH_CIGAR)));
+        assertFalse(refAndTxAgreeOf(tx(CHR1, 100, TX_JUNCTION_CIGAR, 0)));
+        assertFalse(refAndTxAgreeOf(
                 ref(CHR1, 100, FULL_MATCH_CIGAR),
                 ref(CHR2, 200, FULL_MATCH_CIGAR)));
 
-        assertFalse(concordantOf(
+        assertFalse(refAndTxAgreeOf(
                 ref(CHR1, 100, FULL_MATCH_CIGAR),
                 tx(CHR2, 200, FULL_MATCH_CIGAR, 0)));
     }
 
     @Test
-    public void testConcordantSkipsGateDroppedAlt()
+    public void testRefAndTxAgreeSkipsGateDroppedAlt()
     {
         LiftedAlignment droppedTx = tx(CHR1, 100, FULL_MATCH_CIGAR, 0).withDropped();
 
-        assertFalse(concordantOf(ref(CHR1, 100, FULL_MATCH_CIGAR), droppedTx));
+        assertFalse(refAndTxAgreeOf(ref(CHR1, 100, FULL_MATCH_CIGAR), droppedTx));
     }
 
     private static List<LiftedAlignment> contestedSet()
@@ -586,9 +586,9 @@ public class AlignmentSelectorTest
         List<LiftedAlignment> alignments = contestedSet();
         alignments.set(0, alignments.get(0).withGenomicScore(10));
         alignments.set(1, alignments.get(1).withGenomicScore(99));
-        AlignmentSelector.Selection outcome = AlignmentSelector.select(alignments, false, alignments.get(0), 0, true);
+        AlignmentSelector.Selection outcome = AlignmentSelector.choose(60, alignments, 0, null);
         assertSame(alignments.get(0), outcome.alignment());
-        assertEquals("", outcome.reason());
+        assertFalse(outcome.randomTie());
     }
 
     @Test
@@ -597,17 +597,16 @@ public class AlignmentSelectorTest
         List<LiftedAlignment> refWins = contestedSet();
         refWins.set(0, refWins.get(0).withGenomicScore(90));
         refWins.set(1, refWins.get(1).withGenomicScore(50));
-        AlignmentSelector.Selection refResult = AlignmentSelector.select(refWins, false, refWins.get(0), 1, false);
+        AlignmentSelector.Selection refResult = AlignmentSelector.choose(0, refWins, 1, null);
         assertSame(refWins.get(0), refResult.alignment());
-        assertEquals("score", refResult.reason());
+        assertFalse(refResult.randomTie());
 
         List<LiftedAlignment> txWins = contestedSet();
         txWins.set(0, txWins.get(0).withGenomicScore(40));
         txWins.set(1, txWins.get(1).withGenomicScore(88));
-        AlignmentSelector.Selection txResult = AlignmentSelector.select(txWins, false, txWins.get(0), 0, false);
+        AlignmentSelector.Selection txResult = AlignmentSelector.choose(0, txWins, 0, null);
         assertSame(txWins.get(1), txResult.alignment());
-        assertEquals("score", txResult.reason());
-        assertEquals(1, txResult.alignmentIndex());
+        assertFalse(txResult.randomTie());
         assertFalse("loser rides in XA, not dropped", txWins.get(0).dropped());
     }
 
@@ -617,16 +616,16 @@ public class AlignmentSelectorTest
         List<LiftedAlignment> even = contestedSet();
         even.set(0, even.get(0).withGenomicScore(70));
         even.set(1, even.get(1).withGenomicScore(70));
-        AlignmentSelector.Selection evenResult = AlignmentSelector.select(even, false, even.get(0), 0, false);
+        AlignmentSelector.Selection evenResult = AlignmentSelector.choose(0, even, 0, null);
         assertSame(even.get(0), evenResult.alignment());
-        assertEquals("random", evenResult.reason());
+        assertTrue(evenResult.randomTie());
 
         List<LiftedAlignment> odd = contestedSet();
         odd.set(0, odd.get(0).withGenomicScore(70));
         odd.set(1, odd.get(1).withGenomicScore(70));
-        AlignmentSelector.Selection oddResult = AlignmentSelector.select(odd, false, odd.get(0), 1, false);
+        AlignmentSelector.Selection oddResult = AlignmentSelector.choose(0, odd, 1, null);
         assertSame(odd.get(1), oddResult.alignment());
-        assertEquals("random", oddResult.reason());
+        assertTrue(oddResult.randomTie());
         assertFalse("tie loser rides in XA, not dropped", odd.get(0).dropped());
     }
 
@@ -636,10 +635,9 @@ public class AlignmentSelectorTest
         LiftedAlignment softClip = ref(CHR1, 100, SOFTCLIP_CIGAR).withGenomicScore(80);
         LiftedAlignment junction = tx(CHR1, 100, TX_JUNCTION_CIGAR, 0).withGenomicScore(80);
         List<LiftedAlignment> alignments = set(softClip, junction);
-        AlignmentSelector.Selection outcome = AlignmentSelector.select(alignments, false, softClip, 0, false);
+        AlignmentSelector.Selection outcome = AlignmentSelector.choose(0, alignments, 0, null);
         assertSame(junction, outcome.alignment());
-        assertEquals("junction", outcome.reason());
-        assertEquals(alignments.indexOf(junction), outcome.alignmentIndex());
+        assertFalse(outcome.randomTie());
         assertFalse("soft-clip loser rides in XA, not dropped", softClip.dropped());
     }
 
@@ -649,9 +647,9 @@ public class AlignmentSelectorTest
         LiftedAlignment softClip = ref(CHR1, 100, SOFTCLIP_CIGAR).withGenomicScore(80);
         LiftedAlignment junction = tx(CHR2, 200, TX_JUNCTION_CIGAR, 0).withGenomicScore(80);
         List<LiftedAlignment> alignments = set(softClip, junction);
-        AlignmentSelector.Selection outcome = AlignmentSelector.select(alignments, false, softClip, 0, false);
+        AlignmentSelector.Selection outcome = AlignmentSelector.choose(0, alignments, 0, null);
         assertSame("seed 0 -> first placement", softClip, outcome.alignment());
-        assertEquals("random", outcome.reason());
+        assertTrue(outcome.randomTie());
     }
 
     @Test
@@ -660,9 +658,9 @@ public class AlignmentSelectorTest
         List<LiftedAlignment> alignments = multiLocusSet();
         alignments.set(0, alignments.get(0).withGenomicScore(60));
         alignments.set(1, alignments.get(1).withGenomicScore(130));
-        AlignmentSelector.Selection outcome = AlignmentSelector.select(alignments, false, alignments.get(0), 0, false);
+        AlignmentSelector.Selection outcome = AlignmentSelector.choose(0, alignments, 0, null);
         assertSame(alignments.get(1), outcome.alignment());
-        assertEquals("score", outcome.reason());
+        assertFalse(outcome.randomTie());
         assertFalse("all placements ride in XA", alignments.get(0).dropped());
     }
 
@@ -672,9 +670,9 @@ public class AlignmentSelectorTest
         List<LiftedAlignment> alignments = multiLocusSet();
         alignments.set(0, alignments.get(0).withGenomicScore(100));
         alignments.set(1, alignments.get(1).withGenomicScore(100));
-        AlignmentSelector.Selection outcome = AlignmentSelector.select(alignments, false, alignments.get(0), 1, false);
+        AlignmentSelector.Selection outcome = AlignmentSelector.choose(0, alignments, 1, null);
         assertSame("seed 1 -> second placement", alignments.get(1), outcome.alignment());
-        assertEquals("random", outcome.reason());
+        assertTrue(outcome.randomTie());
     }
 
     @Test
@@ -684,9 +682,9 @@ public class AlignmentSelectorTest
         LiftedAlignment txSame = tx(CHR1, 100, "100M", 0).withGenomicScore(100);
         LiftedAlignment txSpliced = tx(CHR1, 100, TX_JUNCTION_CIGAR, 0).withGenomicScore(100);
         List<LiftedAlignment> alignments = set(self, txSame, txSpliced);
-        AlignmentSelector.Selection outcome = AlignmentSelector.select(alignments, false, self, 1, false);
+        AlignmentSelector.Selection outcome = AlignmentSelector.choose(0, alignments, 1, null);
         assertSame(txSpliced, outcome.alignment());
-        assertEquals("random", outcome.reason());
+        assertTrue(outcome.randomTie());
     }
 
     @Test
@@ -696,10 +694,9 @@ public class AlignmentSelectorTest
         alignments.set(0, alignments.get(0).withGenomicScore(100));
         alignments.set(1, alignments.get(1).withGenomicScore(100));
         LiftedRecord mate = TarsTestFixtures.liftedRecordAt(CHR2, 250, "100M", false);
-        AlignmentSelector.Selection outcome = AlignmentSelector.select(alignments, false, alignments.get(0), 0, false, mate);
+        AlignmentSelector.Selection outcome = AlignmentSelector.choose(0, alignments, 0, mate);
         assertSame(alignments.get(1), outcome.alignment());
-        assertEquals("mate", outcome.reason());
-        assertEquals(1, outcome.alignmentIndex());
+        assertFalse(outcome.randomTie());
         assertFalse("tie loser rides in XA, not dropped", alignments.get(0).dropped());
     }
 
@@ -711,11 +708,10 @@ public class AlignmentSelectorTest
         List<LiftedAlignment> alignments = set(close, distant);
         LiftedRecord mate = TarsTestFixtures.liftedRecordAt(CHR1, 250, "100M", false);
 
-        AlignmentSelector.Selection outcome = AlignmentSelector.select(
-                alignments, false, close, 1, false, mate);
+        AlignmentSelector.Selection outcome = AlignmentSelector.choose(0, alignments, 1, mate);
 
         assertSame(close, outcome.alignment());
-        assertEquals("mate", outcome.reason());
+        assertFalse(outcome.randomTie());
     }
 
     @Test
@@ -727,11 +723,10 @@ public class AlignmentSelectorTest
         List<LiftedAlignment> alignments = set(close, distant);
         LiftedRecord mate = TarsTestFixtures.liftedRecordAt(CHR1, 250, "100M", false);
 
-        AlignmentSelector.Selection outcome = AlignmentSelector.select(
-                alignments, false, close, 1, false, mate);
+        AlignmentSelector.Selection outcome = AlignmentSelector.choose(0, alignments, 1, mate);
 
         assertSame(close, outcome.alignment());
-        assertEquals("mate", outcome.reason());
+        assertFalse(outcome.randomTie());
     }
 
     @Test
@@ -742,13 +737,13 @@ public class AlignmentSelectorTest
 
         LiftedAlignment mate = ref(CHR1, 250, "52M").withGenomicScore(100);
 
-        AlignmentSelector.PairSelection outcome = AlignmentSelector.selectPair(
-                set(close, distant), false, close, false, true,
-                set(mate), false, mate, false, true, 0);
+        AlignmentSelector.PairSelection outcome = AlignmentSelector.choosePair(
+                0, set(close, distant),
+                0, set(mate), 0);
 
         assertSame(close, outcome.first().alignment());
         assertSame(mate, outcome.second().alignment());
-        assertEquals("mate", outcome.first().reason());
+        assertFalse(outcome.first().randomTie());
     }
 
     @Test
@@ -758,13 +753,28 @@ public class AlignmentSelectorTest
         LiftedAlignment clipped = ref(CHR1, 150_706_572, "28S123M").withGenomicScore(123);
         LiftedAlignment mate = ref(CHR1, 150_704_161, "34M82N67M2209N50M");
 
-        AlignmentSelector.PairSelection outcome = AlignmentSelector.selectPair(
-                set(spliced, clipped), false, clipped, false, true,
-                set(mate), false, mate, false, true, 0);
+        AlignmentSelector.PairSelection outcome = AlignmentSelector.choosePair(
+                0, set(spliced, clipped),
+                0, set(mate), 0);
 
         assertSame(spliced, outcome.first().alignment());
         assertSame(mate, outcome.second().alignment());
-        assertEquals("score", outcome.first().reason());
+        assertFalse(outcome.first().randomTie());
+    }
+
+    @Test
+    public void testPairRandomTieOnlyMarksTheTiedMate()
+    {
+        LiftedAlignment upstream = ref(CHR1, 100_000, "52M").withGenomicScore(100);
+        LiftedAlignment downstream = ref(CHR1, 300_000, "52M").withGenomicScore(100);
+        LiftedAlignment mate = ref(CHR1, 200_000, "52M").withGenomicScore(100);
+
+        AlignmentSelector.PairSelection outcome = AlignmentSelector.choosePair(
+                0, set(upstream, downstream),
+                0, set(mate), 0);
+
+        assertTrue(outcome.first().randomTie());
+        assertFalse(outcome.second().randomTie());
     }
 
     @Test
@@ -774,9 +784,9 @@ public class AlignmentSelectorTest
         LiftedAlignment duplication = ref(CHR1, 12_000, "100M").withGenomicScore(100);
         LiftedAlignment mate = refReverse(CHR1, 10_000, "100M");
 
-        AlignmentSelector.PairSelection outcome = AlignmentSelector.selectPair(
-                set(deletion, duplication), false, deletion, false, true,
-                set(mate), false, mate, true, false, 0);
+        AlignmentSelector.PairSelection outcome = AlignmentSelector.choosePair(
+                0, set(deletion, duplication),
+                60, set(mate), 0);
 
         assertSame(deletion, outcome.first().alignment());
     }
@@ -788,9 +798,9 @@ public class AlignmentSelectorTest
         LiftedAlignment deletion = ref(CHR1, 100, "100M").withGenomicScore(100);
         LiftedAlignment mate = refReverse(CHR1, 100_050, "100M");
 
-        AlignmentSelector.PairSelection outcome = AlignmentSelector.selectPair(
-                set(deletion, localPlacement), false, deletion, false, true,
-                set(mate), false, mate, true, false, 0);
+        AlignmentSelector.PairSelection outcome = AlignmentSelector.choosePair(
+                0, set(deletion, localPlacement),
+                60, set(mate), 0);
 
         assertSame(localPlacement, outcome.first().alignment());
     }
@@ -802,9 +812,9 @@ public class AlignmentSelectorTest
         LiftedAlignment localInversion = refReverse(CHR1, 1_999_000, "100M").withGenomicScore(100);
         LiftedAlignment mate = refReverse(CHR1, 2_000_000, "100M");
 
-        AlignmentSelector.PairSelection outcome = AlignmentSelector.selectPair(
-                set(distantDeletion, localInversion), false, distantDeletion, false, true,
-                set(mate), false, mate, true, false, 0);
+        AlignmentSelector.PairSelection outcome = AlignmentSelector.choosePair(
+                0, set(distantDeletion, localInversion),
+                60, set(mate), 0);
 
         assertSame(localInversion, outcome.first().alignment());
     }
@@ -816,9 +826,9 @@ public class AlignmentSelectorTest
         LiftedAlignment localInversion = refReverse(CHR1, 998_000, "100M").withGenomicScore(100);
         LiftedAlignment mate = refReverse(CHR1, 1_000_199, "100M");
 
-        AlignmentSelector.PairSelection outcome = AlignmentSelector.selectPair(
-                set(localInversion, boundaryDeletion), false, localInversion, false, true,
-                set(mate), false, mate, true, false, 0);
+        AlignmentSelector.PairSelection outcome = AlignmentSelector.choosePair(
+                0, set(localInversion, boundaryDeletion),
+                60, set(mate), 0);
 
         assertSame(boundaryDeletion, outcome.first().alignment());
     }
@@ -830,9 +840,9 @@ public class AlignmentSelectorTest
         LiftedAlignment alternative = ref(CHR1, 100, "100M");
         LiftedAlignment mate = refReverse(CHR1, 1000, "100M");
 
-        AlignmentSelector.PairSelection outcome = AlignmentSelector.selectPair(
-                set(bwa, alternative), false, bwa, true, false,
-                set(mate), false, mate, true, false, 0);
+        AlignmentSelector.PairSelection outcome = AlignmentSelector.choosePair(
+                60, set(bwa, alternative),
+                60, set(mate), 0);
 
         assertSame(bwa, outcome.first().alignment());
     }
@@ -845,12 +855,12 @@ public class AlignmentSelectorTest
         LiftedAlignment secondChr1 = ref(CHR1, 250, "52M").withGenomicScore(100);
         LiftedAlignment secondChr2 = ref(CHR2, 250, "52M").withGenomicScore(50);
 
-        AlignmentSelector.PairSelection forward = AlignmentSelector.selectPair(
-                set(firstChr1, firstChr2), false, firstChr1, false, true,
-                set(secondChr1, secondChr2), false, secondChr1, false, true, 0);
-        AlignmentSelector.PairSelection reverse = AlignmentSelector.selectPair(
-                set(secondChr1, secondChr2), false, secondChr1, false, true,
-                set(firstChr1, firstChr2), false, firstChr1, false, true, 0);
+        AlignmentSelector.PairSelection forward = AlignmentSelector.choosePair(
+                0, set(firstChr1, firstChr2),
+                0, set(secondChr1, secondChr2), 0);
+        AlignmentSelector.PairSelection reverse = AlignmentSelector.choosePair(
+                0, set(secondChr1, secondChr2),
+                0, set(firstChr1, firstChr2), 0);
 
         assertSame(firstChr1, forward.first().alignment());
         assertSame(secondChr1, forward.second().alignment());
@@ -877,9 +887,9 @@ public class AlignmentSelectorTest
         alignments.set(0, alignments.get(0).withGenomicScore(100));
         alignments.set(1, alignments.get(1).withGenomicScore(100));
         LiftedRecord mate = TarsTestFixtures.liftedRecordAt("chr9", 500, "100M", false);
-        AlignmentSelector.Selection outcome = AlignmentSelector.select(alignments, false, alignments.get(0), 1, false, mate);
+        AlignmentSelector.Selection outcome = AlignmentSelector.choose(0, alignments, 1, mate);
         assertSame("seed 1 -> second placement", alignments.get(1), outcome.alignment());
-        assertEquals("random", outcome.reason());
+        assertTrue(outcome.randomTie());
     }
 
     @Test
@@ -889,78 +899,9 @@ public class AlignmentSelectorTest
         alignments.set(0, alignments.get(0).withGenomicScore(100));
         alignments.set(1, alignments.get(1).withGenomicScore(100));
         LiftedRecord mate = TarsTestFixtures.liftedRecordAt(CHR1, 5_000_000, "100M", false);
-        AlignmentSelector.Selection outcome = AlignmentSelector.select(alignments, false, alignments.get(0), 1, false, mate);
+        AlignmentSelector.Selection outcome = AlignmentSelector.choose(0, alignments, 1, mate);
         assertSame("seed 1 -> second placement", alignments.get(1), outcome.alignment());
-        assertEquals("random", outcome.reason());
-    }
-
-    @Test
-    public void testSupplementaryAlignmentSelectionOrder()
-    {
-        AlignmentSelector.RecordAlignment deletion = supp(0, CHR1, true, 1800, 0);
-        AlignmentSelector.RecordAlignment duplication = supp(0, CHR1, true, 900, 0);
-        AlignmentSelector.RecordAlignment inversion = supp(0, CHR1, false, 1200, 0);
-        AlignmentSelector.RecordAlignment translocation = supp(0, CHR2, true, 1010, 0);
-
-        assertEquals(
-                List.of(deletion),
-                selectSupplementaries(translocation, inversion, duplication, deletion));
-    }
-
-    @Test
-    public void testShortestSupplementaryAlignmentWithinType()
-    {
-        AlignmentSelector.RecordAlignment longDuplication = supp(0, CHR1, true, 500, 0);
-        AlignmentSelector.RecordAlignment shortDuplication = supp(0, CHR1, true, 900, 0);
-        AlignmentSelector.RecordAlignment longInversion = supp(1, CHR1, false, 1800, 0);
-        AlignmentSelector.RecordAlignment shortInversion = supp(1, CHR1, false, 1200, 0);
-
-        assertEquals(
-                List.of(shortDuplication, shortInversion),
-                selectSupplementaries(longDuplication, shortDuplication, longInversion, shortInversion));
-    }
-
-    @Test
-    public void testPositiveMapQualityKeepsSupplementaryMainAlignment()
-    {
-        AlignmentSelector.RecordAlignment main = supp(0, CHR2, true, 1010, 20);
-        AlignmentSelector.RecordAlignment deletion = supp(0, CHR1, true, 1800, 20);
-
-        assertEquals(List.of(main), selectSupplementaries(main, deletion));
-    }
-
-    @Test
-    public void testSupplementaryPreferenceStopsPastOneMegabase()
-    {
-        AlignmentSelector.RecordAlignment distantDeletion = supp(0, CHR1, true, 1_001_200, 0);
-        AlignmentSelector.RecordAlignment localInversion = supp(0, CHR1, false, 1200, 0);
-
-        assertEquals(List.of(localInversion), selectSupplementaries(distantDeletion, localInversion));
-    }
-
-    @Test
-    public void testSupplementaryPreferenceIncludesOneMegabaseBoundary()
-    {
-        AlignmentSelector.RecordAlignment boundaryDeletion = supp(0, CHR1, true, 1_001_094, 0);
-        AlignmentSelector.RecordAlignment localInversion = supp(0, CHR1, false, 1200, 0);
-
-        assertEquals(List.of(boundaryDeletion), selectSupplementaries(localInversion, boundaryDeletion));
-    }
-
-    private static AlignmentSelector.RecordAlignment supp(
-            final int recordIndex, final String chromosome, final boolean forwardStrand,
-            final int position, final int mapQuality)
-    {
-        LiftedAlignment alignment = new LiftedAlignment(
-                chromosome, position, "94S57M", 0, false, forwardStrand, null);
-        return new AlignmentSelector.RecordAlignment(recordIndex, 0, alignment, mapQuality);
-    }
-
-    private static List<AlignmentSelector.RecordAlignment> selectSupplementaries(
-            final AlignmentSelector.RecordAlignment... alignments)
-    {
-        return AlignmentSelector.selectSupplementaryAlignments(
-                CHR1, true, 1001, "94M57S", 0, List.of(alignments));
+        assertTrue(outcome.randomTie());
     }
 
     @Test

@@ -7,15 +7,10 @@ import com.hartwig.hmftools.common.bam.SupplementaryReadData;
 
 import htsjdk.samtools.SAMRecord;
 
-// Rebuilds reciprocal SA tags from the final records in one name group. The caller applies placements and refreshes NM
-// first, so an entry cannot drift from the record that is emitted.
 public final class SaTagRewriter
 {
-    static String buildForRecord(
-            final List<SAMRecord> records, final boolean[] willEmit, final SAMRecord primary, final int recordIndex)
+    static String buildForRecord(final List<SAMRecord> records, final boolean[] willEmit, final int recordIndex)
     {
-        SAMRecord target = records.get(recordIndex);
-        boolean targetIsSupplementary = target.getSupplementaryAlignmentFlag();
         List<SupplementaryReadData> alignments = new ArrayList<>();
 
         for(int i = 0; i < records.size(); ++i)
@@ -25,14 +20,7 @@ public final class SaTagRewriter
                 continue;
             }
 
-            SAMRecord alignment = records.get(i);
-            boolean include = targetIsSupplementary
-                    ? alignment == primary || alignment.getSupplementaryAlignmentFlag()
-                    : alignment.getSupplementaryAlignmentFlag();
-            if(include)
-            {
-                alignments.add(SupplementaryReadData.createSupplementaryReadDataForRecord(alignment));
-            }
+            alignments.add(SupplementaryReadData.createSupplementaryReadDataForRecord(records.get(i)));
         }
 
         return alignments.isEmpty() ? null : SupplementaryReadData.alignmentsToSamTag(alignments);

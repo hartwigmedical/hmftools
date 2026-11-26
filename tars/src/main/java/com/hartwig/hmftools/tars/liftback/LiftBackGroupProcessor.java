@@ -21,8 +21,15 @@ import com.hartwig.hmftools.tars.liftback.merge.SupplementaryMerger;
 import com.hartwig.hmftools.tars.liftback.overhang.OverhangGate;
 import com.hartwig.hmftools.tars.liftback.select.AlignmentSelector;
 
+import org.jetbrains.annotations.Nullable;
+
 import htsjdk.samtools.SAMRecord;
 
+// Lifts one read-name group back to the genome, both mates together; see README "What a read goes through".
+//   - Steps 0-1: lift each primary and supplementary, with the overhang gate (AlignmentSelector, OverhangGate)
+//   - Step 2: merge supplementaries into splice candidates (SupplementaryAlignmentResolver)
+//   - Step 3: choose both mates' placements together (AlignmentSelector)
+//   - Step 4: unmap excluded, over-cap and AS < 30 primaries, then emit (BamRecordEmitter)
 public class LiftBackGroupProcessor
 {
     private final AlignmentSelector mAlignmentSelector;
@@ -35,14 +42,13 @@ public class LiftBackGroupProcessor
     public LiftBackGroupProcessor(
             final AlignmentSelector alignmentSelector, final SupplementaryMerger supplementaryMerger,
             final OverhangGate overhangGate, final GenomicAlignmentScorer alignmentScorer,
-            final RefGenomeInterface refGenome, final ExcludedRegions excludedRegions)
+            final RefGenomeInterface refGenome, @Nullable final ExcludedRegions excludedRegions)
     {
         mAlignmentSelector = alignmentSelector;
         mOverhangGate = overhangGate;
         mAlignmentScorer = alignmentScorer;
         mStats = new LiftBackStats();
-        mSupplementaryResolver = new SupplementaryAlignmentResolver(
-                supplementaryMerger, alignmentScorer, mStats);
+        mSupplementaryResolver = new SupplementaryAlignmentResolver(supplementaryMerger, alignmentScorer);
         mEmitter = new BamRecordEmitter(refGenome, excludedRegions, mStats);
     }
 
@@ -56,7 +62,10 @@ public class LiftBackGroupProcessor
         List<SAMRecord> secondOfPair = new ArrayList<>();
         for(SAMRecord record : group)
         {
-            (firstInPair(record) ? firstOfPair : secondOfPair).add(record);
+            if(firstInPair(record))
+                firstOfPair.add(record);
+            else
+                secondOfPair.add(record);
         }
 
         LiftedRecord firstAlignments = firstOfPair.isEmpty()
@@ -64,17 +73,17 @@ public class LiftBackGroupProcessor
         LiftedRecord secondAlignments = secondOfPair.isEmpty()
                 ? null : mAlignmentSelector.liftPrimaryAlignments(secondOfPair.get(0), mOverhangGate);
 
-        PreparedRead firstPrepared = prepareRead(firstOfPair, List.of(), firstAlignments);
-        List<ChrBaseRegion> firstIntrons = provisionalIntrons(firstPrepared, secondAlignments);
-        PreparedRead secondPrepared = prepareRead(secondOfPair, firstIntrons, secondAlignments);
+        PreparedRead firstPrepared = mergeSupplementaries(firstOfPair, List.of(), firstAlignments);
+
+        List<ChrBaseRegion> firstIntrons = List.of();
+        if(firstOfPair.size() > 1 && secondOfPair.size() > 1)
+            firstIntrons = mergedIntrons(firstPrepared, secondAlignments);
+
+        PreparedRead secondPrepared = mergeSupplementaries(secondOfPair, firstIntrons, secondAlignments);
 
         AlignmentSelector.PairSelection pairSelection = chooseMatePair(firstPrepared, secondPrepared);
-        ReadDecision firstDecision = finishRead(
-                firstPrepared, pairSelection != null ? pairSelection.first() : null, secondPrepared.primaryAlignments());
-
-        ReadDecision secondDecision = finishRead(
-                secondPrepared, pairSelection != null ? pairSelection.second() : null,
-                chosenPlacement(firstDecision.primaryResult(), firstAlignments));
+        ReadDecision firstDecision = decideRead(firstPrepared, pairSelection != null ? pairSelection.first() : null);
+        ReadDecision secondDecision = decideRead(secondPrepared, pairSelection != null ? pairSelection.second() : null);
 
         LiftedMatePair matePair = new LiftedMatePair(firstDecision.primaryResult(), secondDecision.primaryResult());
         mEmitter.emit(
@@ -85,8 +94,8 @@ public class LiftBackGroupProcessor
                 secondDecision.primaryUnmapped(), matePair, consumer);
     }
 
-    private PreparedRead prepareRead(
-            final List<SAMRecord> records, final List<ChrBaseRegion> mateHintIntrons, final LiftedRecord liftedPrimary)
+    private PreparedRead mergeSupplementaries(
+            final List<SAMRecord> records, final List<ChrBaseRegion> mateHintIntrons, @Nullable final LiftedRecord liftedPrimary)
     {
         if(records.isEmpty())
         {
@@ -103,25 +112,58 @@ public class LiftBackGroupProcessor
 
         List<LiftedRecord> resolved = new ArrayList<>(Collections.nCopies(records.size(), null));
         LiftedRecord primaryAlignments = liftedPrimary;
-        boolean hasSupplementaries = records.size() > 1;
 
-        if(hasSupplementaries)
+        if(records.size() > 1)
         {
             for(int i = 1; i < records.size(); ++i)
             {
                 resolved.set(i, mAlignmentSelector.liftSupplementaryAlignment(records.get(i), mOverhangGate));
             }
-            primaryAlignments = mSupplementaryResolver.addSupportedAlignments(
+            primaryAlignments = mSupplementaryResolver.addMergedAlignments(
                     records, primaryAlignments, resolved, mateHintIntrons);
         }
 
-        // Pair selection only considers placements that pass the AS floor.
+        // pair selection needs genomic scores, see README Step 3
         resolved.set(0, scorePrimaryAlignments(primary, primaryAlignments));
-        return new PreparedRead(records, List.copyOf(resolved));
+        return new PreparedRead(records, resolved);
     }
 
-    private ReadDecision finishRead(
-            final PreparedRead prepared, final AlignmentSelector.Selection pairSelection, final LiftedRecord mate)
+    private LiftedRecord scorePrimaryAlignments(final SAMRecord primary, final LiftedRecord alignments)
+    {
+        if(!alignments.hasPlacement()
+                || !AlignmentSelector.usesGenomicScore(alignments.liftedAlignments(), primary.getMappingQuality()))
+        {
+            return alignments;
+        }
+        return alignments.withLiftedAlignments(mAlignmentScorer.scorePlacements(alignments.liftedAlignments(), primary));
+    }
+
+    private List<ChrBaseRegion> mergedIntrons(final PreparedRead read, final LiftedRecord mate)
+    {
+        if(!read.hasPlacement())
+        {
+            return List.of();
+        }
+        AlignmentSelector.Selection provisional = mAlignmentSelector.choosePrimaryAlignment(
+                read.primary(), read.primaryAlignments().liftedAlignments(), mate);
+        return provisional.alignment().mergedSupplementaryIntrons();
+    }
+
+    @Nullable
+    private AlignmentSelector.PairSelection chooseMatePair(
+            final PreparedRead first, final PreparedRead second)
+    {
+        if(!first.hasPlacement() || !second.hasPlacement())
+        {
+            return null;
+        }
+        return mAlignmentSelector.chooseMatePair(
+                first.primary(), first.primaryAlignments().liftedAlignments(),
+                second.primary(), second.primaryAlignments().liftedAlignments());
+    }
+
+    private ReadDecision decideRead(
+            final PreparedRead prepared, @Nullable final AlignmentSelector.Selection pairSelection)
     {
         if(prepared.records().isEmpty())
         {
@@ -134,13 +176,13 @@ public class LiftBackGroupProcessor
         LiftedRecord primaryAlignments = prepared.primaryAlignments();
         if(primaryAlignments.hasPlacement())
         {
-            LiftedRecord selected = pairSelection != null
-                    ? mAlignmentSelector.selectPrimaryAlignment(primary, primaryAlignments.liftedAlignments(), pairSelection)
-                    : mAlignmentSelector.selectPrimaryAlignment(primary, primaryAlignments.liftedAlignments(), mate);
-            resolved.set(0, selected);
+            AlignmentSelector.Selection selection = pairSelection != null
+                    ? pairSelection
+                    : mAlignmentSelector.choosePrimaryAlignment(primary, primaryAlignments.liftedAlignments(), null);
+            resolved.set(0, mAlignmentSelector.selectPrimaryAlignment(primary, primaryAlignments.liftedAlignments(), selection));
         }
 
-        SupplementaryAlignmentResolver.Resolution supplementary = mSupplementaryResolver.finish(
+        SupplementaryAlignmentResolver.Resolution supplementary = mSupplementaryResolver.resolveSupplementaries(
                 records, List.copyOf(resolved), resolved.get(0));
         List<LiftedRecord> finalRecords = supplementary.liftedRecords();
 
@@ -154,37 +196,37 @@ public class LiftBackGroupProcessor
                 unmapDecision.unmapped());
     }
 
-    private AlignmentSelector.PairSelection chooseMatePair(
-            final PreparedRead first, final PreparedRead second)
+    private UnmapDecision applyUnmapPolicy(final SAMRecord primary, final LiftedRecord result)
     {
-        if(!first.hasPlacement() || !second.hasPlacement())
+        if(mEmitter.excludes(result))
         {
-            return null;
+            ++mStats.UnmappedExcludedRegion;
+            return new UnmapDecision(LiftedRecord.unmapped(), true);
         }
-        return mAlignmentSelector.chooseMatePair(
-                first.primary(), first.primaryAlignments().liftedAlignments(),
-                second.primary(), second.primaryAlignments().liftedAlignments());
-    }
+        if(primary.getReadUnmappedFlag())
+        {
+            return new UnmapDecision(result, false);
+        }
+        if(BamRecordEmitter.exceedsMappingCap(primary, result))
+        {
+            ++mStats.UnmappedOverCap;
+            TARS_LOGGER.trace(
+                    "over-cap unmap {}: {}:{} inputMapQuality=0, no XA",
+                    primary.getReadName(), primary.getReferenceName(), primary.getAlignmentStart());
+            return new UnmapDecision(LiftedRecord.unmapped(), true);
+        }
 
-    private List<ChrBaseRegion> provisionalIntrons(final PreparedRead read, final LiftedRecord mate)
-    {
-        if(!read.hasPlacement())
+        LiftedRecord scored = scoreFinalAlignment(primary, result);
+        int alignmentScore = finalAlignmentScore(primary, scored);
+        if(alignmentScore < PRIMARY_AS_UNMAP_THRESHOLD)
         {
-            return List.of();
+            ++mStats.UnmappedLowAlignmentScore;
+            TARS_LOGGER.trace(
+                    "AS-floor unmap {}: AS={} < {}",
+                    primary.getReadName(), alignmentScore, PRIMARY_AS_UNMAP_THRESHOLD);
+            return new UnmapDecision(LiftedRecord.unmapped(), true);
         }
-        AlignmentSelector.Selection provisional = mAlignmentSelector.choosePrimaryAlignment(
-                read.primary(), read.primaryAlignments().liftedAlignments(), mate);
-        return provisional.alignment().mergedSupplementaryIntrons();
-    }
-
-    private LiftedRecord scorePrimaryAlignments(final SAMRecord primary, final LiftedRecord alignments)
-    {
-        if(!alignments.hasPlacement()
-                || !AlignmentSelector.usesGenomicScore(alignments.liftedAlignments(), primary.getMappingQuality()))
-        {
-            return alignments;
-        }
-        return alignments.withLiftedAlignments(mAlignmentScorer.scorePlacements(alignments.liftedAlignments(), primary));
+        return new UnmapDecision(scored, false);
     }
 
     private LiftedRecord scoreFinalAlignment(final SAMRecord primary, final LiftedRecord lifted)
@@ -214,73 +256,12 @@ public class LiftBackGroupProcessor
         return getRequiredSamTag(primary, ALIGNMENT_SCORE_ATTRIBUTE, SAMRecord::getIntegerAttribute);
     }
 
-    private UnmapDecision applyUnmapPolicy(final SAMRecord primary, final LiftedRecord result)
-    {
-        if(mEmitter.excludes(result))
-        {
-            ++mStats.UnmappedExcludedRegion;
-            return new UnmapDecision(LiftedRecord.unmapped(), true);
-        }
-        if(primary.getReadUnmappedFlag())
-        {
-            return new UnmapDecision(result, false);
-        }
-        if(BamRecordEmitter.exceedsMappingCap(primary, result))
-        {
-            ++mStats.UnmappedOverCap;
-            TARS_LOGGER.trace(
-                    "over-cap unmap {}:{}: inputMapQuality=0, no XA",
-                    primary.getReferenceName(), primary.getAlignmentStart());
-            return new UnmapDecision(LiftedRecord.unmapped(), true);
-        }
-
-        LiftedRecord scored = scoreFinalAlignment(primary, result);
-        int alignmentScore = finalAlignmentScore(primary, scored);
-        if(alignmentScore < PRIMARY_AS_UNMAP_THRESHOLD)
-        {
-            ++mStats.UnmappedLowAlignmentScore;
-            TARS_LOGGER.trace(
-                    "AS-floor unmap {}: AS={} < {}",
-                    primary.getReadName(), alignmentScore, PRIMARY_AS_UNMAP_THRESHOLD);
-            return new UnmapDecision(LiftedRecord.unmapped(), true);
-        }
-        return new UnmapDecision(scored, false);
-    }
-
-    private static LiftedRecord chosenPlacement(final LiftedRecord decided, final LiftedRecord fallback)
-    {
-        if(decided == null || !decided.hasPlacement())
-        {
-            return fallback;
-        }
-        return new LiftedRecord(
-                decided.updatedMapQuality(), 1, 0, List.of(decided.primaryAlignment()));
-    }
-
     private static List<LiftedRecord> replacePrimary(
             final List<LiftedRecord> records, final LiftedRecord primary)
     {
         List<LiftedRecord> updated = new ArrayList<>(records);
         updated.set(0, primary);
         return updated;
-    }
-
-    private record ReadDecision(
-            List<LiftedRecord> liftedRecords, Set<Integer> absorbedSupplementaries,
-            boolean primaryUnmapped)
-    {
-        private static final ReadDecision EMPTY = new ReadDecision(List.of(), Set.of(), false);
-
-        private ReadDecision
-        {
-            liftedRecords = List.copyOf(liftedRecords);
-            absorbedSupplementaries = Set.copyOf(absorbedSupplementaries);
-        }
-
-        LiftedRecord primaryResult()
-        {
-            return liftedRecords.isEmpty() ? null : liftedRecords.get(0);
-        }
     }
 
     private record PreparedRead(List<SAMRecord> records, List<LiftedRecord> liftedRecords)
@@ -298,6 +279,7 @@ public class LiftBackGroupProcessor
             return records.get(0);
         }
 
+        @Nullable
         LiftedRecord primaryAlignments()
         {
             return liftedRecords.isEmpty() ? null : liftedRecords.get(0);
@@ -306,6 +288,25 @@ public class LiftBackGroupProcessor
         boolean hasPlacement()
         {
             return primaryAlignments() != null && primaryAlignments().hasPlacement();
+        }
+    }
+
+    private record ReadDecision(
+            List<LiftedRecord> liftedRecords, Set<Integer> absorbedSupplementaries,
+            boolean primaryUnmapped)
+    {
+        private static final ReadDecision EMPTY = new ReadDecision(List.of(), Set.of(), false);
+
+        private ReadDecision
+        {
+            liftedRecords = List.copyOf(liftedRecords);
+            absorbedSupplementaries = Set.copyOf(absorbedSupplementaries);
+        }
+
+        @Nullable
+        LiftedRecord primaryResult()
+        {
+            return liftedRecords.isEmpty() ? null : liftedRecords.get(0);
         }
     }
 

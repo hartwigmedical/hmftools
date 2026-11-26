@@ -1,7 +1,6 @@
 package com.hartwig.hmftools.tars.liftback;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -22,7 +21,7 @@ public final class EnsemblAnnotationIndex
     private final Set<ChrBaseRegion> mJunctions;
     private final Map<ChrBaseRegion, Integer> mJunctionStrands;
 
-    private EnsemblAnnotationIndex(
+    EnsemblAnnotationIndex(
             final Map<String, List<BaseRegion>> exonsByChromosome, final Set<ChrBaseRegion> junctions,
             final Map<ChrBaseRegion, Integer> junctionStrands)
     {
@@ -39,7 +38,6 @@ public final class EnsemblAnnotationIndex
             return false;
         }
 
-        // merged spans are non-overlapping, so the last exon starting at or before pos is the only placement.
         BaseRegion exon = exons.get(BaseRegion.binarySearch(pos, exons));
         return exon.containsPosition(pos);
     }
@@ -59,11 +57,6 @@ public final class EnsemblAnnotationIndex
     public int junctionCount()
     {
         return mJunctions.size();
-    }
-
-    public static EnsemblAnnotationIndex fromJunctions(final Set<ChrBaseRegion> junctions)
-    {
-        return new EnsemblAnnotationIndex(new HashMap<>(), junctions, Collections.emptyMap());
     }
 
     public static EnsemblAnnotationIndex fromContigEntries(final List<ContigEntry> entries)
@@ -123,9 +116,6 @@ public final class EnsemblAnnotationIndex
         }
     }
 
-    // Union-merge overlapping/adjacent spans into sorted, non-overlapping ranges. Not BaseRegion.checkMergeOverlaps:
-    // it sets the merged end from the next span rather than the max, so an exon nested inside an earlier-starting one
-    // shrinks the merged span - and exons nest across isoforms.
     private static void mergeSpans(final List<BaseRegion> regions)
     {
         regions.sort(Comparator.comparingInt(BaseRegion::start));

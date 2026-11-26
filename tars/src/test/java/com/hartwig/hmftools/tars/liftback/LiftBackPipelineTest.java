@@ -31,7 +31,6 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 
 import com.hartwig.hmftools.tars.liftback.TarsTestFixtures.TestGenome;
-import com.hartwig.hmftools.tars.liftback.merge.SupplementaryMerger.RejectReason;
 import com.hartwig.hmftools.tars.liftback.select.AlignmentSelector;
 
 import org.junit.Rule;
@@ -116,7 +115,6 @@ public class LiftBackPipelineTest
         File input = writeMixedInput(1_000);
         PipelineOutput control = runPipeline(input, ref, 1, 1, 9_000);
         assertEquals(8_000, control.Records.size());
-        assertEquals(Long.valueOf(1_000), control.Counters.get("SupplementariesAbsorbed"));
         assertEquals(Long.valueOf(1_000), control.Counters.get("UnmappedLowAlignmentScore"));
         Set<Integer> tieStarts = new HashSet<>();
         for(SAMRecord record : control.Records)
@@ -271,7 +269,7 @@ public class LiftBackPipelineTest
             worker.start();
         }
         ShardedChunkProducer producer = new ShardedChunkProducer(
-                List.of(input.getAbsolutePath()), reference.getAbsolutePath(), queue, workerCount, 128, shardCount);
+                List.of(input.getAbsolutePath()), queue, workerCount, 128, shardCount);
         producer.setDaemon(true);
         producer.start();
         producer.join(15_000);
@@ -306,10 +304,6 @@ public class LiftBackPipelineTest
         for(Field field : LiftBackStats.class.getFields())
         {
             counters.put(field.getName(), field.getLong(totals));
-        }
-        for(RejectReason reason : RejectReason.values())
-        {
-            counters.put("Rejected_" + reason, totals.supplementaryMergeRejections(reason));
         }
         return new PipelineOutput(emitted, counters);
     }
