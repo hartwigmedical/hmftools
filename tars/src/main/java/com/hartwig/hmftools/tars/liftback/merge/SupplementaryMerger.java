@@ -4,7 +4,6 @@ import static com.hartwig.hmftools.common.bam.CigarUtils.indelAdjacentToTerminal
 import static com.hartwig.hmftools.common.bam.CigarUtils.terminalMatchedRun;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 import com.hartwig.hmftools.common.bam.CigarUtils;
@@ -19,6 +18,9 @@ import org.jetbrains.annotations.Nullable;
 import htsjdk.samtools.CigarElement;
 import htsjdk.samtools.CigarOperator;
 
+// Joins a primary placement to supplementaries that continue it across a splice junction, see README Step 2.2.
+//   - a supplementary joins when it is on the same chromosome and strand and covers the primary's soft clip
+//   - the junction goes at an annotated or motif splice site, then a mate's intron, then the middle of the overlap
 public class SupplementaryMerger
 {
     private final SpliceJunctions mSpliceJunctions;
@@ -41,44 +43,26 @@ public class SupplementaryMerger
     public Result merge(final Placement placement)
     {
         List<CigarElement> primaryCigar = CigarUtils.cigarElementsFromStr(placement.primaryCigar());
-
         int primaryStart = placement.primaryStart();
         List<RecordAlignment> remaining = new ArrayList<>(placement.supplementaries());
         List<Integer> absorbed = new ArrayList<>();
         List<ChrBaseRegion> introns = new ArrayList<>();
-        int chainDepth = 0;
         Orientation spliceStrand = null;
         boolean conflictingStrands = false;
 
-        while(chainDepth < mConfig.MaxSuppMerges && !remaining.isEmpty())
+        while(absorbed.size() < mConfig.MaxSuppMerges && !remaining.isEmpty()
+                && (CigarUtils.leftSoftClipLength(primaryCigar) > 0 || CigarUtils.rightSoftClipLength(primaryCigar) > 0))
         {
-            boolean primaryHasLeadingS = primaryCigar.get(0).getOperator() == CigarOperator.S;
-            boolean primaryHasTrailingS = primaryCigar.get(primaryCigar.size() - 1).getOperator() == CigarOperator.S;
-            if(!primaryHasLeadingS && !primaryHasTrailingS)
+            Merge merge = pickBestSupplementary(placement, primaryStart, primaryCigar, remaining);
+            if(merge == null)
             {
-                if(chainDepth == 0)
-                {
-                    return Result.noMerge(RejectReason.NO_TERMINAL_SOFTCLIP);
-                }
                 break;
             }
 
-            MergeOutcome merge = pickBestSupplementary(
-                    placement, primaryStart, primaryCigar, remaining);
-
-            if(!merge.isSuccess())
-            {
-                if(chainDepth == 0)
-                {
-                    return Result.noMerge(merge.reject());
-                }
-                break;
-            }
-
-            primaryStart = merge.mergedStart();
-            primaryCigar = merge.mergedCigar();
-            absorbed.add(merge.mergedSupplementary().recordIndex());
-            introns.add(merge.introducedIntron());
+            primaryStart = merge.start();
+            primaryCigar = merge.cigar();
+            absorbed.add(merge.supplementary().recordIndex());
+            introns.add(merge.intron());
             if(merge.spliceStrand() != null)
             {
                 if(spliceStrand == null && !conflictingStrands)
@@ -91,66 +75,62 @@ public class SupplementaryMerger
                     conflictingStrands = true;
                 }
             }
-            remaining.removeIf(supp -> supp.recordIndex() == merge.mergedSupplementary().recordIndex());
-            ++chainDepth;
+            remaining.removeIf(supp -> supp.recordIndex() == merge.supplementary().recordIndex());
         }
 
-        return new Result(
-                true, CigarUtils.cigarElementsToStr(primaryCigar), primaryStart,
-                absorbed, introns, chainDepth, spliceStrand, null);
+        if(absorbed.isEmpty())
+        {
+            return Result.noMerge();
+        }
+        return new Result(CigarUtils.cigarElementsToStr(primaryCigar), primaryStart, absorbed, introns, spliceStrand);
     }
 
-    private MergeOutcome pickBestSupplementary(
+    @Nullable
+    private Merge pickBestSupplementary(
             final Placement placement, final int primaryStart,
             final List<CigarElement> primaryCigar, final List<RecordAlignment> supps)
     {
-        List<RecordAlignment> selectedSupplementaries = SupplementaryAlignmentSelector.select(
+        List<RecordAlignment> candidates = SupplementaryAlignmentSelector.select(
                 placement.chromosome(), placement.forwardStrand(), primaryStart, primaryCigar,
                 placement.readBasesHash(), supps);
 
-        MergeOutcome chosen = null;
-        RejectReason lastReject = null;
+        Merge best = null;
         boolean rightMerged = false;
         boolean leftMerged = false;
-        for(RecordAlignment supp : selectedSupplementaries)
+        for(RecordAlignment candidate : candidates)
         {
-            MergeOutcome outcome = tryMerge(placement, primaryStart, primaryCigar, supp);
-            if(!outcome.isSuccess())
+            Merge merge = tryMerge(placement, primaryStart, primaryCigar, candidate);
+            if(merge == null)
             {
-                lastReject = outcome.reject();
                 continue;
             }
 
-            if(outcome.rightExtend() ? rightMerged : leftMerged)
+            if(merge.rightExtend() ? rightMerged : leftMerged)
             {
-                return MergeOutcome.reject(RejectReason.MULTIPLE_SUPPS_IN_REACH);
+                return null;
             }
 
-            rightMerged |= outcome.rightExtend();
-            leftMerged |= !outcome.rightExtend();
+            rightMerged |= merge.rightExtend();
+            leftMerged |= !merge.rightExtend();
 
-            if(chosen == null || isBetterMerge(outcome, chosen))
+            if(best == null || isBetterMerge(merge, best))
             {
-                chosen = outcome;
+                best = merge;
             }
         }
-
-        return chosen != null ? chosen : MergeOutcome.reject(lastReject);
+        return best;
     }
 
-    private MergeOutcome tryMerge(
+    @Nullable
+    private Merge tryMerge(
             final Placement placement, final int primaryStart,
             final List<CigarElement> primaryCigar, final RecordAlignment supp)
     {
         LiftedAlignment alignment = supp.alignment();
-        if(!placement.chromosome().equals(alignment.liftedPosition().Chromosome))
+        if(!placement.chromosome().equals(alignment.liftedPosition().Chromosome)
+                || placement.forwardStrand() != alignment.forwardStrand())
         {
-            return MergeOutcome.reject(RejectReason.DIFFERENT_CHROMOSOME);
-        }
-
-        if(placement.forwardStrand() != alignment.forwardStrand())
-        {
-            return MergeOutcome.reject(RejectReason.OPPOSITE_STRAND);
+            return null;
         }
 
         List<CigarElement> suppCigar = CigarUtils.cigarElementsFromStr(alignment.liftedCigar());
@@ -171,7 +151,7 @@ public class SupplementaryMerger
 
         if(!rightExtend && !leftExtend)
         {
-            return MergeOutcome.reject(RejectReason.NO_MATCHING_SUPP);
+            return null;
         }
 
         if(rightExtend && leftExtend)
@@ -186,7 +166,7 @@ public class SupplementaryMerger
             }
             else
             {
-                return MergeOutcome.reject(RejectReason.COMPLEX_CIGAR_SHAPE);
+                return null;
             }
         }
 
@@ -197,6 +177,7 @@ public class SupplementaryMerger
         return mergeJunction(placement, up, down, primaryIsUpstream, supp);
     }
 
+    @Nullable
     private static ClampedSupp clampSuppToPrimaryBoundary(
             final List<CigarElement> suppCigar, final int suppStart,
             final int primaryStart, final int primaryRefEnd)
@@ -284,19 +265,18 @@ public class SupplementaryMerger
         return new ClampedSupp(start, trimmed);
     }
 
-    private MergeOutcome mergeJunction(
+    @Nullable
+    private Merge mergeJunction(
             final Placement placement, final Side up, final Side down,
             final boolean primaryIsUpstream, final RecordAlignment supp)
     {
         int upMatchedRead = placement.readLength() - up.trailingSoftClip();
         int overlap = upMatchedRead - down.leadingSoftClip();
-
         int intronLength = (down.start() - 1 - up.referenceEnd()) + overlap;
 
-        RejectReason gateReject = anchorPairReject(placement, up, down, overlap, intronLength);
-        if(gateReject != null)
+        if(!canJoin(up, down, overlap, intronLength))
         {
-            return MergeOutcome.reject(gateReject);
+            return null;
         }
 
         // Annotation, motif, mate hint, then midpoint.
@@ -313,7 +293,7 @@ public class SupplementaryMerger
             if(up.trailingMatch() <= upMatchedRead - junctionReadPosition
                     || down.leadingMatch() <= junctionReadPosition - down.leadingSoftClip())
             {
-                return MergeOutcome.reject(RejectReason.SHORT_ANCHOR);
+                return null;
             }
         }
 
@@ -321,40 +301,18 @@ public class SupplementaryMerger
         int downLoss = junctionReadPosition - down.leadingSoftClip();
         List<CigarElement> merged = buildMergedCigar(up.cigar(), down.cigar(), upLoss, downLoss, intronLength);
         ChrBaseRegion intron = intronAt(placement, up, down, upMatchedRead, junctionReadPosition);
-        return MergeOutcome.success(
-                up.start(), merged, intron, supp, primaryIsUpstream, mSpliceJunctions.strand(intron));
+        return new Merge(up.start(), merged, intron, supp, primaryIsUpstream, mSpliceJunctions.strand(intron));
     }
 
-    private RejectReason anchorPairReject(
-            final Placement placement, final Side up, final Side down, final int overlap, final int intronLength)
+    private boolean canJoin(final Side up, final Side down, final int overlap, final int intronLength)
     {
-        if(indelAdjacentToTerminalSoftClip(up.cigar(), false)
-                || indelAdjacentToTerminalSoftClip(down.cigar(), true))
-        {
-            return RejectReason.COMPLEX_CIGAR_SHAPE;
-        }
-
-        if(overlap < 0)
-        {
-            return RejectReason.READ_COVERAGE_GAP;
-        }
-
-        if(overlap > mConfig.MaxSuppReadOverlap || down.start() <= up.referenceEnd())
-        {
-            return RejectReason.READ_COVERAGE_OVERLAP;
-        }
-
-        if(intronLength < mConfig.MinIntronLength)
-        {
-            return RejectReason.INTRON_TOO_SHORT;
-        }
-
-        if(intronLength > mConfig.MaxIntronLength)
-        {
-            return RejectReason.INTRON_TOO_LONG;
-        }
-
-        return null;
+        return !indelAdjacentToTerminalSoftClip(up.cigar(), false)
+                && !indelAdjacentToTerminalSoftClip(down.cigar(), true)
+                && overlap >= 0
+                && overlap <= mConfig.MaxSuppReadOverlap
+                && down.start() > up.referenceEnd()
+                && intronLength >= mConfig.MinIntronLength
+                && intronLength <= mConfig.MaxIntronLength;
     }
 
     @Nullable
@@ -473,15 +431,14 @@ public class SupplementaryMerger
         return merged;
     }
 
-    private static boolean isBetterMerge(final MergeOutcome outcome, final MergeOutcome chosen)
+    private static boolean isBetterMerge(final Merge merge, final Merge best)
     {
-        int mapQualityComparison = Integer.compare(
-                outcome.mergedSupplementary().mapQuality(), chosen.mergedSupplementary().mapQuality());
+        int mapQualityComparison = Integer.compare(merge.supplementary().mapQuality(), best.supplementary().mapQuality());
         if(mapQualityComparison != 0)
         {
             return mapQualityComparison > 0;
         }
-        return outcome.introducedIntron().baseLength() < chosen.introducedIntron().baseLength();
+        return merge.intron().baseLength() < best.intron().baseLength();
     }
 
     public record Placement(
@@ -491,29 +448,18 @@ public class SupplementaryMerger
     }
 
     public record Result(
-            boolean merged, @Nullable String mergedCigar, int mergedStart, List<Integer> absorbedSupplementaryIndices,
-            List<ChrBaseRegion> introducedIntrons, int chainDepth, @Nullable Orientation spliceStrand,
-            @Nullable RejectReason rejectReason)
+            @Nullable String mergedCigar, int mergedStart, List<Integer> absorbedSupplementaryIndices,
+            List<ChrBaseRegion> introducedIntrons, @Nullable Orientation spliceStrand)
     {
-        public static Result noMerge(final RejectReason reason)
+        static Result noMerge()
         {
-            return new Result(false, null, -1, Collections.emptyList(), Collections.emptyList(), 0, null, reason);
+            return new Result(null, -1, List.of(), List.of(), null);
         }
-    }
 
-    public enum RejectReason
-    {
-        NO_TERMINAL_SOFTCLIP,
-        NO_MATCHING_SUPP,
-        DIFFERENT_CHROMOSOME,
-        OPPOSITE_STRAND,
-        READ_COVERAGE_OVERLAP,
-        READ_COVERAGE_GAP,
-        INTRON_TOO_SHORT,
-        INTRON_TOO_LONG,
-        SHORT_ANCHOR,
-        COMPLEX_CIGAR_SHAPE,
-        MULTIPLE_SUPPS_IN_REACH
+        public boolean merged()
+        {
+            return !absorbedSupplementaryIndices.isEmpty();
+        }
     }
 
     private record ClampedSupp(int start, List<CigarElement> cigar)
@@ -535,27 +481,9 @@ public class SupplementaryMerger
         }
     }
 
-    private record MergeOutcome(
-            @Nullable RejectReason reject, int mergedStart, @Nullable List<CigarElement> mergedCigar,
-            @Nullable ChrBaseRegion introducedIntron, @Nullable RecordAlignment mergedSupplementary,
+    private record Merge(
+            int start, List<CigarElement> cigar, ChrBaseRegion intron, RecordAlignment supplementary,
             boolean rightExtend, @Nullable Orientation spliceStrand)
     {
-        static MergeOutcome reject(final RejectReason reason)
-        {
-            return new MergeOutcome(reason, -1, null, null, null, false, null);
-        }
-
-        static MergeOutcome success(
-                final int start, final List<CigarElement> cigar,
-                final ChrBaseRegion intron, final RecordAlignment supp,
-                final boolean rightExtend, @Nullable final Orientation spliceStrand)
-        {
-            return new MergeOutcome(null, start, cigar, intron, supp, rightExtend, spliceStrand);
-        }
-
-        boolean isSuccess()
-        {
-            return reject == null;
-        }
     }
 }

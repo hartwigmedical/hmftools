@@ -4,7 +4,6 @@ import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.bases;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.util.Arrays;
@@ -23,7 +22,6 @@ import com.hartwig.hmftools.tars.liftback.LiftedAlignment;
 import com.hartwig.hmftools.tars.liftback.TarsTestFixtures;
 import com.hartwig.hmftools.tars.liftback.TarsTestFixtures.TestGenome;
 import com.hartwig.hmftools.tars.liftback.merge.SupplementaryMerger.Placement;
-import com.hartwig.hmftools.tars.liftback.merge.SupplementaryMerger.RejectReason;
 import com.hartwig.hmftools.tars.liftback.merge.SupplementaryMerger.Result;
 
 import org.junit.Test;
@@ -73,19 +71,16 @@ public class SupplementaryMergerTest
                 TarsTestFixtures.junctionIndex(annotated), mRefGenome, TarsTestFixtures.supplementaryConfig());
     }
 
-    private static void assertRejected(
-            final RejectReason reason, final SupplementaryMerger merger, final Placement placement)
+    private static void assertNotMerged(final SupplementaryMerger merger, final Placement placement)
     {
-        Result result = merger.merge(placement);
-        assertFalse(reason.name(), result.merged());
-        assertEquals(reason, result.rejectReason());
+        assertFalse(merger.merge(placement).merged());
     }
 
     @Test
     public void testRejectJunctionShiftThatEmptiesAnchorBlock()
     {
-        assertRejected(
-                RejectReason.SHORT_ANCHOR, defaultMerger(annotated()),
+        assertNotMerged(
+                defaultMerger(annotated()),
                 placement(
                         CHR1, true, 100, 1000, "40M10D2M58S",
                         supp(0, CHR1, true, 2000, "38S62M", 60)));
@@ -112,7 +107,7 @@ public class SupplementaryMergerTest
         assertEquals(Integer.valueOf(0), result.absorbedSupplementaryIndices().get(0));
         assertEquals(1, result.introducedIntrons().size());
         assertEquals(annotatedIntron, result.introducedIntrons().get(0));
-        assertEquals(1, result.chainDepth());
+        assertEquals(1, result.absorbedSupplementaryIndices().size());
     }
 
     @Test
@@ -191,7 +186,7 @@ public class SupplementaryMergerTest
         assertTrue(result.merged());
         assertEquals("50M950N60M940N41M", result.mergedCigar());
         assertEquals(primStart, result.mergedStart());
-        assertEquals(2, result.chainDepth());
+        assertEquals(2, result.absorbedSupplementaryIndices().size());
         assertEquals(2, result.absorbedSupplementaryIndices().size());
         assertTrue(result.absorbedSupplementaryIndices().contains(0));
         assertTrue(result.absorbedSupplementaryIndices().contains(1));
@@ -222,32 +217,60 @@ public class SupplementaryMergerTest
     }
 
     @Test
-    public void testBasicRejectReasons()
+    public void testPrimaryWithoutSoftClipDoesNotMerge()
     {
         SupplementaryMerger merger = defaultMerger(annotated(new ChrBaseRegion(CHR1, 1095, 1499)));
 
-        assertRejected(
-                RejectReason.NO_TERMINAL_SOFTCLIP, merger,
+        assertNotMerged(
+                merger,
                 placement(
                         CHR1, true, READ_LEN, 1000, "151M",
                         supp(0, CHR1, true, 2000, "90S61M", 60)));
-        assertRejected(
-                RejectReason.DIFFERENT_CHROMOSOME, merger,
+    }
+
+    @Test
+    public void testSupplementaryOnAnotherChromosomeDoesNotMerge()
+    {
+        SupplementaryMerger merger = defaultMerger(annotated(new ChrBaseRegion(CHR1, 1095, 1499)));
+
+        assertNotMerged(
+                merger,
                 placement(
                         CHR1, true, READ_LEN, 1001, "94M57S",
                         supp(0, CHR2, true, 1500, "90S61M", 60)));
-        assertRejected(
-                RejectReason.OPPOSITE_STRAND, merger,
+    }
+
+    @Test
+    public void testSupplementaryOnOppositeStrandDoesNotMerge()
+    {
+        SupplementaryMerger merger = defaultMerger(annotated(new ChrBaseRegion(CHR1, 1095, 1499)));
+
+        assertNotMerged(
+                merger,
                 placement(
                         CHR1, true, READ_LEN, 1001, "94M57S",
                         supp(0, CHR1, false, 1500, "90S61M", 60)));
-        assertRejected(
-                RejectReason.INTRON_TOO_SHORT, merger,
+    }
+
+    @Test
+    public void testIntronBelowMinimumLengthDoesNotMerge()
+    {
+        SupplementaryMerger merger = defaultMerger(annotated(new ChrBaseRegion(CHR1, 1095, 1499)));
+
+        assertNotMerged(
+                merger,
                 placement(
                         CHR1, true, READ_LEN, 1000, "94M57S",
                         supp(0, CHR1, true, 1100, "94S57M", 60)));
-        assertRejected(
-                RejectReason.INTRON_TOO_LONG, merger,
+    }
+
+    @Test
+    public void testIntronAboveMaximumLengthDoesNotMerge()
+    {
+        SupplementaryMerger merger = defaultMerger(annotated(new ChrBaseRegion(CHR1, 1095, 1499)));
+
+        assertNotMerged(
+                merger,
                 placement(
                         CHR1, true, READ_LEN, 1000, "94M57S",
                         supp(0, CHR1, true, 2_001_095, "94S57M", 60)));
@@ -297,35 +320,75 @@ public class SupplementaryMergerTest
     }
 
     @Test
-    public void testCigarRejectReasons()
+    public void testIndelNextToSoftClipDoesNotMerge()
     {
         SupplementaryMerger merger = defaultMerger(annotated(
                 new ChrBaseRegion(CHR1, 1091, 1199),
                 new ChrBaseRegion(CHR1, 1095, 1199),
                 new ChrBaseRegion(CHR1, 1095, 1499)));
 
-        assertRejected(
-                RejectReason.COMPLEX_CIGAR_SHAPE, merger,
+        assertNotMerged(
+                merger,
                 placement(
                         CHR1, true, READ_LEN, 1000, "90M4I57S",
                         supp(0, CHR1, true, 1200, "94S57M", 60)));
-        assertRejected(
-                RejectReason.READ_COVERAGE_OVERLAP, merger,
+    }
+
+    @Test
+    public void testReadOverlapAboveMaximumDoesNotMerge()
+    {
+        SupplementaryMerger merger = defaultMerger(annotated(
+                new ChrBaseRegion(CHR1, 1091, 1199),
+                new ChrBaseRegion(CHR1, 1095, 1199),
+                new ChrBaseRegion(CHR1, 1095, 1499)));
+
+        assertNotMerged(
+                merger,
                 placement(
                         CHR1, true, READ_LEN, 1001, "94M57S",
                         supp(0, CHR1, true, 1500, "80S71M", 60)));
-        assertRejected(
-                RejectReason.READ_COVERAGE_GAP, merger,
+    }
+
+    @Test
+    public void testUncoveredReadBasesDoNotMerge()
+    {
+        SupplementaryMerger merger = defaultMerger(annotated(
+                new ChrBaseRegion(CHR1, 1091, 1199),
+                new ChrBaseRegion(CHR1, 1095, 1199),
+                new ChrBaseRegion(CHR1, 1095, 1499)));
+
+        assertNotMerged(
+                merger,
                 placement(
                         CHR1, true, READ_LEN, 1001, "94M57S",
                         supp(0, CHR1, true, 1500, "110S41M", 60)));
-        assertRejected(
-                RejectReason.READ_COVERAGE_OVERLAP, merger,
+    }
+
+    @Test
+    public void testSupplementaryStartingInsidePrimaryDoesNotMerge()
+    {
+        SupplementaryMerger merger = defaultMerger(annotated(
+                new ChrBaseRegion(CHR1, 1091, 1199),
+                new ChrBaseRegion(CHR1, 1095, 1199),
+                new ChrBaseRegion(CHR1, 1095, 1499)));
+
+        assertNotMerged(
+                merger,
                 placement(
                         CHR1, true, READ_LEN, 1001, "94M57S",
                         supp(0, CHR1, true, 1080, "94S57M", 60)));
-        assertRejected(
-                RejectReason.NO_MATCHING_SUPP, merger,
+    }
+
+    @Test
+    public void testSupplementaryClippedOnSameSideDoesNotMerge()
+    {
+        SupplementaryMerger merger = defaultMerger(annotated(
+                new ChrBaseRegion(CHR1, 1091, 1199),
+                new ChrBaseRegion(CHR1, 1095, 1199),
+                new ChrBaseRegion(CHR1, 1095, 1499)));
+
+        assertNotMerged(
+                merger,
                 placement(
                         CHR1, true, READ_LEN, 1000, "94M57S",
                         supp(0, CHR1, true, 1200, "61M90S", 60)));
@@ -373,7 +436,7 @@ public class SupplementaryMergerTest
         assertTrue(result.merged());
         assertEquals("5M496N90M409N56M", result.mergedCigar());
         assertEquals(500, result.mergedStart());
-        assertEquals(2, result.chainDepth());
+        assertEquals(2, result.absorbedSupplementaryIndices().size());
     }
 
     @Test
@@ -388,7 +451,6 @@ public class SupplementaryMergerTest
         Result result = defaultMerger(annotated(intron)).merge(cand);
 
         assertFalse(result.merged());
-        assertEquals(RejectReason.MULTIPLE_SUPPS_IN_REACH, result.rejectReason());
     }
 
     @Test
@@ -417,7 +479,6 @@ public class SupplementaryMergerTest
         Result result = defaultMerger(annotated(intron1, intron2)).merge(cand);
 
         assertFalse(result.merged());
-        assertEquals(RejectReason.MULTIPLE_SUPPS_IN_REACH, result.rejectReason());
     }
 
     @Test
@@ -461,7 +522,7 @@ public class SupplementaryMergerTest
 
         assertTrue(result.merged());
         assertEquals("5S90M409N56M", result.mergedCigar());
-        assertEquals(1, result.chainDepth());
+        assertEquals(1, result.absorbedSupplementaryIndices().size());
         assertEquals(List.of(0), result.absorbedSupplementaryIndices());
     }
 
@@ -501,7 +562,7 @@ public class SupplementaryMergerTest
         Result result = new SupplementaryMerger(TarsTestFixtures.junctionIndex(set), mRefGenome, cappedConfig).merge(cand);
 
         assertTrue(result.merged());
-        assertEquals(2, result.chainDepth());
+        assertEquals(2, result.absorbedSupplementaryIndices().size());
         assertEquals(2, result.absorbedSupplementaryIndices().size());
     }
 
@@ -607,7 +668,6 @@ public class SupplementaryMergerTest
         Result result = defaultMerger(annotated(annotated)).merge(cand);
 
         assertFalse(result.merged());
-        assertEquals(RejectReason.READ_COVERAGE_OVERLAP, result.rejectReason());
     }
 
     @Test
@@ -847,19 +907,4 @@ public class SupplementaryMergerTest
         assertTrue(result.merged());
         assertEquals(1094, result.introducedIntrons().get(0).start());
     }
-
-    @Test
-    public void testRejectReasonIsNullOnSuccess()
-    {
-        ChrBaseRegion intron = new ChrBaseRegion(CHR1, 1095, 1499);
-        Placement cand = placement(
-                CHR1, true, READ_LEN, 1001, "94M57S",
-                supp(0, CHR1, true, 1500, "94S57M", 60));
-
-        Result result = defaultMerger(annotated(intron)).merge(cand);
-
-        assertTrue(result.merged());
-        assertNull(result.rejectReason());
-    }
-
 }
