@@ -56,6 +56,9 @@ public class ReadCache
     public static final int DEFAULT_LOG_READ_COUNT_THRESHOLD = 100000; // based on observed cache sizes for deep panels
     public static final int DEFAULT_DYNAMIC_READ_COUNT_THRESHOLD = 100_000; // level at which steps are taken to reduce the cache size
 
+    // set with RNA and N-splits in mind - see logic below
+    public static final int REVERSE_STRAND_MAX_ALIGNMENT_START_DIFF = 1000;
+
     public ReadCache(
             int groupSize, int maxSoftClipLength, boolean useFragmentOrientation, final DuplicatesConfig duplicatesConfig,
             int popDistanceCheck, int dynamicReadCountThreshold, int logCacheReadCount)
@@ -147,6 +150,7 @@ public class ReadCache
         //  - if the fragment coords lower position <= max soft-clip length from current read start position
         // 2. Uses the upper read position (ie unclipped read end position)
         //  - if the fragment coords upper position < current read start position
+        //  - and if its reads start more than the max reverse-strand duplicate distance from the current read start position
         // 3. otherwise for a new chromosome or if evicting all fragments, take them all
         //
         // then remove any read groups which are then empty
@@ -172,9 +176,6 @@ public class ReadCache
         {
             ReadPositionGroup group = mPositionGroups.get(groupIndex);
 
-            if(group.Chromosome.equals(mCurrentChromosome) && mCurrentReadMinPosition < group.PositionStart)
-                break;
-
             boolean takeAllFragments = !group.Chromosome.equals(mCurrentChromosome) || group.PositionEnd < popFragCoordLowerPosition;
 
             Set<FragmentCoords> processedCoords = takeAllFragments ? null : Sets.newHashSet();
@@ -182,6 +183,8 @@ public class ReadCache
             for(Map.Entry<FragmentCoords,List<SAMRecord>> entry : group.FragCoordsMap.entrySet())
             {
                 FragmentCoords fragCoords = entry.getKey();
+
+                List<SAMRecord> reads = entry.getValue();
 
                 if(!takeAllFragments && group.Chromosome.equals(mCurrentChromosome))
                 {
@@ -194,15 +197,22 @@ public class ReadCache
                     }
                     else
                     {
-                        if(readPosition > popFragCoordUpperPosition)
+                        // negative strand reads with splits can have their 5' end far away from the alignment start and hence the current
+                        // min read positions. eg a -ve strand read with cigar 100M20000N51M can have alignment start of 1000 and the
+                        // unclipped 5' end at 21150, and so it could wait for current read min position to read that end position before
+                        // being release to be sure no other matching frag-coord reads arrive. To protect against this unlikely scenario,
+                        // these reads are release once the current min position has moved sufficiently past their 3' lower end
+
+                        SAMRecord lastRead = reads.get(reads.size() - 1); // only the last read needs checking since they are added in order
+
+                        if(readPosition > popFragCoordUpperPosition
+                        && lastRead.getAlignmentStart() + REVERSE_STRAND_MAX_ALIGNMENT_START_DIFF > mCurrentReadMinPosition)
                             continue;
                     }
                 }
 
                 if(!takeAllFragments)
                     processedCoords.add(fragCoords);
-
-                List<SAMRecord> reads = entry.getValue();
 
                 if(reads.size() > 1)
                 {
