@@ -540,7 +540,7 @@ public class LiftBackGroupProcessorTest
     }
 
     @Test
-    public void testProcessorMergesSupplementaryChainBeforeDiscrimination()
+    public void testProcessorMergesOneSupplementaryPerSoftClip()
     {
         SAMRecord primary = unpairedPrimaryRecord(CHR_1, 1000, "50M101S");
         SAMRecord middle = unpairedSupplementaryRecord(CHR_1, 2000, "50S60M41S", CHR_1 + ",1000,+,50M101S,0,0;");
@@ -556,9 +556,12 @@ public class LiftBackGroupProcessorTest
 
         List<SAMRecord> emitted = process(List.of(primary, middle, last), merger, ref, null);
 
-        assertEquals(1, emitted.size());
-        assertEquals("50M950N60M940N41M", emitted.get(0).getCigarString());
-        assertEquals(Integer.valueOf(151), emitted.get(0).getIntegerAttribute("AS"));
+        assertEquals(2, emitted.size());
+        assertEquals("50M950N60M41S", emitted.get(0).getCigarString());
+        assertEquals(Integer.valueOf(110), emitted.get(0).getIntegerAttribute("AS"));
+        assertTrue(emitted.get(1).getSupplementaryAlignmentFlag());
+        assertEquals(3000, emitted.get(1).getAlignmentStart());
+        assertEquals("110S41M", emitted.get(1).getCigarString());
     }
 
     @Test

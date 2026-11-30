@@ -18,7 +18,6 @@ import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.checkCreate
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.parseOutputDir;
 import static com.hartwig.hmftools.tars.common.TarsConstants.FILE_ID;
 import static com.hartwig.hmftools.tars.common.TarsConstants.MAX_IMPLIED_INTRON_LENGTH;
-import static com.hartwig.hmftools.tars.common.TarsConstants.MAX_SUPP_MERGES;
 import static com.hartwig.hmftools.tars.common.TarsConstants.MIN_IMPLIED_INTRON_LENGTH;
 import static com.hartwig.hmftools.tars.common.TarsConstants.SUPP_MERGE_MAX_OVERLAP_BASES;
 
@@ -69,7 +68,6 @@ public class TarsConfig
         Supplementary = new SupplementaryConfig(
                 configBuilder.getInteger(SUPP_IMPLIED_MIN_INTRON_LENGTH),
                 configBuilder.getInteger(SUPP_IMPLIED_MAX_INTRON_LENGTH),
-                MAX_SUPP_MERGES,
                 SUPP_MERGE_MAX_OVERLAP_BASES);
         RnaUnmapRegionsFile = configBuilder.getValue(RNA_UNMAP_REGIONS);
         OutputDir = parseOutputDir(configBuilder);

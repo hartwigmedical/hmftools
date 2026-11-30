@@ -6,7 +6,6 @@ import static com.hartwig.hmftools.common.bam.SamRecordUtils.XS_ATTRIBUTE;
 import static com.hartwig.hmftools.common.genome.refgenome.RefGenomeVersion.V38;
 import static com.hartwig.hmftools.common.test.GeneTestUtils.CHR_1;
 import static com.hartwig.hmftools.tars.common.TarsConstants.MAX_IMPLIED_INTRON_LENGTH;
-import static com.hartwig.hmftools.tars.common.TarsConstants.MAX_SUPP_MERGES;
 import static com.hartwig.hmftools.tars.common.TarsConstants.MIN_IMPLIED_INTRON_LENGTH;
 import static com.hartwig.hmftools.tars.common.TarsConstants.SUPP_MERGE_MAX_OVERLAP_BASES;
 
@@ -56,8 +55,7 @@ public final class TarsTestFixtures
     public static SupplementaryConfig supplementaryConfig()
     {
         return new SupplementaryConfig(
-                MIN_IMPLIED_INTRON_LENGTH, MAX_IMPLIED_INTRON_LENGTH,
-                MAX_SUPP_MERGES, SUPP_MERGE_MAX_OVERLAP_BASES);
+                MIN_IMPLIED_INTRON_LENGTH, MAX_IMPLIED_INTRON_LENGTH, SUPP_MERGE_MAX_OVERLAP_BASES);
     }
 
     public static SAMFileHeader nameGroupedHeader(final SAMSequenceRecord... sequences)

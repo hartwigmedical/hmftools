@@ -95,7 +95,7 @@ public class SupplementaryMergerTest
 
     private static void assertNotMerged(final SupplementaryMerger merger, final Placement placement)
     {
-        assertFalse(merger.merge(placement).merged());
+        assertFalse(merger.mergeSupplementaries(placement).merged());
     }
 
     @Test
@@ -120,7 +120,7 @@ public class SupplementaryMergerTest
         SupplementaryRecord supp = supp(0, CHR1, true, suppStart, suppCigar, 60);
         Placement cand = placement(CHR1, true, READ_LEN, primStart, primCigar, supp);
 
-        Result result = defaultMerger(annotated(annotatedIntron)).merge(cand);
+        Result result = defaultMerger(annotated(annotatedIntron)).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("94M79N57M", result.mergedCigar());
@@ -157,7 +157,7 @@ public class SupplementaryMergerTest
         SupplementaryRecord supp = supp(0, CHR1, true, suppStart, suppCigar, 60);
         Placement cand = placement(CHR1, true, READ_LEN, primStart, primCigar, supp);
 
-        Result result = defaultMerger(annotated(annotatedIntron)).merge(cand);
+        Result result = defaultMerger(annotated(annotatedIntron)).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("100M156N51M", result.mergedCigar());
@@ -177,7 +177,7 @@ public class SupplementaryMergerTest
         SupplementaryRecord supp = supp(0, CHR1, true, suppStart, suppCigar, 60);
         Placement cand = placement(CHR1, true, READ_LEN, primStart, primCigar, supp);
 
-        Result result = defaultMerger(annotated(intron)).merge(cand);
+        Result result = defaultMerger(annotated(intron)).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("57M116N94M", result.mergedCigar());
@@ -185,7 +185,7 @@ public class SupplementaryMergerTest
     }
 
     @Test
-    public void testChainMergeAcrossThreeExons()
+    public void testOneMergePerTerminalSoftClip()
     {
         int primStart = 1000;
         String primCigar = "50M101S";
@@ -203,19 +203,13 @@ public class SupplementaryMergerTest
                 supp(0, CHR1, true, suppMidStart, suppMidCigar, 60),
                 supp(1, CHR1, true, suppLastStart, suppLastCigar, 60));
 
-        Result result = defaultMerger(set).merge(cand);
+        Result result = defaultMerger(set).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
-        assertEquals("50M950N60M940N41M", result.mergedCigar());
+        assertEquals("50M950N60M41S", result.mergedCigar());
         assertEquals(primStart, result.mergedStart());
-        assertEquals(2, result.absorbedSupplementaryIndices().size());
-        assertEquals(2, result.absorbedSupplementaryIndices().size());
-        assertTrue(result.absorbedSupplementaryIndices().contains(0));
-        assertTrue(result.absorbedSupplementaryIndices().contains(1));
-
-        assertEquals(2, result.introducedIntrons().size());
-        assertEquals(new ChrBaseRegion(CHR1, 1050, 1999), result.introducedIntrons().get(0));
-        assertEquals(new ChrBaseRegion(CHR1, 2060, 2999), result.introducedIntrons().get(1));
+        assertEquals(List.of(0), result.absorbedSupplementaryIndices());
+        assertEquals(List.of(new ChrBaseRegion(CHR1, 1050, 1999)), result.introducedIntrons());
     }
 
     @Test
@@ -232,7 +226,7 @@ public class SupplementaryMergerTest
                 CHR1, true, READ_LEN, primStart, primCigar,
                 supp(0, CHR1, true, suppStart, suppCigar, 60));
 
-        Result result = defaultMerger(set).merge(cand);
+        Result result = defaultMerger(set).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("50M200N40M210N61M", result.mergedCigar());
@@ -306,7 +300,7 @@ public class SupplementaryMergerTest
                 CHR1, true, READ_LEN, 1000, "2M149S",
                 supp(0, CHR1, true, 1100, "2S149M", 60));
 
-        Result result = defaultMerger(annotated(intron)).merge(cand);
+        Result result = defaultMerger(annotated(intron)).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("2M98N149M", result.mergedCigar());
@@ -320,7 +314,7 @@ public class SupplementaryMergerTest
                 CHR1, true, 50, 1000, "49M1S",
                 supp(0, CHR1, true, 1100, "49S1M", 60));
 
-        Result result = defaultMerger(annotated(intron)).merge(cand);
+        Result result = defaultMerger(annotated(intron)).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("49M51N1M", result.mergedCigar());
@@ -329,13 +323,13 @@ public class SupplementaryMergerTest
     @Test
     public void testAcceptNovelJunction()
     {
-        SupplementaryConfig perm = new SupplementaryConfig(21, 1_000_000, 4, 0);
+        SupplementaryConfig perm = new SupplementaryConfig(21, 1_000_000, 0);
         Placement cand = placement(
                 CHR1, true, READ_LEN, 1000, "94M57S",
                 supp(0, CHR1, true, 1200, "94S57M", 60));
 
         Result result = new SupplementaryMerger(
-                TarsTestFixtures.junctionIndex(Collections.emptySet()), mRefGenome, perm).merge(cand);
+                TarsTestFixtures.junctionIndex(Collections.emptySet()), mRefGenome, perm).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("94M106N57M", result.mergedCigar());
@@ -423,7 +417,7 @@ public class SupplementaryMergerTest
                 CHR1, true, READ_LEN, 1001, "5S90M56S",
                 supp(0, CHR1, true, 1500, "95S56M", 60));
 
-        Result result = defaultMerger(annotated()).merge(cand);
+        Result result = defaultMerger(annotated()).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("5S90M409N56M", result.mergedCigar());
@@ -437,7 +431,7 @@ public class SupplementaryMergerTest
                 CHR1, true, READ_LEN, 1001, "5S90M56S",
                 supp(0, CHR1, true, 500, "5M146S", 60));
 
-        Result result = defaultMerger(annotated()).merge(cand);
+        Result result = defaultMerger(annotated()).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("5M496N90M56S", result.mergedCigar());
@@ -453,7 +447,7 @@ public class SupplementaryMergerTest
                 CHR1, true, READ_LEN, 1001, "5S90M56S",
                 Arrays.asList(right, left), Arrays.hashCode(bases("A".repeat(READ_LEN))));
 
-        Result result = defaultMerger(annotated()).merge(cand);
+        Result result = defaultMerger(annotated()).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("5M496N90M409N56M", result.mergedCigar());
@@ -470,7 +464,7 @@ public class SupplementaryMergerTest
                 supp(0, CHR1, true, 1500, "94S57M", 60),
                 supp(1, CHR1, true, 1500, "94S57M", 60));
 
-        Result result = defaultMerger(annotated(intron)).merge(cand);
+        Result result = defaultMerger(annotated(intron)).mergeSupplementaries(cand);
 
         assertFalse(result.merged());
     }
@@ -483,7 +477,7 @@ public class SupplementaryMergerTest
                 CHR1, true, READ_LEN, 31448368, "94M57S",
                 supp(0, CHR1, true, 31448541, "94S57M", 60));
 
-        Result result = defaultMerger(annotated(intron)).merge(cand);
+        Result result = defaultMerger(annotated(intron)).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
     }
@@ -498,7 +492,7 @@ public class SupplementaryMergerTest
                 supp(0, CHR1, true, 1500, "94S57M", 60),
                 supp(1, CHR1, true, 1800, "94S57M", 60));
 
-        Result result = defaultMerger(annotated(intron1, intron2)).merge(cand);
+        Result result = defaultMerger(annotated(intron1, intron2)).mergeSupplementaries(cand);
 
         assertFalse(result.merged());
     }
@@ -511,7 +505,7 @@ public class SupplementaryMergerTest
                 supp(0, CHR1, true, 900, "94S57M", 0),
                 supp(0, CHR1, true, 1500, "94S57M", 0));
 
-        Result result = defaultMerger(annotated()).merge(cand);
+        Result result = defaultMerger(annotated()).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("94M405N57M", result.mergedCigar());
@@ -526,7 +520,7 @@ public class SupplementaryMergerTest
                 supp(0, CHR1, true, 1500, "95S56M", 60),
                 supp(0, CHR1, true, 502, "5M146S", 60));
 
-        Result result = defaultMerger(annotated()).merge(cand);
+        Result result = defaultMerger(annotated()).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("5S90M409N56M", result.mergedCigar());
@@ -540,7 +534,7 @@ public class SupplementaryMergerTest
                 supp(0, CHR1, true, 1500, "95S56M", 60),
                 supp(0, CHR1, true, 500, "5M146S", 60));
 
-        Result result = defaultMerger(annotated()).merge(cand);
+        Result result = defaultMerger(annotated()).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("5S90M409N56M", result.mergedCigar());
@@ -556,36 +550,9 @@ public class SupplementaryMergerTest
                 CHR1, true, READ_LEN, 1001, "94M57S",
                 supp(0, CHR1, true, 1500, "94S57M", 0));
 
-        Result result = defaultMerger(annotated(intron)).merge(cand);
+        Result result = defaultMerger(annotated(intron)).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
-    }
-
-    @Test
-    public void testChainDepthCap()
-    {
-        SupplementaryConfig cappedConfig =
-                new SupplementaryConfig(21, 1_000_000, 2, 0);
-
-        int primaryStart = 1000;
-        Placement cand = placement(
-                CHR1, true, READ_LEN, primaryStart, "30M121S",
-                supp(0, CHR1, true, 2000, "30S30M91S", 60),
-                supp(1, CHR1, true, 3000, "60S30M61S", 60),
-                supp(2, CHR1, true, 4000, "90S30M31S", 60),
-                supp(3, CHR1, true, 5000, "120S31M", 60));
-
-        Set<ChrBaseRegion> set = annotated(
-                new ChrBaseRegion(CHR1, 1030, 1999),
-                new ChrBaseRegion(CHR1, 2030, 2999),
-                new ChrBaseRegion(CHR1, 3030, 3999),
-                new ChrBaseRegion(CHR1, 4030, 4999));
-
-        Result result = new SupplementaryMerger(TarsTestFixtures.junctionIndex(set), mRefGenome, cappedConfig).merge(cand);
-
-        assertTrue(result.merged());
-        assertEquals(2, result.absorbedSupplementaryIndices().size());
-        assertEquals(2, result.absorbedSupplementaryIndices().size());
     }
 
     @Test
@@ -596,7 +563,7 @@ public class SupplementaryMergerTest
                 CHR1, true, 50, 1001, "30M20S",
                 supp(0, CHR1, true, 1131, "30S20M", 60));
 
-        Result result = defaultMerger(annotated(intron)).merge(cand);
+        Result result = defaultMerger(annotated(intron)).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("30M100N20M", result.mergedCigar());
@@ -610,7 +577,7 @@ public class SupplementaryMergerTest
                 CHR1, true, READ_LEN, 31448368, "94M57S",
                 supp(0, CHR1, true, 31448540, "94S57M", 60));
 
-        Result result = defaultMerger(annotated(annotatedIntron)).merge(cand);
+        Result result = defaultMerger(annotated(annotatedIntron)).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("94M78N57M", result.mergedCigar());
@@ -626,7 +593,7 @@ public class SupplementaryMergerTest
                 chr5, true, READ_LEN, 34938856, "59S92M",
                 supp(0, chr5, true, 34937631, "61M90S", 60));
 
-        Result result = defaultMerger(annotated(annotatedIntron)).merge(cand);
+        Result result = defaultMerger(annotated(annotatedIntron)).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("61M1166N90M", result.mergedCigar());
@@ -641,7 +608,7 @@ public class SupplementaryMergerTest
                 CHR1, true, 151, 1001, "94M57S",
                 supp(0, CHR1, true, 1500, "90S61M", 60));
 
-        Result result = defaultMerger(annotated(annotated)).merge(cand);
+        Result result = defaultMerger(annotated(annotated)).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("94M409N57M", result.mergedCigar());
@@ -657,7 +624,7 @@ public class SupplementaryMergerTest
                 CHR1, true, 151, 1000, "94M57S",
                 supp(0, CHR1, true, 1498, "92S59M", 60));
 
-        Result result = defaultMerger(annotated(annotated)).merge(cand);
+        Result result = defaultMerger(annotated(annotated)).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("92M406N59M", result.mergedCigar());
@@ -672,7 +639,7 @@ public class SupplementaryMergerTest
                 CHR1, true, 151, 1001, "94M57S",
                 supp(0, CHR1, true, 1498, "92S59M", 60));
 
-        Result result = defaultMerger(annotated(trustPrimary, trustSupp)).merge(cand);
+        Result result = defaultMerger(annotated(trustPrimary, trustSupp)).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("94M405N57M", result.mergedCigar());
@@ -687,7 +654,7 @@ public class SupplementaryMergerTest
                 CHR1, true, 151, 1001, "94M57S",
                 supp(0, CHR1, true, 1500, "88S63M", 60));
 
-        Result result = defaultMerger(annotated(annotated)).merge(cand);
+        Result result = defaultMerger(annotated(annotated)).mergeSupplementaries(cand);
 
         assertFalse(result.merged());
     }
@@ -699,7 +666,7 @@ public class SupplementaryMergerTest
                 CHR1, true, 151, 1001, "94M57S",
                 supp(0, CHR1, true, 1500, "92S59M", 60));
 
-        Result result = defaultMerger(annotated()).merge(cand);
+        Result result = defaultMerger(annotated()).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("93M407N58M", result.mergedCigar());
@@ -725,7 +692,7 @@ public class SupplementaryMergerTest
                 supp(0, CHR1, true, 1500, "94S57M", 60));
 
         Result result = mergerWithRef(
-                Collections.emptySet(), refWithCanonicalIntron(2000, 1095, 1499)).merge(cand);
+                Collections.emptySet(), refWithCanonicalIntron(2000, 1095, 1499)).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("94M405N57M", result.mergedCigar());
@@ -743,7 +710,7 @@ public class SupplementaryMergerTest
                 CHR1, true, 151, 1001, "94M57S",
                 supp(0, CHR1, true, 1498, "92S59M", 60));
 
-        Result result = mergerWithRef(annotated(annotated), genome).merge(cand);
+        Result result = mergerWithRef(annotated(annotated), genome).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("94M405N57M", result.mergedCigar());
@@ -761,7 +728,7 @@ public class SupplementaryMergerTest
                 CHR1, true, 151, 1001, "94M57S",
                 supp(0, CHR1, true, 1498, "92S59M", 60));
 
-        Result result = mergerWithRef(Collections.emptySet(), genome).merge(cand);
+        Result result = mergerWithRef(Collections.emptySet(), genome).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("92M405N59M", result.mergedCigar());
@@ -778,7 +745,7 @@ public class SupplementaryMergerTest
                 CHR1, true, 151, 1001, "94M57S",
                 supp(0, CHR1, true, 1500, "94S57M", 60));
 
-        Result result = mergerWithRef(Collections.emptySet(), genome).merge(cand);
+        Result result = mergerWithRef(Collections.emptySet(), genome).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("94M405N57M", result.mergedCigar());
@@ -792,7 +759,7 @@ public class SupplementaryMergerTest
                 CHR1, true, 151, 1001, "94M57S",
                 supp(0, CHR1, true, 1500, "94S57M", 60));
 
-        Result result = mergerWithRef(Collections.emptySet(), genome).merge(cand);
+        Result result = mergerWithRef(Collections.emptySet(), genome).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("94M405N57M", result.mergedCigar());
@@ -808,7 +775,7 @@ public class SupplementaryMergerTest
                 CHR1, true, 151, 1500, "57S94M",
                 supp(0, CHR1, true, 1001, "57M94S", 60));
 
-        Result result = mergerWithRef(Collections.emptySet(), genome).merge(cand);
+        Result result = mergerWithRef(Collections.emptySet(), genome).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("57M442N94M", result.mergedCigar());
@@ -821,7 +788,7 @@ public class SupplementaryMergerTest
                 CHR1, true, 151, 2000, "57S94M",
                 supp(0, CHR1, true, 1000, "57M943N94M", 60));
 
-        Result result = defaultMerger(annotated(new ChrBaseRegion(CHR1, 1057, 1999))).merge(cand);
+        Result result = defaultMerger(annotated(new ChrBaseRegion(CHR1, 1057, 1999))).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("57M943N94M", result.mergedCigar());
@@ -836,7 +803,7 @@ public class SupplementaryMergerTest
                 CHR1, true, 151, 1000, "94M57S",
                 supp(0, CHR1, true, 1000, "94M943N57M", 60));
 
-        Result result = defaultMerger(annotated(new ChrBaseRegion(CHR1, 1094, 2036))).merge(cand);
+        Result result = defaultMerger(annotated(new ChrBaseRegion(CHR1, 1094, 2036))).mergeSupplementaries(cand);
 
         assertTrue(result.merged());
         assertEquals("94M943N57M", result.mergedCigar());
@@ -851,7 +818,7 @@ public class SupplementaryMergerTest
                 CHR1, true, 151, 900, "151M",
                 supp(0, CHR1, true, 1000, "57M20N94M", 60));
 
-        Result result = defaultMerger(annotated()).merge(cand);
+        Result result = defaultMerger(annotated()).mergeSupplementaries(cand);
 
         assertFalse(result.merged());
     }

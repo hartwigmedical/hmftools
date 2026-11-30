@@ -36,6 +36,5 @@ public final class TarsConstants
     // supplementary merge defaults, see README Step 2
     public static final int MIN_IMPLIED_INTRON_LENGTH = 21;
     public static final int MAX_IMPLIED_INTRON_LENGTH = 1_000_000;
-    public static final int MAX_SUPP_MERGES = 2;
     public static final int SUPP_MERGE_MAX_OVERLAP_BASES = 5;
 }

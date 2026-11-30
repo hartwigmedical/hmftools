@@ -32,7 +32,7 @@ public final class SupplementaryAlignmentResolver
             return liftedPrimary;
         }
 
-        List<SupplementaryRecord> supplementaries = SupplementaryAlignmentSelector.candidates(records, liftedRecords);
+        List<SupplementaryRecord> supplementaries = SupplementaryAlignmentSelector.supplementaryRecords(records, liftedRecords);
         if(supplementaries.isEmpty())
         {
             return liftedPrimary;
@@ -40,15 +40,18 @@ public final class SupplementaryAlignmentResolver
 
         SAMRecord primary = records.get(0);
         int readBasesHash = Arrays.hashCode(primary.getReadBases());
-        List<LiftedAlignment> alignments = new ArrayList<>(liftedPrimary.liftedAlignments());
+        List<LiftedAlignment> alignments = new ArrayList<>();
+        List<LiftedAlignment> mergedAlignments = new ArrayList<>();
         Set<MergedAlignmentKey> mergedKeys = new HashSet<>();
 
         for(LiftedAlignment placement : liftedPrimary.liftedAlignments())
         {
-            SupplementaryMerger.Result result = mMerger.merge(new SupplementaryMerger.Placement(
+            SupplementaryMerger.Result result = mMerger.mergeSupplementaries(new SupplementaryMerger.Placement(
                     placement.liftedPosition().Chromosome, placement.forwardStrand(), primary.getReadLength(),
                     placement.liftedPosition().Position, placement.liftedCigar(), supplementaries,
                     readBasesHash));
+            LiftedAlignment placementWithPicks = placement.withSupplementaryPicks(result.supplementaryPicks());
+            alignments.add(placementWithPicks);
             if(!result.merged())
             {
                 continue;
@@ -60,22 +63,18 @@ public final class SupplementaryAlignmentResolver
                 supplementaryMapQuality = Math.max(supplementaryMapQuality, records.get(recordIndex).getMappingQuality());
             }
 
-            LiftedAlignment merged = placement.withSupplementaryMerge(
+            LiftedAlignment merged = placementWithPicks.withSupplementaryMerge(
                     result.mergedStart(), result.mergedCigar(), result.absorbedSupplementaryIndices(),
                     result.introducedIntrons(), supplementaryMapQuality, result.spliceStrand());
             if(mergedKeys.add(new MergedAlignmentKey(merged.key(), result.absorbedSupplementaryIndices())))
             {
-                alignments.add(merged);
+                mergedAlignments.add(merged);
             }
         }
 
-        List<LiftedAlignment> candidates = new ArrayList<>(alignments.size());
-        for(LiftedAlignment candidate : alignments)
-        {
-            candidates.add(candidate.withSupplementaryPicks(
-                    SupplementaryAlignmentSelector.picksFor(candidate, supplementaries, readBasesHash)));
-        }
-        return liftedPrimary.withLiftedAlignments(List.copyOf(candidates));
+        // merges follow all placements; a random tie pick depends on this order
+        alignments.addAll(mergedAlignments);
+        return liftedPrimary.withLiftedAlignments(List.copyOf(alignments));
     }
 
     public LiftedRecord annotateSpliceStrand(final LiftedRecord lifted)

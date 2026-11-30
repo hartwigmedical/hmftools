@@ -97,7 +97,7 @@ public class LiftBackEndToEndTest
 
         LiftBackGroupProcessor processor = new LiftBackGroupProcessor(
                 new LiftedRecordBuilder(contigs), new AlignmentSelector(annotation),
-                new SupplementaryMerger(annotation, ref, new SupplementaryConfig(21, 1_000_000, 2, 5)),
+                new SupplementaryMerger(annotation, ref, new SupplementaryConfig(21, 1_000_000, 5)),
                 new OverhangGate(ref), new GenomicAlignmentScorer(ref), null);
 
         List<SAMRecord> written = new ArrayList<>();

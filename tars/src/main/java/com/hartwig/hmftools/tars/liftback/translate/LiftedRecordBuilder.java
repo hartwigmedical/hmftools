@@ -47,6 +47,7 @@ public final class LiftedRecordBuilder
 
         List<LiftedAlignment> xaAlignments = mTranslator.liftXaAlignments(record.getStringAttribute(XA_ATTRIBUTE));
 
+        // XA alternates are compared with the gated primary; gate it first
         primaryAlignment = overhangGate.processOverhangGate(primaryAlignment, record);
         List<LiftedAlignment> alignments = new ArrayList<>(List.of(primaryAlignment));
         Set<AlignmentKey> keys = new HashSet<>(Set.of(primaryAlignment.key()));

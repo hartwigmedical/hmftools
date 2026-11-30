@@ -67,7 +67,7 @@ public class OverhangGate
                 boolean keepJunction = overhangScore(updatedAlignment, overhang, readBases) > MIN_OVERHANG_SCORE;
                 if(!keepJunction)
                 {
-                    updatedAlignment = collapse(updatedAlignment, overhang, readBases);
+                    updatedAlignment = dropJunction(updatedAlignment, overhang, readBases);
                 }
             }
 
@@ -78,7 +78,7 @@ public class OverhangGate
                 boolean keepJunction = overhangScore > 0 || intronicScore(updatedAlignment, overhang, readBases) <= overhangScore;
                 if(!keepJunction)
                 {
-                    updatedAlignment = collapse(updatedAlignment, overhang, readBases);
+                    updatedAlignment = dropJunction(updatedAlignment, overhang, readBases);
                 }
             }
         }
@@ -134,7 +134,7 @@ public class OverhangGate
         return Arrays.copyOfRange(readBases, readStart, readStart + length);
     }
 
-    private LiftedAlignment collapse(final LiftedAlignment alignment, final Overhang overhang, final byte[] readBases)
+    private LiftedAlignment dropJunction(final LiftedAlignment alignment, final Overhang overhang, final byte[] readBases)
     {
         String chromosome = alignment.liftedPosition().Chromosome;
         int readThroughLength = overhang.softclipLength() + overhang.region().baseLength();

@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.hartwig.hmftools.tars.liftback.LiftedAlignment;
+import com.hartwig.hmftools.tars.liftback.merge.SupplementaryMerger.Placement;
 import com.hartwig.hmftools.tars.liftback.merge.SupplementaryMerger.SupplementaryAlignment;
 import com.hartwig.hmftools.tars.liftback.merge.SupplementaryMerger.SupplementaryRecord;
 
@@ -75,8 +76,8 @@ public class SupplementaryAlignmentSelectorTest
         LiftedAlignment downstream = new LiftedAlignment(CHR1, 1200, "94S57M", 0, false, false, null);
         LiftedAlignment upstream = new LiftedAlignment(CHR1, 800, "94S57M", 0, false, false, null);
 
-        List<SupplementaryAlignment> picked = SupplementaryAlignmentSelector.select(
-                CHR1, false, 1001, "94M57S", 0, List.of(record(0, 0, upstream, downstream)));
+        List<SupplementaryAlignment> picked = SupplementaryAlignmentSelector.pickMainAlignments(
+                new Placement(CHR1, false, 151, 1001, "94M57S", List.of(record(0, 0, upstream, downstream)), 0));
 
         assertEquals(downstream, picked.get(0).alignment());
     }
@@ -95,7 +96,8 @@ public class SupplementaryAlignmentSelectorTest
     private static List<LiftedAlignment> pickedFor(final SupplementaryRecord... records)
     {
         List<LiftedAlignment> picked = new ArrayList<>();
-        for(SupplementaryAlignment supplementary : SupplementaryAlignmentSelector.select(CHR1, true, 1001, "94M57S", 0, List.of(records)))
+        for(SupplementaryAlignment supplementary : SupplementaryAlignmentSelector.pickMainAlignments(
+                new Placement(CHR1, true, 151, 1001, "94M57S", List.of(records), 0)))
         {
             picked.add(supplementary.alignment());
         }
