@@ -2,17 +2,30 @@ package com.hartwig.hmftools.common.codon;
 
 public final class Nucleotides
 {
-    public static final char[] DNA_BASES = {'A', 'C', 'G', 'T'};
-    public static final byte[] DNA_BASE_BYTES = { 65, 67, 71, 84 };
+    public static final char DNA_A_BASE = 'A';
+    public static final byte DNA_A_BYTE = 65;
+
+    public static final char DNA_C_BASE = 'C';
+    public static final byte DNA_C_BYTE = 67;
+
+    public static final char DNA_G_BASE = 'G';
+    public static final byte DNA_G_BYTE = 71;
+
+    public static final char DNA_T_BASE = 'T';
+    public static final byte DNA_T_BYTE = 84;
+
+    public static final char[] DNA_BASES = {DNA_A_BASE, DNA_C_BASE, DNA_G_BASE, DNA_T_BASE};
+    public static final byte[] DNA_BASE_BYTES = { DNA_A_BYTE, DNA_C_BYTE, DNA_G_BYTE, DNA_T_BYTE };
+
     public static final char DNA_N_BASE = 'N';
     public static final byte DNA_N_BYTE = 78;
 
     public static char swapDnaBase(final char base)
     {
-        if(base == 'A') return 'T';
-        if(base == 'T') return 'A';
-        if(base == 'C') return 'G';
-        if(base == 'G') return 'C';
+        if(base == DNA_A_BASE) return DNA_T_BASE;
+        if(base == DNA_T_BASE) return DNA_A_BASE;
+        if(base == DNA_C_BASE) return DNA_G_BASE;
+        if(base == DNA_G_BASE) return DNA_C_BASE;
         return base;
     }
 
@@ -20,10 +33,10 @@ public final class Nucleotides
 
     public static int baseIndex(final byte base)
     {
-        if(base == DNA_BASE_BYTES[0]) return 0;
-        if(base == DNA_BASE_BYTES[1]) return 1;
-        if(base == DNA_BASE_BYTES[2]) return 2;
-        if(base == DNA_BASE_BYTES[3]) return 3;
+        if(base == DNA_A_BYTE) return 0;
+        if(base == DNA_C_BYTE) return 1;
+        if(base == DNA_G_BYTE) return 2;
+        if(base == DNA_T_BYTE) return 3;
         if(base == DNA_N_BYTE) return 4;
 
         return -1;
@@ -31,10 +44,10 @@ public final class Nucleotides
 
     public static int baseIndex(final char base)
     {
-        if(base == DNA_BASES[0]) return 0;
-        if(base == DNA_BASES[1]) return 1;
-        if(base == DNA_BASES[2]) return 2;
-        if(base == DNA_BASES[3]) return 3;
+        if(base == DNA_A_BASE) return 0;
+        if(base == DNA_C_BASE) return 1;
+        if(base == DNA_G_BASE) return 2;
+        if(base == DNA_T_BASE) return 3;
         if(base == DNA_N_BASE) return 4;
 
         return -1;
@@ -49,12 +62,12 @@ public final class Nucleotides
 
     public static boolean isValidDnaBase(final char base)
     {
-        return base == DNA_BASES[0] || base == DNA_BASES[1] || base == DNA_BASES[2] || base == DNA_BASES[3];
+        return base == DNA_A_BASE || base == DNA_C_BASE || base == DNA_G_BASE || base == DNA_T_BASE;
     }
 
     public static boolean isValidDnaBase(final byte base)
     {
-        return base == DNA_BASE_BYTES[0] || base == DNA_BASE_BYTES[1] || base == DNA_BASE_BYTES[2] || base == DNA_BASE_BYTES[3];
+        return base == DNA_A_BYTE || base == DNA_C_BYTE || base == DNA_G_BYTE || base == DNA_T_BYTE;
     }
 
     public static String reverseComplementBases(final String bases)
