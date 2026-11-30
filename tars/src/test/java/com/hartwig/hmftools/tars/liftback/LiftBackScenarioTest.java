@@ -154,7 +154,7 @@ public class LiftBackScenarioTest
     {
         // the XA alt overlaps the primary placement, so the primary+supplementary pair maps to a single locus.
         scenario()
-                .read(primary("frag5", CHR_1, 150, "50M50S").mapQuality(0).xa(CHR_1 + ",+150,50M50S,0").bases("A".repeat(100)))
+                .read(primary("frag5", CHR_1, 150, "50M50S").mapQuality(0).xa(TX_CONTIG + ",+51,50M50S,0").bases("A".repeat(100)))
                 .read(supp("frag5", CHR_1, 300, "50S50M").mapQuality(0).bases("A".repeat(100)))
                 .read(mate("frag5", CHR_1, 800, "50M").bases("A".repeat(50)))
                 .run()

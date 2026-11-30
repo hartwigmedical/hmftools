@@ -175,7 +175,8 @@ public class LiftedMatePairTest
         r1.setMappingQuality(60);
         r1.setAttribute("SA", "2,200,+,20M30S,30,1;");
 
-        pair.unmapRead(r1);
+        LiftedMatePair.unmapRead(r1);
+        pair.patchMateFields(r1);
 
         assertTrue(r1.getReadUnmappedFlag());
         assertTrue("REDUX preserves the read strand", r1.getReadNegativeStrandFlag());

@@ -2,9 +2,9 @@ package com.hartwig.hmftools.tars.fasta;
 
 import static com.hartwig.hmftools.common.perf.PerformanceCounter.runTimeMinsStr;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.createBufferedWriter;
-import static com.hartwig.hmftools.tars.common.TarsConstants.ALT_CONTIG_SUFFIX;
 import static com.hartwig.hmftools.tars.common.TarsConstants.APP_NAME;
 import static com.hartwig.hmftools.tars.common.TarsConstants.TARS_LOGGER;
+import static com.hartwig.hmftools.tars.common.TarsConstants.TRANSCRIPT_CONTIG_SUFFIX;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -23,10 +23,10 @@ import com.hartwig.hmftools.tars.common.ContigEntry;
 import com.hartwig.hmftools.tars.common.ContigSidecar;
 import com.hartwig.hmftools.tars.fasta.TranscriptContigBuilder.TranscriptContigResult;
 
-// builds one contig sequence per chromosome (trans1 + N-spacer + trans2 + ...) plus a sidecar file for liftback
+// Packs each chromosome's multi-exon transcripts into one transcript contig and writes the sidecar for liftback, see README What TARS does.
 public class SpliceFastaBuilder
 {
-    // N-padding between transcripts on the same alt contig, longer than any read so no alignment spans two transcripts
+    // N-padding between transcripts on the same transcript contig, longer than any read so no alignment spans two transcripts
     private static final int SPACER_LENGTH = 500;
 
     private static final String TRANSCRIPT_CONTIGS_FILE_ID = ".fasta";
@@ -83,7 +83,7 @@ public class SpliceFastaBuilder
 
         List<ContigEntry> contigEntries = new ArrayList<>();
 
-        int contigsWritten = 0;
+        int transcriptsWritten = 0;
 
         try(BufferedWriter fastaWriter = createBufferedWriter(fastaFile))
         {
@@ -94,10 +94,10 @@ public class SpliceFastaBuilder
 
                 if(!chromosomeTranscripts.isEmpty())
                 {
-                    String altContig = chrEntry.getKey() + ALT_CONTIG_SUFFIX;
-                    String sequence = packChromosomeContig(altContig, chromosomeTranscripts, contigEntries, SPACER_LENGTH);
-                    writeFastaContig(fastaWriter, altContig, sequence);
-                    contigsWritten += chromosomeTranscripts.size();
+                    String transcriptContig = chrEntry.getKey() + TRANSCRIPT_CONTIG_SUFFIX;
+                    String sequence = packChromosomeContig(transcriptContig, chromosomeTranscripts, contigEntries, SPACER_LENGTH);
+                    writeFastaContig(fastaWriter, transcriptContig, sequence);
+                    transcriptsWritten += chromosomeTranscripts.size();
                 }
             }
         }
@@ -107,8 +107,8 @@ public class SpliceFastaBuilder
         }
 
         TARS_LOGGER.info(
-                "wrote {} transcript contigs to {} (skipped {} single-exon)",
-                contigsWritten, fastaFile, mSkippedSingleExon);
+                "wrote {} transcripts to {} (skipped {} single-exon)",
+                transcriptsWritten, fastaFile, mSkippedSingleExon);
 
         return contigEntries;
     }
@@ -166,7 +166,7 @@ public class SpliceFastaBuilder
     }
 
     static String packChromosomeContig(
-            final String altContig, final List<TranscriptContigResult> transcripts,
+            final String transcriptContig, final List<TranscriptContigResult> transcripts,
             final List<ContigEntry> entries, final int spacerLength)
     {
         String spacer = "N".repeat(spacerLength);
@@ -184,7 +184,7 @@ public class SpliceFastaBuilder
             int contigEnd = sequence.length();
 
             entries.add(new ContigEntry(
-                    new ChrBaseRegion(altContig, contigStart, contigEnd),
+                    new ChrBaseRegion(transcriptContig, contigStart, contigEnd),
                     transcript.geneId(), transcript.geneName(), transcript.transName(), transcript.chromosome(),
                     transcript.strand(), transcript.exonSpans()));
         }

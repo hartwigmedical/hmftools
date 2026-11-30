@@ -4,8 +4,7 @@ import static com.hartwig.hmftools.common.bam.SamRecordUtils.ALIGNMENT_SCORE_ATT
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.XS_ATTRIBUTE;
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.getRequiredSamTag;
 import static com.hartwig.hmftools.tars.common.TarsConstants.DEFAULT_CONFIDENT_MAP_QUALITY;
-import static com.hartwig.hmftools.tars.common.TarsConstants.LOCAL_SV_MAX_LENGTH;
-import static com.hartwig.hmftools.tars.common.TarsConstants.PRIMARY_AS_UNMAP_THRESHOLD;
+import static com.hartwig.hmftools.tars.common.TarsConstants.MIN_ALIGNMENT_SCORE;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -16,49 +15,28 @@ import java.util.Map;
 import java.util.Set;
 
 import com.hartwig.hmftools.common.genome.region.Orientation;
-import com.hartwig.hmftools.tars.common.ContigEntry;
 import com.hartwig.hmftools.tars.liftback.AlignmentKey;
 import com.hartwig.hmftools.tars.liftback.EnsemblAnnotationIndex;
 import com.hartwig.hmftools.tars.liftback.LiftedAlignment;
 import com.hartwig.hmftools.tars.liftback.LiftedRecord;
-import com.hartwig.hmftools.tars.liftback.overhang.OverhangGate;
-import com.hartwig.hmftools.tars.liftback.translate.AlignmentLifter;
-import com.hartwig.hmftools.tars.liftback.translate.ContigTranslator;
 
 import org.jetbrains.annotations.Nullable;
 
 import htsjdk.samtools.SAMRecord;
 
-// Picks each read's primary from its own alignment, its XA alternates and any supplementary merges, then sets its MAPQ.
+// Picks each read's primary from its bwa alignment, its XA alternates and any supplementary merges, then sets its MAPQ.
 //   - keeps bwa's alignment when ref and tx alignments agree, or bwa gave a positive MAPQ and nothing merged
-//   - otherwise: best genomic score, closest to the mate, supplementary merge, junction over soft clip, then random
+//   - otherwise: best genomic score, supplementary merge, junction over soft clip, then random
 //   - a MAPQ 0 pair picks both mates together, see README Step 3; MAPQ rules in README Step 4
 public final class AlignmentSelector
 {
     private static final long LOCAL_PAIR_MAX_SEPARATION = 1000;
 
-    private final AlignmentLifter mAlignmentLifter;
     private final EnsemblAnnotationIndex mEnsemblAnnotationIndex;
 
-    public AlignmentSelector(final List<ContigEntry> entries, final EnsemblAnnotationIndex annotationIndex)
+    public AlignmentSelector(final EnsemblAnnotationIndex annotationIndex)
     {
-        mAlignmentLifter = new AlignmentLifter(entries);
         mEnsemblAnnotationIndex = annotationIndex;
-    }
-
-    public ContigTranslator contigTranslator()
-    {
-        return mAlignmentLifter.translator();
-    }
-
-    public LiftedRecord liftPrimaryAlignments(final SAMRecord record, final OverhangGate overhangGate)
-    {
-        return mAlignmentLifter.liftPrimary(record, overhangGate);
-    }
-
-    public LiftedRecord liftSupplementaryAlignment(final SAMRecord record, final OverhangGate overhangGate)
-    {
-        return mAlignmentLifter.liftSupplementary(record, overhangGate);
     }
 
     public static boolean usesGenomicScore(final List<LiftedAlignment> alignments, final int inputMapQuality)
@@ -66,10 +44,9 @@ public final class AlignmentSelector
         return !refAndTxAgree(alignments) && (inputMapQuality == 0 || hasSupplementaryMerge(alignments));
     }
 
-    public Selection choosePrimaryAlignment(
-            final SAMRecord record, final List<LiftedAlignment> alignments, @Nullable final LiftedRecord mate)
+    public Selection choosePrimaryAlignment(final SAMRecord record, final List<LiftedAlignment> alignments)
     {
-        return choose(record.getMappingQuality(), alignments, randomSeed(record.getReadName()), mate);
+        return choose(record.getMappingQuality(), alignments, randomSeed(record.getReadName()));
     }
 
     public PairSelection chooseMatePair(
@@ -81,44 +58,41 @@ public final class AlignmentSelector
                 randomSeed(first.getReadName()));
     }
 
-    public LiftedRecord selectPrimaryAlignment(
+    public LiftedRecord selectAlignment(
             final SAMRecord record, final List<LiftedAlignment> allAlignments, final Selection selection)
     {
-        LiftedAlignment primary = selection.alignment();
-        List<LiftedAlignment> alignments = dropOtherMerges(allAlignments, primary);
-        int loci = countDistinctLoci(placements(alignments), primary);
+        LiftedAlignment chosen = selection.alignment();
+        List<LiftedAlignment> alignments = dropOtherMerges(allAlignments, chosen);
+        int loci = countDistinctLoci(alignments, chosen);
 
         int inputMapQuality = record.getMappingQuality();
         boolean xsEqualsAs = inputMapQuality == 0 && xsEqualsAs(record);
         boolean inAnnotatedExon = mEnsemblAnnotationIndex.containsExon(
-                primary.liftedPosition().Chromosome, primary.liftedPosition().Position);
-        int mapQuality = primaryMapQuality(
-                inputMapQuality, loci, xsEqualsAs, primary.fromTxContig(), inAnnotatedExon, selection.randomTie());
+                chosen.liftedPosition().Chromosome, chosen.liftedPosition().Position);
+        int mapQuality = updatedMapQuality(
+                inputMapQuality, loci, xsEqualsAs, chosen.fromTxContig(), inAnnotatedExon, selection.randomTie());
 
-        if(primary.hasSupplementaryMerge())
+        if(chosen.hasSupplementaryMerge())
         {
-            mapQuality = loci == 1 ? DEFAULT_CONFIDENT_MAP_QUALITY : Math.max(mapQuality, primary.mergedSupplementaryMapQuality());
+            mapQuality = loci == 1 ? DEFAULT_CONFIDENT_MAP_QUALITY : Math.max(mapQuality, chosen.mergedSupplementaryMapQuality());
         }
 
-        return new LiftedRecord(mapQuality, loci, alignments.indexOf(primary), alignments);
+        return new LiftedRecord(mapQuality, alignments.indexOf(chosen), alignments);
     }
 
-    static Selection choose(
-            final int mapQuality, final List<LiftedAlignment> alignments, final int seed, @Nullable final LiftedRecord mate)
+    static Selection choose(final int mapQuality, final List<LiftedAlignment> alignments, final int seed)
     {
         if(refAndTxAgree(alignments) || (mapQuality > 0 && !hasSupplementaryMerge(alignments)))
         {
             return new Selection(alignments.get(0), false);
         }
 
-        List<LiftedAlignment> placements = placements(alignments);
-        if(placements.size() < 2)
+        if(alignments.size() < 2)
         {
             return new Selection(alignments.get(0), false);
         }
 
-        List<LiftedAlignment> contenders = topScoring(placements);
-        contenders = closestToMate(contenders, mate);
+        List<LiftedAlignment> contenders = topScoring(alignments);
         contenders = withSupplementaryMerge(contenders);
         LiftedAlignment junction = junctionOverSoftClip(contenders);
         if(junction != null)
@@ -132,45 +106,7 @@ public final class AlignmentSelector
 
     static boolean refAndTxAgree(final List<LiftedAlignment> alignments)
     {
-        Set<AlignmentKey.Locus> loci = new HashSet<>();
-        Set<String> distinctCigars = new HashSet<>();
-        boolean hasRef = false;
-        boolean hasTx = false;
-
-        for(LiftedAlignment alignment : placements(alignments))
-        {
-            if(alignment.cigarHasN())
-            {
-                return false;
-            }
-
-            loci.add(alignment.key().locus());
-            distinctCigars.add(alignment.liftedCigar());
-
-            if(alignment.fromTxContig())
-            {
-                hasTx = true;
-            }
-            else
-            {
-                hasRef = true;
-            }
-        }
-
-        return hasRef && hasTx && loci.size() == 1 && distinctCigars.size() == 1;
-    }
-
-    private static List<LiftedAlignment> placements(final List<LiftedAlignment> alignments)
-    {
-        List<LiftedAlignment> placements = new ArrayList<>(alignments.size());
-        for(LiftedAlignment alignment : alignments)
-        {
-            if(!alignment.dropped())
-            {
-                placements.add(alignment);
-            }
-        }
-        return placements;
+        return alignments.size() == 1 && alignments.get(0).refAndTxAgree();
     }
 
     private static boolean hasSupplementaryMerge(final List<LiftedAlignment> alignments)
@@ -205,44 +141,6 @@ public final class AlignmentSelector
         return top;
     }
 
-    private static List<LiftedAlignment> closestToMate(final List<LiftedAlignment> contenders, @Nullable final LiftedRecord mate)
-    {
-        if(mate == null || !mate.hasPlacement())
-        {
-            return contenders;
-        }
-
-        int closestDistance = Integer.MAX_VALUE;
-        for(LiftedAlignment contender : contenders)
-        {
-            closestDistance = Math.min(closestDistance, mateDistance(contender, mate));
-        }
-        if(closestDistance > LOCAL_SV_MAX_LENGTH)
-        {
-            return contenders;
-        }
-
-        List<LiftedAlignment> closest = new ArrayList<>();
-        for(LiftedAlignment contender : contenders)
-        {
-            if(mateDistance(contender, mate) == closestDistance)
-            {
-                closest.add(contender);
-            }
-        }
-        return closest;
-    }
-
-    private static int mateDistance(final LiftedAlignment alignment, final LiftedRecord mate)
-    {
-        int closestDistance = Integer.MAX_VALUE;
-        for(LiftedAlignment mateAlignment : placements(mate.liftedAlignments()))
-        {
-            closestDistance = Math.min(closestDistance, alignment.alignedBlockDistance(mateAlignment));
-        }
-        return closestDistance;
-    }
-
     private static List<LiftedAlignment> withSupplementaryMerge(final List<LiftedAlignment> contenders)
     {
         List<LiftedAlignment> merged = new ArrayList<>();
@@ -267,7 +165,7 @@ public final class AlignmentSelector
             }
             for(LiftedAlignment clipped : contenders)
             {
-                if(clipped.key().locus().equals(junction.key().locus())
+                if(clipped.liftedPosition().equals(junction.liftedPosition())
                         && clipped.cigarHasSoftClip()
                         && !clipped.cigarHasN())
                 {
@@ -311,15 +209,15 @@ public final class AlignmentSelector
     {
         if(mapQuality > 0 || refAndTxAgree(alignments))
         {
-            return List.of(choose(mapQuality, alignments, seed, null).alignment());
+            return List.of(choose(mapQuality, alignments, seed).alignment());
         }
 
         List<LiftedAlignment> options = new ArrayList<>();
         Set<AlignmentKey> keys = new HashSet<>();
-        for(LiftedAlignment placement : placements(alignments))
+        for(LiftedAlignment placement : alignments)
         {
             Integer genomicScore = placement.genomicScore();
-            if(genomicScore != null && genomicScore >= PRIMARY_AS_UNMAP_THRESHOLD && keys.add(placement.key()))
+            if(genomicScore != null && genomicScore >= MIN_ALIGNMENT_SCORE && keys.add(placement.key()))
             {
                 options.add(placement);
             }
@@ -329,7 +227,7 @@ public final class AlignmentSelector
             return options;
         }
 
-        for(LiftedAlignment placement : placements(alignments))
+        for(LiftedAlignment placement : alignments)
         {
             if(keys.add(placement.key()))
             {
@@ -406,35 +304,31 @@ public final class AlignmentSelector
 
     private static List<LiftedAlignment> dropOtherMerges(final List<LiftedAlignment> alignments, final LiftedAlignment primary)
     {
-        List<LiftedAlignment> revised = new ArrayList<>(alignments.size());
+        List<LiftedAlignment> kept = new ArrayList<>(alignments.size());
         for(LiftedAlignment alignment : alignments)
         {
-            if(alignment != primary && alignment.hasSupplementaryMerge())
+            if(alignment == primary || !alignment.hasSupplementaryMerge())
             {
-                revised.add(alignment.withDropped());
-            }
-            else
-            {
-                revised.add(alignment);
+                kept.add(alignment);
             }
         }
-        return revised;
+        return kept;
     }
 
-    private static int countDistinctLoci(final List<LiftedAlignment> placements, final LiftedAlignment primary)
+    static int countDistinctLoci(final List<LiftedAlignment> alignments, final LiftedAlignment primary)
     {
         Map<String, List<int[]>> distinctSpans = new HashMap<>();
         distinctSpans.computeIfAbsent(primary.liftedPosition().Chromosome, k -> new ArrayList<>())
                 .add(new int[] { primary.liftedPosition().Position, primary.alignedEnd() });
 
-        for(LiftedAlignment placement : placements)
+        for(LiftedAlignment alignment : alignments)
         {
-            if(placement.overlaps(primary))
+            if(alignment.overlaps(primary))
             {
                 continue;
             }
-            distinctSpans.computeIfAbsent(placement.liftedPosition().Chromosome, k -> new ArrayList<>())
-                    .add(new int[] { placement.liftedPosition().Position, placement.alignedEnd() });
+            distinctSpans.computeIfAbsent(alignment.liftedPosition().Chromosome, k -> new ArrayList<>())
+                    .add(new int[] { alignment.liftedPosition().Position, alignment.alignedEnd() });
         }
 
         int loci = 0;
@@ -465,7 +359,7 @@ public final class AlignmentSelector
         return suboptimalScore == alignmentScore;
     }
 
-    static int primaryMapQuality(
+    static int updatedMapQuality(
             final int inputMapQuality, final int loci, final boolean xsEqualsAs,
             final boolean fromTxContig, final boolean inAnnotatedExon, final boolean randomTie)
     {

@@ -16,7 +16,6 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,10 +27,10 @@ import com.hartwig.hmftools.common.region.BaseRegion;
 import com.hartwig.hmftools.common.region.ChrBaseRegion;
 import com.hartwig.hmftools.common.test.MockRefGenome;
 import com.hartwig.hmftools.tars.common.ContigEntry;
-import com.hartwig.hmftools.tars.liftback.merge.SupplementaryAlignmentResolver;
 import com.hartwig.hmftools.tars.liftback.merge.SupplementaryConfig;
 import com.hartwig.hmftools.tars.liftback.overhang.OverhangGate;
 import com.hartwig.hmftools.tars.liftback.select.AlignmentSelector;
+import com.hartwig.hmftools.tars.liftback.translate.LiftedRecordBuilder;
 
 import htsjdk.samtools.Cigar;
 import htsjdk.samtools.CigarElement;
@@ -107,7 +106,12 @@ public final class TarsTestFixtures
 
     public static EnsemblAnnotationIndex junctionIndex(final Set<ChrBaseRegion> junctions)
     {
-        return new EnsemblAnnotationIndex(new HashMap<>(), junctions, Collections.emptyMap());
+        Map<ChrBaseRegion, Integer> unknownStrands = new HashMap<>();
+        for(ChrBaseRegion junction : junctions)
+        {
+            unknownStrands.put(junction, 0);
+        }
+        return new EnsemblAnnotationIndex(new HashMap<>(), unknownStrands);
     }
 
     public static SAMRecord primaryRecord(final String contig, final int pos, final String cigar)
@@ -337,33 +341,29 @@ public final class TarsTestFixtures
     }
 
     public static LiftedRecord resolve(
-            final AlignmentSelector selector, final SAMRecord record, final RefGenomeInterface refGenome)
+            final LiftedRecordBuilder liftedRecordBuilder, final AlignmentSelector selector, final SAMRecord record,
+            final RefGenomeInterface refGenome)
     {
-        if(record.getReadUnmappedFlag())
+        LiftedRecord lifted = liftedRecordBuilder.build(record, new OverhangGate(refGenome));
+        if(!lifted.hasPlacement())
         {
-            return LiftedRecord.unmapped();
+            return lifted;
         }
 
-        OverhangGate overhangGate = new OverhangGate(refGenome);
         if(record.getSupplementaryAlignmentFlag())
         {
-            return SupplementaryAlignmentResolver.raiseSingleLocusMapQuality(selector.liftSupplementaryAlignment(record, overhangGate));
+            return selector.selectAlignment(
+                    record, lifted.liftedAlignments(), new AlignmentSelector.Selection(lifted.primaryAlignment(), false));
         }
 
-        LiftedRecord alignments = selector.liftPrimaryAlignments(record, overhangGate);
-        if(!alignments.hasPlacement())
+        if(AlignmentSelector.usesGenomicScore(lifted.liftedAlignments(), record.getMappingQuality()))
         {
-            return alignments;
+            lifted = lifted.withLiftedAlignments(
+                    new GenomicAlignmentScorer(refGenome).scorePlacements(lifted.liftedAlignments(), record));
         }
 
-        if(AlignmentSelector.usesGenomicScore(alignments.liftedAlignments(), record.getMappingQuality()))
-        {
-            alignments = alignments.withLiftedAlignments(
-                    new GenomicAlignmentScorer(refGenome).scorePlacements(alignments.liftedAlignments(), record));
-        }
-
-        AlignmentSelector.Selection selection = selector.choosePrimaryAlignment(record, alignments.liftedAlignments(), null);
-        return selector.selectPrimaryAlignment(record, alignments.liftedAlignments(), selection);
+        AlignmentSelector.Selection selection = selector.choosePrimaryAlignment(record, lifted.liftedAlignments());
+        return selector.selectAlignment(record, lifted.liftedAlignments(), selection);
     }
 
     public static RecordBuilder recordBuilder()
@@ -375,19 +375,12 @@ public final class TarsTestFixtures
     public static final class RecordBuilder
     {
         private int mUpdatedMapQuality = 60;
-        private int mNumLoci = 1;
         private int mPrimaryIndex = 0;
         private List<LiftedAlignment> mAlignments = List.of();
 
         public RecordBuilder updatedMapQuality(final int value)
         {
             mUpdatedMapQuality = value;
-            return this;
-        }
-
-        public RecordBuilder numLoci(final int value)
-        {
-            mNumLoci = value;
             return this;
         }
 
@@ -405,7 +398,7 @@ public final class TarsTestFixtures
 
         public LiftedRecord build()
         {
-            return new LiftedRecord(mUpdatedMapQuality, mNumLoci, mPrimaryIndex, mAlignments);
+            return new LiftedRecord(mUpdatedMapQuality, mPrimaryIndex, mAlignments);
         }
     }
 }

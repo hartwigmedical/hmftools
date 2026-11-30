@@ -2,6 +2,7 @@ package com.hartwig.hmftools.tars.liftback;
 
 import com.hartwig.hmftools.common.codon.Nucleotides;
 
+// A read's bases, with the reverse complement built on first use.
 public final class ReadBases
 {
     private final byte[] mBases;

@@ -30,6 +30,9 @@ import com.hartwig.hmftools.common.bamops.BamToolName;
 import com.hartwig.hmftools.common.utils.config.ConfigBuilder;
 import com.hartwig.hmftools.tars.liftback.merge.SupplementaryConfig;
 
+import org.jetbrains.annotations.Nullable;
+
+// TarsApplication command-line arguments, see README Configuration.
 public class TarsConfig
 {
     public static final String INPUT_BAM = "input_bam";
@@ -107,11 +110,10 @@ public class TarsConfig
     }
 
     // <sample>.tars[.<outputId>][.<stage>].bam
-    public String formBamFilename(final String stage)
+    public String formBamFilename(@Nullable final String stage)
     {
         return filePrefix() + (stage != null ? "." + stage : "") + BAM_EXTENSION;
     }
-
 
     public static void registerConfig(final ConfigBuilder configBuilder)
     {

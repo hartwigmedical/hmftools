@@ -10,6 +10,7 @@ import com.hartwig.hmftools.common.gene.TranscriptData;
 import com.hartwig.hmftools.common.genome.refgenome.RefGenomeInterface;
 import com.hartwig.hmftools.common.region.BaseRegion;
 
+// Joins a transcript's exon sequences from the genome, introns removed, see README What TARS does.
 public class TranscriptContigBuilder
 {
     private final RefGenomeInterface mRefGenome;

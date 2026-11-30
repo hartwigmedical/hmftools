@@ -69,8 +69,8 @@ Every read's transcriptome alignment is translated to genomic coordinates, with 
 A short overhang (`<= 12M`) next to a splice junction at a read end is re-scored using bwa-mem2-style scoring against the
 reference genome. There are 3 cases:
 
-**1a.** With a soft clip: keep the junction if the overhang scores > 5; otherwise drop the `N` junction and walk the soft
-clip onto the reference genome, leaving a contiguous alignment.
+**1a.** With a single junction and a soft clip: keep the junction if the overhang scores > 5; otherwise drop the `N` junction
+and walk the soft clip onto the reference genome, leaving a contiguous alignment.
 
 ![1 splice junction](doc/overhang_one_junction.svg)
 
@@ -96,8 +96,8 @@ supplementary record (within 1 Mb):
 3. shortest `INV`
 4. deterministic random
 
-A selected `XA` alignment becomes the supplementary's main alignment, whether or not a merge succeeds.
-After lifting, a `MAPQ 0` supplementary with no remaining `XA` is raised to 60.
+A selected `XA` alignment becomes the supplementary's main alignment, whether or not a merge succeeds. Its `MAPQ` follows
+the same rules as a primary's, see Step 4.
 
 #### Step 2.2a: Resolve supplementary records into splice junctions
 
@@ -118,11 +118,14 @@ A successful merge becomes a candidate for Step 3. If it wins, the absorbed supp
 The junction position may still be ambiguous. TARS uses this order:
 
 1. an annotated junction (Ensembl)
-2. a canonical `GT-AG` splice motif, then semi-canonical
-3. the mate's already-resolved junction
-4. the midpoint of the ambiguous read range, rounded down
+2. a canonical `GT-AG` splice motif, then a semi-canonical `GC-AG` or `AT-AC` motif
+3. the midpoint of the ambiguous read range, rounded down
 
-Ties at the chosen annotated or motif tier use a deterministic read-seeded choice.
+The gene's strand is not known here, so each motif also matches its reverse complement as read on the reference (`CT-AC`,
+`CT-GC`, `GT-AT`). Ties at the chosen annotated or motif tier use a deterministic read-seeded choice.
+
+A spliced read that did not align to a transcript contig takes its `XS` strand from its junctions the same way: annotation
+first, then motif. If its junctions disagree, `XS` is left unset.
 
 ### Step 3: Decide which alignments to keep for a read
 
@@ -146,7 +149,7 @@ A read now has its own alignment plus any `XA` alternate alignments: each a geno
 
 ### Step 4: Emit records
 
-TARS sets the MAPQ in this order:
+TARS sets the MAPQ of each primary and supplementary record in this order:
 
 1. keep a positive input MAPQ
 2. raise `MAPQ 0` to 60 at a single locus, unless the pick was a random tie
@@ -156,8 +159,9 @@ TARS sets the MAPQ in this order:
 TARS then finalises each record:
 
 - write the remaining alignments to `XA`, rebuild `SA`, update `AS`, `XS`, `NM` and mate fields, remove `MD`
-- drop absorbed, duplicate, unliftable, excluded, `AS < 30`, and supplementaries with no surviving `SA` partner
-- unmap unliftable, excluded, over-cap, and `AS < 30` primaries using REDUX conventions
+- a record that is unliftable, excluded, over-cap or `AS < 30` fails: a failed primary is unmapped using REDUX
+  conventions, a failed supplementary is dropped
+- drop absorbed and duplicate supplementaries, and every supplementary of an unmapped primary
 - skip expected `inter-transcript spacer` misses, log other lift failures
 
 ## Pipeline by sequencing platform
@@ -310,9 +314,6 @@ Files are named `<sample>.tars[.<output_id>].<file>`.
 |---------------|-------------------------------------------------------------------------------------------|
 | `bam` + `bai` | The lifted, coordinate-sorted genomic BAM, ready for REDUX                                |
 | `summary.tsv` | Counts of what liftback did, one row per metric: `Metric`, `Value`, `Pct` and `Basis`     |
-
-If `lift_failed` is above 1% of mapped primaries, TARS logs an error; the usual cause is a sidecar built from a different
-FASTA.
 
 ### SpliceFastaBuilder
 

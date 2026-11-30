@@ -9,29 +9,17 @@ import com.hartwig.hmftools.common.genome.region.Orientation;
 
 import org.jetbrains.annotations.Nullable;
 
+// One record's lift-back result: its placements on the genome, which one is primary, and its MAPQ, see README Steps 0-3.
 public record LiftedRecord(
         int updatedMapQuality,
-        int numLoci,
         int primaryIndex,
         List<LiftedAlignment> liftedAlignments)
 {
-    public static final int NO_PRIMARY = -1;
+    private static final int NO_PRIMARY = -1;
 
     public static LiftedRecord unmapped()
     {
-        return new LiftedRecord(0, 0, NO_PRIMARY, List.of());
-    }
-
-    // dropped alts included
-    public int numXaAlts()
-    {
-        int altCount = 0;
-        for(int i = 1; i < liftedAlignments.size(); ++i)
-        {
-            if(!liftedAlignments.get(i).hasSupplementaryMerge()) ++altCount;
-        }
-
-        return altCount;
+        return new LiftedRecord(0, NO_PRIMARY, List.of());
     }
 
     public boolean hasPlacement()
@@ -77,17 +65,7 @@ public record LiftedRecord(
 
     public LiftedRecord withLiftedAlignments(final List<LiftedAlignment> alignments)
     {
-        return new LiftedRecord(updatedMapQuality, numLoci, primaryIndex, alignments);
-    }
-
-    public LiftedRecord withPrimaryIndex(final int newPrimaryIndex)
-    {
-        return new LiftedRecord(updatedMapQuality, numLoci, newPrimaryIndex, liftedAlignments);
-    }
-
-    public LiftedRecord withMapQuality(final int mapQuality)
-    {
-        return new LiftedRecord(mapQuality, numLoci, primaryIndex, liftedAlignments);
+        return new LiftedRecord(updatedMapQuality, primaryIndex, alignments);
     }
 
     public LiftedRecord withPrimaryAlignment(final LiftedAlignment alignment)
@@ -97,6 +75,7 @@ public record LiftedRecord(
         return withLiftedAlignments(revised);
     }
 
+    @Nullable
     public String xaTag()
     {
         LiftedAlignment primary = primaryAlignment();
@@ -105,7 +84,7 @@ public record LiftedRecord(
         for(int i = 0; i < liftedAlignments.size(); ++i)
         {
             LiftedAlignment alignment = liftedAlignments.get(i);
-            if(i == primaryIndex || alignment.dropped() || alignment.overlaps(primary))
+            if(i == primaryIndex || alignment.overlaps(primary))
             {
                 continue;
             }
@@ -114,5 +93,4 @@ public record LiftedRecord(
 
         return altEntries.isEmpty() ? null : String.join("", altEntries);
     }
-
 }

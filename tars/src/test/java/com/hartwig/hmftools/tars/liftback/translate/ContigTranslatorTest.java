@@ -20,6 +20,7 @@ import com.hartwig.hmftools.common.region.BaseRegion;
 import com.hartwig.hmftools.common.region.ChrBaseRegion;
 import com.hartwig.hmftools.tars.common.ContigEntry;
 import com.hartwig.hmftools.tars.liftback.LiftedAlignment;
+import com.hartwig.hmftools.tars.liftback.translate.ContigTranslator.Translation;
 
 import org.junit.Test;
 
@@ -40,7 +41,7 @@ public class ContigTranslatorTest
     @Test
     public void testReadEntirelyInFirstExon()
     {
-        ContigTranslateResult result = ContigTranslator.translate(threeExonContig(), 1, cigarFromStr("50M"));
+        Translation result = ContigTranslator.translate(threeExonContig(), 1, cigarFromStr("50M"));
 
         assertNotNull(result);
         assertEquals(CHR_1, result.chromosome());
@@ -52,7 +53,7 @@ public class ContigTranslatorTest
     @Test
     public void testReadEntirelyInLastExon()
     {
-        ContigTranslateResult result = ContigTranslator.translate(threeExonContig(), 201, cigarFromStr("30M"));
+        Translation result = ContigTranslator.translate(threeExonContig(), 201, cigarFromStr("30M"));
 
         assertNotNull(result);
         assertEquals(500, result.genomicStart());
@@ -64,7 +65,7 @@ public class ContigTranslatorTest
     public void testReadCrossingOneJunction()
     {
         // contig 51..150 spans the exon1/exon2 boundary: 50 bp of exon1 from chr1 150, then intron1 as 100N, then 50 bp of exon2.
-        ContigTranslateResult result = ContigTranslator.translate(threeExonContig(), 51, cigarFromStr("100M"));
+        Translation result = ContigTranslator.translate(threeExonContig(), 51, cigarFromStr("100M"));
 
         assertNotNull(result);
         assertEquals(150, result.genomicStart());
@@ -77,7 +78,7 @@ public class ContigTranslatorTest
     public void testReadCrossingTwoJunctions()
     {
         // contig 91..220 spans both boundaries: 10 bp of exon1 from chr1 190, intron1 100N, all of exon2, intron2 100N, 20 bp of exon3.
-        ContigTranslateResult result = ContigTranslator.translate(threeExonContig(), 91, cigarFromStr("130M"));
+        Translation result = ContigTranslator.translate(threeExonContig(), 91, cigarFromStr("130M"));
 
         assertNotNull(result);
         assertEquals(190, result.genomicStart());
@@ -90,7 +91,7 @@ public class ContigTranslatorTest
     @Test
     public void testReadWithInsertion()
     {
-        ContigTranslateResult result = ContigTranslator.translate(threeExonContig(), 1, cigarFromStr("30M5I20M"));
+        Translation result = ContigTranslator.translate(threeExonContig(), 1, cigarFromStr("30M5I20M"));
 
         assertNotNull(result);
         assertEquals(100, result.genomicStart());
@@ -101,7 +102,7 @@ public class ContigTranslatorTest
     @Test
     public void testReadWithDeletion()
     {
-        ContigTranslateResult result = ContigTranslator.translate(threeExonContig(), 1, cigarFromStr("30M5D20M"));
+        Translation result = ContigTranslator.translate(threeExonContig(), 1, cigarFromStr("30M5D20M"));
 
         assertNotNull(result);
         assertEquals(100, result.genomicStart());
@@ -113,7 +114,7 @@ public class ContigTranslatorTest
     public void testReadExactlyFillingFirstExon()
     {
         // guards against a spurious trailing N
-        ContigTranslateResult result = ContigTranslator.translate(threeExonContig(), 1, cigarFromStr("100M"));
+        Translation result = ContigTranslator.translate(threeExonContig(), 1, cigarFromStr("100M"));
 
         assertNotNull(result);
         assertEquals(100, result.genomicStart());
@@ -125,7 +126,7 @@ public class ContigTranslatorTest
     public void testReadExtendingPastLastSpanIsClampedToTrailingSoftClip()
     {
         // only 20 bp remain to contigEnd(250), so the 30 bp overhang past the last span becomes a trailing soft-clip.
-        ContigTranslateResult result = ContigTranslator.translate(threeExonContig(), 231, cigarFromStr("50M"));
+        Translation result = ContigTranslator.translate(threeExonContig(), 231, cigarFromStr("50M"));
 
         assertNotNull(result);
         assertEquals(530, result.genomicStart());
@@ -142,7 +143,7 @@ public class ContigTranslatorTest
     public void testLeadingOverhangClampedToSoftClip()
     {
         // pos 0 is one base before contigStart.
-        ContigTranslateResult result = ContigTranslator.translate(threeExonContig(), 0, cigarFromStr("10M"));
+        Translation result = ContigTranslator.translate(threeExonContig(), 0, cigarFromStr("10M"));
 
         assertNotNull(result);
         assertEquals(100, result.genomicStart());
@@ -159,7 +160,7 @@ public class ContigTranslatorTest
     @Test
     public void testDeletionAtLeadingEdgeMovesTheStart()
     {
-        ContigTranslateResult result = ContigTranslator.translate(threeExonContig(), -2, cigarFromStr("3M1D60M"));
+        Translation result = ContigTranslator.translate(threeExonContig(), -2, cigarFromStr("3M1D60M"));
 
         assertNotNull(result);
         assertEquals(101, result.genomicStart());
@@ -169,7 +170,7 @@ public class ContigTranslatorTest
     @Test
     public void testInsertionAtTrailingEdgeJoinsTheSoftClip()
     {
-        ContigTranslateResult result = ContigTranslator.translate(threeExonContig(), 211, cigarFromStr("40M2I3M"));
+        Translation result = ContigTranslator.translate(threeExonContig(), 211, cigarFromStr("40M2I3M"));
 
         assertNotNull(result);
         assertEquals(510, result.genomicStart());
@@ -181,7 +182,7 @@ public class ContigTranslatorTest
     {
         // 11 bases before contigStart with only 7M leading: the 4D supplies the remaining 4 reference bases, so the
         // clamp still lands on contigStart. Seen on real data as 7M4D144M.
-        ContigTranslateResult result = ContigTranslator.translate(threeExonContig(), -10, cigarFromStr("7M4D80M"));
+        Translation result = ContigTranslator.translate(threeExonContig(), -10, cigarFromStr("7M4D80M"));
 
         assertNotNull(result);
         assertEquals(100, result.genomicStart());
@@ -193,7 +194,7 @@ public class ContigTranslatorTest
     {
         // 8 bases before contigStart, led by 6M1I: the insertion adds read bases but no reference, so 2 more come from
         // the next M and all three elements fold into the clip. Seen on real data as 6M1I144M.
-        ContigTranslateResult result = ContigTranslator.translate(threeExonContig(), -7, cigarFromStr("6M1I80M"));
+        Translation result = ContigTranslator.translate(threeExonContig(), -7, cigarFromStr("6M1I80M"));
 
         assertNotNull(result);
         assertEquals(100, result.genomicStart());
@@ -205,7 +206,7 @@ public class ContigTranslatorTest
     {
         // read ends 5 bases past contigEnd(250) with only 4M trailing; the preceding 1D supplies the fifth. Seen on
         // real data as 147M1D4M.
-        ContigTranslateResult result = ContigTranslator.translate(threeExonContig(), 211, cigarFromStr("40M1D4M"));
+        Translation result = ContigTranslator.translate(threeExonContig(), 211, cigarFromStr("40M1D4M"));
 
         assertNotNull(result);
         assertEquals(510, result.genomicStart());
@@ -215,7 +216,7 @@ public class ContigTranslatorTest
     @Test
     public void testReadAtLastBaseOfContig()
     {
-        ContigTranslateResult result = ContigTranslator.translate(threeExonContig(), 250, cigarFromStr("1M"));
+        Translation result = ContigTranslator.translate(threeExonContig(), 250, cigarFromStr("1M"));
 
         assertNotNull(result);
         assertEquals(549, result.genomicStart());
@@ -226,7 +227,7 @@ public class ContigTranslatorTest
     public void testReadWithLeadingAndTrailingSoftClips()
     {
         // a leading soft-clip does not shift the genomic start; both clips survive the lift.
-        ContigTranslateResult result = ContigTranslator.translate(threeExonContig(), 51, cigarFromStr("10S100M10S"));
+        Translation result = ContigTranslator.translate(threeExonContig(), 51, cigarFromStr("10S100M10S"));
 
         assertNotNull(result);
         assertEquals(150, result.genomicStart());
@@ -237,13 +238,13 @@ public class ContigTranslatorTest
     public void testDeletionCrossingBoundaryLeftIntact()
     {
         // translate() emits a deletion abutting the junction intact after the N; absorbing it is mergeDeletionsIntoSplice's job.
-        ContigTranslateResult small = ContigTranslator.translate(threeExonContig(), 91, cigarFromStr("10M5D5M"));
+        Translation small = ContigTranslator.translate(threeExonContig(), 91, cigarFromStr("10M5D5M"));
         assertNotNull(small);
         assertEquals(190, small.genomicStart());
         assertEquals("10M100N5D5M", small.genomicCigar().toString());
         assertEquals(1, impliedIntrons(small).size());
 
-        ContigTranslateResult large = ContigTranslator.translate(threeExonContig(), 91, cigarFromStr("10M10D5M"));
+        Translation large = ContigTranslator.translate(threeExonContig(), 91, cigarFromStr("10M10D5M"));
         assertEquals("10M100N10D5M", large.genomicCigar().toString());
     }
 
@@ -256,7 +257,7 @@ public class ContigTranslatorTest
                 List.of(new BaseRegion(100, 149), new BaseRegion(200, 249)));
 
         // fills exon1 exactly: no spurious trailing N
-        ContigTranslateResult result = ContigTranslator.translate(twoExon, 1, cigarFromStr("50M"));
+        Translation result = ContigTranslator.translate(twoExon, 1, cigarFromStr("50M"));
         assertNotNull(result);
         assertEquals(100, result.genomicStart());
         assertEquals("50M", result.genomicCigar().toString());
@@ -268,19 +269,20 @@ public class ContigTranslatorTest
     }
 
     @Test
-    public void testXaAlignmentsAreLiftedAndDeduplicated()
+    public void testXaAlignmentsAreLifted()
     {
         ContigTranslator translator = new ContigTranslator(List.of(threeExonContig()));
 
         List<LiftedAlignment> alignments = translator.liftXaAlignments(
                 TX_CONTIG + ",+51,50M,1;" + TX_CONTIG + ",+51,50M,1;" + TX_CONTIG + ",-201,30M,2;");
 
-        assertEquals(2, alignments.size());
+        assertEquals(3, alignments.size());
         assertEquals(150, alignments.get(0).liftedPosition().Position);
         assertEquals("50M", alignments.get(0).liftedCigar());
         assertTrue(alignments.get(0).forwardStrand());
-        assertEquals(500, alignments.get(1).liftedPosition().Position);
-        assertFalse(alignments.get(1).forwardStrand());
+        assertEquals(alignments.get(0), alignments.get(1));
+        assertEquals(500, alignments.get(2).liftedPosition().Position);
+        assertFalse(alignments.get(2).forwardStrand());
     }
 
     @Test
@@ -291,7 +293,7 @@ public class ContigTranslatorTest
                 new ChrBaseRegion("ensG_X_T", 1, 100), "G", "X", "T", CHR_1, 1,
                 List.of(new BaseRegion(100, 149), new BaseRegion(150, 199)));
 
-        ContigTranslateResult result = ContigTranslator.translate(contiguous, 1, cigarFromStr("100M"));
+        Translation result = ContigTranslator.translate(contiguous, 1, cigarFromStr("100M"));
 
         assertNotNull(result);
         assertEquals(100, result.genomicStart());
@@ -371,15 +373,7 @@ public class ContigTranslatorTest
         assertThrows(IllegalStateException.class, () -> translator.liftXaAlignments(TX_CONTIG + ",+51,50M;"));
     }
 
-    @Test
-    public void testUnknownAltContigIsRejected()
-    {
-        ContigTranslator translator = new ContigTranslator(List.of(threeExonContig()));
-
-        assertThrows(IllegalStateException.class, () -> translator.liftAlignment("unknown_tx", 1, "10M", 0, true));
-    }
-
-    private static List<BaseRegion> impliedIntrons(final ContigTranslateResult result)
+    private static List<BaseRegion> impliedIntrons(final Translation result)
     {
         List<BaseRegion> introns = new ArrayList<>();
         int pos = result.genomicStart();

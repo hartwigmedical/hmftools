@@ -1,7 +1,6 @@
 package com.hartwig.hmftools.tars.liftback.merge;
 
 import static com.hartwig.hmftools.common.test.GeneTestUtils.CHR_1;
-import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.bases;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.refGenome;
 
 import static org.junit.Assert.assertEquals;
@@ -11,6 +10,7 @@ import java.util.List;
 
 import com.hartwig.hmftools.common.genome.region.Orientation;
 import com.hartwig.hmftools.common.region.BaseRegion;
+import com.hartwig.hmftools.common.region.ChrBaseRegion;
 import com.hartwig.hmftools.tars.common.ContigEntry;
 import com.hartwig.hmftools.tars.liftback.EnsemblAnnotationIndex;
 import com.hartwig.hmftools.tars.liftback.merge.SpliceJunctions.Tier;
@@ -23,30 +23,39 @@ public class SpliceJunctionsTest
     public void testClassifiesMotifTiers()
     {
         // Strand is unknown at scan time, so GT-AG and its reverse complement CT-AC both score canonical.
-        assertEquals(Tier.CANONICAL, SpliceJunctions.motifTier(bases("GT"), bases("AG")));
-        assertEquals(Tier.CANONICAL, SpliceJunctions.motifTier(bases("CT"), bases("AC")));
+        assertEquals(Tier.CANONICAL, SpliceJunctions.motifTier("GT-AG"));
+        assertEquals(Tier.CANONICAL, SpliceJunctions.motifTier("CT-AC"));
 
-        assertEquals(Tier.SEMI_CANONICAL, SpliceJunctions.motifTier(bases("GC"), bases("AG")));
-        assertEquals(Tier.SEMI_CANONICAL, SpliceJunctions.motifTier(bases("CT"), bases("GC")));
-        assertEquals(Tier.SEMI_CANONICAL, SpliceJunctions.motifTier(bases("AT"), bases("AC")));
-        assertEquals(Tier.SEMI_CANONICAL, SpliceJunctions.motifTier(bases("GT"), bases("AT")));
-
-        assertEquals(Tier.CANONICAL, SpliceJunctions.motifTier(bases("gt"), bases("ag")));
-        assertEquals(Tier.CANONICAL, SpliceJunctions.motifTier(bases("ct"), bases("ac")));
+        assertEquals(Tier.SEMI_CANONICAL, SpliceJunctions.motifTier("GC-AG"));
+        assertEquals(Tier.SEMI_CANONICAL, SpliceJunctions.motifTier("CT-GC"));
+        assertEquals(Tier.SEMI_CANONICAL, SpliceJunctions.motifTier("AT-AC"));
+        assertEquals(Tier.SEMI_CANONICAL, SpliceJunctions.motifTier("GT-AT"));
 
         // Both flanks must match: a canonical donor with a non-motif acceptor is NONE.
-        assertEquals(Tier.NONE, SpliceJunctions.motifTier(bases("AA"), bases("GG")));
-        assertEquals(Tier.NONE, SpliceJunctions.motifTier(bases("NN"), bases("NN")));
-        assertEquals(Tier.NONE, SpliceJunctions.motifTier(bases("GT"), bases("CC")));
-        assertEquals(Tier.NONE, SpliceJunctions.motifTier(bases("CC"), bases("AG")));
+        assertEquals(Tier.NONE, SpliceJunctions.motifTier("AA-GG"));
+        assertEquals(Tier.NONE, SpliceJunctions.motifTier("NN-NN"));
+        assertEquals(Tier.NONE, SpliceJunctions.motifTier("GT-CC"));
+        assertEquals(Tier.NONE, SpliceJunctions.motifTier("CC-AG"));
     }
 
     @Test
     public void testMotifStrandFollowsTheOrientedMotif()
     {
-        assertEquals(Orientation.FORWARD, SpliceJunctions.motifStrand(bases("GT"), bases("AG")));
-        assertEquals(Orientation.REVERSE, SpliceJunctions.motifStrand(bases("CT"), bases("AC")));
-        assertNull(SpliceJunctions.motifStrand(bases("AA"), bases("GG")));
+        assertEquals(Orientation.FORWARD, SpliceJunctions.motifStrand("GT-AG"));
+        assertEquals(Orientation.REVERSE, SpliceJunctions.motifStrand("CT-AC"));
+        assertNull(SpliceJunctions.motifStrand("AA-GG"));
+    }
+
+    @Test
+    public void testLowerCaseReferenceMotif()
+    {
+        String refBases = "A".repeat(100) + "gt" + "A".repeat(96) + "ag" + "A".repeat(100);
+        SpliceJunctions spliceJunctions = new SpliceJunctions(
+                EnsemblAnnotationIndex.fromContigEntries(List.of()), refGenome(CHR_1, refBases));
+        ChrBaseRegion intron = new ChrBaseRegion(CHR_1, 101, 200);
+
+        assertEquals(Tier.CANONICAL, spliceJunctions.tier(intron));
+        assertEquals(Orientation.FORWARD, spliceJunctions.strand(intron));
     }
 
     @Test

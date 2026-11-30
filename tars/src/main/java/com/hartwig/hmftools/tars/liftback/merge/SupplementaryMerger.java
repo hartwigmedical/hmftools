@@ -20,7 +20,7 @@ import htsjdk.samtools.CigarOperator;
 
 // Joins a primary placement to supplementaries that continue it across a splice junction, see README Step 2.2.
 //   - a supplementary joins when it is on the same chromosome and strand and covers the primary's soft clip
-//   - the junction goes at an annotated or motif splice site, then a mate's intron, then the middle of the overlap
+//   - the junction goes at an annotated or motif splice site, then the middle of the overlap
 public class SupplementaryMerger
 {
     private final SpliceJunctions mSpliceJunctions;
@@ -44,7 +44,7 @@ public class SupplementaryMerger
     {
         List<CigarElement> primaryCigar = CigarUtils.cigarElementsFromStr(placement.primaryCigar());
         int primaryStart = placement.primaryStart();
-        List<RecordAlignment> remaining = new ArrayList<>(placement.supplementaries());
+        List<SupplementaryRecord> remaining = new ArrayList<>(placement.supplementaries());
         List<Integer> absorbed = new ArrayList<>();
         List<ChrBaseRegion> introns = new ArrayList<>();
         Orientation spliceStrand = null;
@@ -61,7 +61,7 @@ public class SupplementaryMerger
 
             primaryStart = merge.start();
             primaryCigar = merge.cigar();
-            absorbed.add(merge.supplementary().recordIndex());
+            absorbed.add(merge.supplementary().record().recordIndex());
             introns.add(merge.intron());
             if(merge.spliceStrand() != null)
             {
@@ -75,7 +75,7 @@ public class SupplementaryMerger
                     conflictingStrands = true;
                 }
             }
-            remaining.removeIf(supp -> supp.recordIndex() == merge.supplementary().recordIndex());
+            remaining.removeIf(supplementary -> supplementary.recordIndex() == merge.supplementary().record().recordIndex());
         }
 
         if(absorbed.isEmpty())
@@ -88,16 +88,16 @@ public class SupplementaryMerger
     @Nullable
     private Merge pickBestSupplementary(
             final Placement placement, final int primaryStart,
-            final List<CigarElement> primaryCigar, final List<RecordAlignment> supps)
+            final List<CigarElement> primaryCigar, final List<SupplementaryRecord> supplementaries)
     {
-        List<RecordAlignment> candidates = SupplementaryAlignmentSelector.select(
+        List<SupplementaryAlignment> candidates = SupplementaryAlignmentSelector.select(
                 placement.chromosome(), placement.forwardStrand(), primaryStart, primaryCigar,
-                placement.readBasesHash(), supps);
+                placement.readBasesHash(), supplementaries);
 
         Merge best = null;
         boolean rightMerged = false;
         boolean leftMerged = false;
-        for(RecordAlignment candidate : candidates)
+        for(SupplementaryAlignment candidate : candidates)
         {
             Merge merge = tryMerge(placement, primaryStart, primaryCigar, candidate);
             if(merge == null)
@@ -124,7 +124,7 @@ public class SupplementaryMerger
     @Nullable
     private Merge tryMerge(
             final Placement placement, final int primaryStart,
-            final List<CigarElement> primaryCigar, final RecordAlignment supp)
+            final List<CigarElement> primaryCigar, final SupplementaryAlignment supp)
     {
         LiftedAlignment alignment = supp.alignment();
         if(!placement.chromosome().equals(alignment.liftedPosition().Chromosome)
@@ -268,7 +268,7 @@ public class SupplementaryMerger
     @Nullable
     private Merge mergeJunction(
             final Placement placement, final Side up, final Side down,
-            final boolean primaryIsUpstream, final RecordAlignment supp)
+            final boolean primaryIsUpstream, final SupplementaryAlignment supp)
     {
         int upMatchedRead = placement.readLength() - up.trailingSoftClip();
         int overlap = upMatchedRead - down.leadingSoftClip();
@@ -279,13 +279,8 @@ public class SupplementaryMerger
             return null;
         }
 
-        // Annotation, motif, mate hint, then midpoint.
+        // Annotation, motif, then midpoint.
         Integer junctionReadPosition = scanJunctionPositions(placement, up, down, upMatchedRead, primaryIsUpstream);
-
-        if(junctionReadPosition == null)
-        {
-            junctionReadPosition = junctionPositionFromMate(placement, up, down, upMatchedRead, primaryIsUpstream);
-        }
 
         if(junctionReadPosition == null)
         {
@@ -374,32 +369,6 @@ public class SupplementaryMerger
         return 31 * placement.readBasesHash() + up.referenceEnd();
     }
 
-    @Nullable
-    private Integer junctionPositionFromMate(
-            final Placement placement, final Side up, final Side down,
-            final int upMatchedRead, final boolean primaryIsUpstream)
-    {
-        for(ChrBaseRegion hint : placement.mateHintIntrons())
-        {
-            if(!hint.Chromosome.equals(placement.chromosome()))
-                continue;
-
-            int upLoss = primaryIsUpstream
-                    ? up.referenceEnd() - hint.start() + 1
-                    : upMatchedRead - (down.leadingSoftClip() + (hint.end() - (down.start() - 1)));
-
-            int readPosition = upMatchedRead - upLoss;
-            if(readPosition < down.leadingSoftClip() || readPosition > upMatchedRead)
-                continue;
-            if(up.trailingMatch() <= upLoss || down.leadingMatch() <= readPosition - down.leadingSoftClip())
-                continue;
-
-            return readPosition;
-        }
-
-        return null;
-    }
-
     private static List<CigarElement> buildMergedCigar(
             final List<CigarElement> upCigar, final List<CigarElement> downCigar,
             final int upLoss, final int downLoss, final int intronLength)
@@ -433,7 +402,8 @@ public class SupplementaryMerger
 
     private static boolean isBetterMerge(final Merge merge, final Merge best)
     {
-        int mapQualityComparison = Integer.compare(merge.supplementary().mapQuality(), best.supplementary().mapQuality());
+        int mapQualityComparison = Integer.compare(
+                merge.supplementary().record().mapQuality(), best.supplementary().record().mapQuality());
         if(mapQualityComparison != 0)
         {
             return mapQualityComparison > 0;
@@ -443,8 +413,24 @@ public class SupplementaryMerger
 
     public record Placement(
             String chromosome, boolean forwardStrand, int readLength, int primaryStart, String primaryCigar,
-            List<RecordAlignment> supplementaries, int readBasesHash, List<ChrBaseRegion> mateHintIntrons)
+            List<SupplementaryRecord> supplementaries, int readBasesHash)
     {
+    }
+
+    public record SupplementaryRecord(int recordIndex, int mapQuality, List<LiftedAlignment> alignments)
+    {
+        public SupplementaryRecord
+        {
+            alignments = List.copyOf(alignments);
+        }
+    }
+
+    public record SupplementaryAlignment(SupplementaryRecord record, int alignmentIndex, boolean randomTie)
+    {
+        public LiftedAlignment alignment()
+        {
+            return record.alignments().get(alignmentIndex);
+        }
     }
 
     public record Result(
@@ -482,7 +468,7 @@ public class SupplementaryMerger
     }
 
     private record Merge(
-            int start, List<CigarElement> cigar, ChrBaseRegion intron, RecordAlignment supplementary,
+            int start, List<CigarElement> cigar, ChrBaseRegion intron, SupplementaryAlignment supplementary,
             boolean rightExtend, @Nullable Orientation spliceStrand)
     {
     }

@@ -4,65 +4,57 @@ import static com.hartwig.hmftools.common.bam.CigarUtils.clampLeadingReferenceTo
 import static com.hartwig.hmftools.common.bam.CigarUtils.clampTrailingReferenceToSoftClip;
 import static com.hartwig.hmftools.common.bam.CigarUtils.isMatchOrEqualOp;
 import static com.hartwig.hmftools.common.bam.CigarUtils.normalize;
-import static com.hartwig.hmftools.tars.common.TarsConstants.ALT_CONTIG_SUFFIX;
 import static com.hartwig.hmftools.tars.common.TarsConstants.MAX_MERGED_DELETION_BP;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import com.hartwig.hmftools.common.bam.CigarUtils;
 import com.hartwig.hmftools.common.genome.region.Orientation;
 import com.hartwig.hmftools.common.region.BaseRegion;
 import com.hartwig.hmftools.tars.common.ContigEntry;
-import com.hartwig.hmftools.tars.liftback.AlignmentKey;
 import com.hartwig.hmftools.tars.liftback.LiftedAlignment;
+
+import org.jetbrains.annotations.Nullable;
 
 import htsjdk.samtools.Cigar;
 import htsjdk.samtools.CigarElement;
 import htsjdk.samtools.CigarOperator;
 
+// Lifts an alignment on a transcript contig (chrN_tx) to the genome, see README Step 0.
+//   - finds the transcript at the alignment's position and soft clips any overhang past its ends
+//   - walks the CIGAR across the transcript's exons, turning the gaps between exons into N
 public final class ContigTranslator
 {
-    private final Map<String, List<ContigEntry>> mSegmentsByAltContig;
+    private final Map<String, List<ContigEntry>> mTranscriptsByContig;
 
     public ContigTranslator(final List<ContigEntry> entries)
     {
-        mSegmentsByAltContig = new HashMap<>();
+        mTranscriptsByContig = new HashMap<>();
         for(ContigEntry entry : entries)
         {
-            mSegmentsByAltContig.computeIfAbsent(entry.contigRegion().Chromosome, key -> new ArrayList<>()).add(entry);
+            mTranscriptsByContig.computeIfAbsent(entry.contigRegion().Chromosome, key -> new ArrayList<>()).add(entry);
         }
-        for(List<ContigEntry> segments : mSegmentsByAltContig.values())
+        for(List<ContigEntry> transcripts : mTranscriptsByContig.values())
         {
-            segments.sort(Comparator.comparingInt(entry -> entry.contigRegion().start()));
+            transcripts.sort(Comparator.comparingInt(entry -> entry.contigRegion().start()));
         }
     }
 
-    public Set<String> contigNames()
-    {
-        return mSegmentsByAltContig.keySet();
-    }
-
+    @Nullable
     public LiftedAlignment liftAlignment(
             final String contig, final int pos, final String cigarStr, final int nm, final boolean forwardStrand)
     {
-        if(!mSegmentsByAltContig.containsKey(contig))
+        if(!mTranscriptsByContig.containsKey(contig))
         {
-            if(contig.endsWith(ALT_CONTIG_SUFFIX))
-            {
-                throw new IllegalStateException(String.format("alt contig(%s) missing from the sidecar", contig));
-            }
-
             return new LiftedAlignment(contig, pos, cigarStr, nm, false, forwardStrand, null);
         }
 
-        ContigEntry entry = findSegment(contig, pos);
-        ContigTranslateResult translated = translate(entry, pos, CigarUtils.cigarFromStr(cigarStr));
+        ContigEntry transcript = findTranscript(contig, pos);
+        Translation translated = translate(transcript, pos, CigarUtils.cigarFromStr(cigarStr));
         if(translated == null)
         {
             return null;
@@ -71,39 +63,39 @@ public final class ContigTranslator
         String genomicCigar = new Cigar(mergeDeletionsIntoSplice(translated.genomicCigar().getCigarElements())).toString();
         return new LiftedAlignment(
                 translated.chromosome(), translated.genomicStart(), genomicCigar, nm,
-                true, forwardStrand, Orientation.fromByte((byte) entry.strand()));
+                true, forwardStrand, Orientation.fromByte((byte) transcript.strand()));
     }
 
-    ContigEntry findSegment(final String altContig, final int altPos)
+    ContigEntry findTranscript(final String contig, final int contigPos)
     {
-        List<ContigEntry> segments = mSegmentsByAltContig.get(altContig);
-        int placement = floorIndexByContigStart(segments, altPos);
-        ContigEntry segment = segments.get(placement);
-        if(altPos <= segment.contigRegion().end())
+        List<ContigEntry> transcripts = mTranscriptsByContig.get(contig);
+        int index = floorIndexByContigStart(transcripts, contigPos);
+        ContigEntry transcript = transcripts.get(index);
+        if(contigPos <= transcript.contigRegion().end())
         {
-            return segment;
+            return transcript;
         }
 
-        if(placement + 1 < segments.size())
+        if(index + 1 < transcripts.size())
         {
-            ContigEntry next = segments.get(placement + 1);
-            int leadingOverhang = next.contigRegion().start() - altPos;
-            int trailingOverhang = altPos - segment.contigRegion().end();
-            return leadingOverhang <= trailingOverhang ? next : segment;
+            ContigEntry next = transcripts.get(index + 1);
+            int leadingOverhang = next.contigRegion().start() - contigPos;
+            int trailingOverhang = contigPos - transcript.contigRegion().end();
+            return leadingOverhang <= trailingOverhang ? next : transcript;
         }
 
-        return segment;
+        return transcript;
     }
 
-    private static int floorIndexByContigStart(final List<ContigEntry> segments, final int altPos)
+    private static int floorIndexByContigStart(final List<ContigEntry> transcripts, final int contigPos)
     {
         int low = 0;
-        int high = segments.size() - 1;
+        int high = transcripts.size() - 1;
         int floor = 0;
         while(low <= high)
         {
             int mid = (low + high) >>> 1;
-            if(segments.get(mid).contigRegion().start() <= altPos)
+            if(transcripts.get(mid).contigRegion().start() <= contigPos)
             {
                 floor = mid;
                 low = mid + 1;
@@ -116,15 +108,15 @@ public final class ContigTranslator
         return floor;
     }
 
-    public static ContigTranslateResult translate(final ContigEntry contig, final int contigPos, final Cigar contigCigar)
+    @Nullable
+    public static Translation translate(final ContigEntry transcript, final int contigPos, final Cigar contigCigar)
     {
-        List<BaseRegion> spans = contig.exonSpans();
         int clampedContigPos = contigPos;
         Cigar clampedCigar = contigCigar;
 
-        if(contigPos < contig.contigRegion().start())
+        if(contigPos < transcript.contigRegion().start())
         {
-            clampedCigar = clampLeadingReferenceToSoftClip(contigCigar, contig.contigRegion().start() - contigPos);
+            clampedCigar = clampLeadingReferenceToSoftClip(contigCigar, transcript.contigRegion().start() - contigPos);
             if(clampedCigar == null)
             {
                 return null;
@@ -134,43 +126,38 @@ public final class ContigTranslator
         }
 
         int readEnd = clampedContigPos + clampedCigar.getReferenceLength() - 1;
-        if(readEnd > contig.contigRegion().end())
+        if(readEnd > transcript.contigRegion().end())
         {
-            clampedCigar = clampTrailingReferenceToSoftClip(clampedCigar, readEnd - contig.contigRegion().end());
+            clampedCigar = clampTrailingReferenceToSoftClip(clampedCigar, readEnd - transcript.contigRegion().end());
             if(clampedCigar == null)
             {
                 return null;
             }
         }
 
-        int localPos = clampedContigPos - contig.contigRegion().start() + 1;
-        SpanLocation start = locateStartSpan(spans, localPos);
-        return walkCigarToGenome(contig, spans, start, clampedCigar);
+        List<BaseRegion> exons = transcript.exonSpans();
+        int localPos = clampedContigPos - transcript.contigRegion().start() + 1;
+        return walkCigarToGenome(transcript, exons, locateExon(exons, localPos), clampedCigar);
     }
 
     // localPos is a 1-based offset into the concatenated exons.
-    private static SpanLocation locateStartSpan(final List<BaseRegion> spans, final int localPos)
+    private static ExonPosition locateExon(final List<BaseRegion> exons, final int localPos)
     {
+        int exonIndex = 0;
         int exonLengthSoFar = 0;
-        for(int i = 0; i < spans.size(); ++i)
+        while(localPos > exonLengthSoFar + exons.get(exonIndex).baseLength())
         {
-            BaseRegion span = spans.get(i);
-            if(localPos <= exonLengthSoFar + span.baseLength())
-            {
-                int genomicPos = span.start() + (localPos - exonLengthSoFar - 1);
-                return new SpanLocation(i, genomicPos);
-            }
-            exonLengthSoFar += span.baseLength();
+            exonLengthSoFar += exons.get(exonIndex).baseLength();
+            ++exonIndex;
         }
-        throw new IllegalStateException(String.format("localPos(%d) beyond exon length(%d)", localPos, exonLengthSoFar));
+        return new ExonPosition(exonIndex, exons.get(exonIndex).start() + (localPos - exonLengthSoFar - 1));
     }
 
-    private static ContigTranslateResult walkCigarToGenome(
-            final ContigEntry contig, final List<BaseRegion> spans, final SpanLocation start, final Cigar cigar)
+    private static Translation walkCigarToGenome(
+            final ContigEntry transcript, final List<BaseRegion> exons, final ExonPosition start, final Cigar cigar)
     {
-        int genomicStart = start.genomicPos();
-        int currentSpanIndex = start.spanIndex();
-        int currentGenomicPos = start.genomicPos();
+        int exonIndex = start.exonIndex();
+        int genomicPos = start.genomicPos();
 
         List<CigarElement> outElements = new ArrayList<>();
 
@@ -187,45 +174,36 @@ public final class ContigTranslator
 
             while(remaining > 0)
             {
-                BaseRegion currentSpan = spans.get(currentSpanIndex);
+                BaseRegion exon = exons.get(exonIndex);
 
-                if(currentGenomicPos > currentSpan.end())
+                if(genomicPos > exon.end())
                 {
-                    BaseRegion nextSpan = spans.get(currentSpanIndex + 1);
-                    int intronStart = currentSpan.end() + 1;
-                    int intronEnd = nextSpan.start() - 1;
+                    BaseRegion nextExon = exons.get(exonIndex + 1);
+                    int intronStart = exon.end() + 1;
+                    int intronEnd = nextExon.start() - 1;
 
                     if(intronEnd >= intronStart)
                     {
                         outElements.add(new CigarElement(intronEnd - intronStart + 1, CigarOperator.N));
                     }
 
-                    ++currentSpanIndex;
-                    currentSpan = nextSpan;
-                    currentGenomicPos = currentSpan.start();
+                    ++exonIndex;
+                    exon = nextExon;
+                    genomicPos = exon.start();
                 }
 
-                int remainInSpan = currentSpan.end() - currentGenomicPos + 1;
-                int take = Math.min(remaining, remainInSpan);
-
+                int take = Math.min(remaining, exon.end() - genomicPos + 1);
                 outElements.add(new CigarElement(take, op));
-                currentGenomicPos += take;
+                genomicPos += take;
                 remaining -= take;
             }
         }
 
-        return new ContigTranslateResult(
-                contig.chromosome(), genomicStart,
-                new Cigar(normalize(outElements)));
+        return new Translation(transcript.chromosome(), start.genomicPos(), new Cigar(normalize(outElements)));
     }
 
     static List<CigarElement> mergeDeletionsIntoSplice(final List<CigarElement> elements)
     {
-        if(elements.size() < 3)
-        {
-            return elements;
-        }
-
         List<CigarElement> result = new ArrayList<>(elements.size());
         for(int i = 0; i < elements.size(); ++i)
         {
@@ -270,7 +248,7 @@ public final class ContigTranslator
         return element.getOperator() == CigarOperator.D && element.getLength() <= MAX_MERGED_DELETION_BP;
     }
 
-    public List<LiftedAlignment> liftXaAlignments(final String xaTag)
+    public List<LiftedAlignment> liftXaAlignments(@Nullable final String xaTag)
     {
         List<LiftedAlignment> lifted = new ArrayList<>();
         if(xaTag == null)
@@ -278,7 +256,6 @@ public final class ContigTranslator
             return lifted;
         }
 
-        Set<AlignmentKey> seenKeys = new HashSet<>();
         for(String entry : xaTag.split(";"))
         {
             String[] fields = entry.split(",");
@@ -290,7 +267,7 @@ public final class ContigTranslator
             int signedPosition = Integer.parseInt(fields[1]);
             LiftedAlignment alignment = liftAlignment(
                     fields[0], Math.abs(signedPosition), fields[2], Integer.parseInt(fields[3]), signedPosition >= 0);
-            if(alignment != null && seenKeys.add(alignment.key()))
+            if(alignment != null)
             {
                 lifted.add(alignment);
             }
@@ -299,7 +276,11 @@ public final class ContigTranslator
         return lifted;
     }
 
-    private record SpanLocation(int spanIndex, int genomicPos)
+    public record Translation(String chromosome, int genomicStart, Cigar genomicCigar)
+    {
+    }
+
+    private record ExonPosition(int exonIndex, int genomicPos)
     {
     }
 }

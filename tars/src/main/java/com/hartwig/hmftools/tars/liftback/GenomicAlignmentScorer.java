@@ -22,8 +22,8 @@ import htsjdk.samtools.Cigar;
 import htsjdk.samtools.CigarElement;
 import htsjdk.samtools.CigarOperator;
 import htsjdk.samtools.SAMRecord;
-import htsjdk.samtools.TextCigarCodec;
 
+// Scores lifted placements against the genome with bwa-mem2 scoring, to choose the primary and set the AS tag, see README Step 3.
 public class GenomicAlignmentScorer
 {
     private final RefGenomeInterface mRefGenome;
@@ -45,22 +45,15 @@ public class GenomicAlignmentScorer
         List<LiftedAlignment> scored = new ArrayList<>(alignments.size());
         for(LiftedAlignment alignment : alignments)
         {
-            if(alignment.dropped())
-            {
-                scored.add(alignment);
-            }
-            else
-            {
-                scored.add(alignment.withGenomicScore(scoreAlignment(alignment, record, readBases)));
-            }
+            scored.add(alignment.withGenomicScore(scoreAlignment(alignment, record, readBases)));
         }
         return scored;
     }
 
     private int scoreAlignment(final LiftedAlignment alignment, final SAMRecord record, final ReadBases readBases)
     {
-        byte[] alignmentBases = alignment.forwardStrand() != record.getReadNegativeStrandFlag()
-                ? readBases.getBases() : readBases.getReverseComplement();
+        boolean sameStrandAsRecord = alignment.forwardStrand() != record.getReadNegativeStrandFlag();
+        byte[] alignmentBases = sameStrandAsRecord ? readBases.getBases() : readBases.getReverseComplement();
         Cigar cigar = CigarUtils.cigarFromStr(alignment.liftedCigar());
 
         if(cigar.getReadLength() > alignmentBases.length)
@@ -68,12 +61,61 @@ public class GenomicAlignmentScorer
             throw new IllegalStateException(format(
                     "read(%s) alignment(%s:%d %s) cigarReadLength(%d) exceeds readLength(%d)",
                     readToString(record), alignment.liftedPosition().Chromosome, alignment.liftedPosition().Position,
-                    alignment.liftedCigar(),
-                    cigar.getReadLength(), alignmentBases.length));
+                    alignment.liftedCigar(), cigar.getReadLength(), alignmentBases.length));
         }
 
         return genomicAlignmentScore(
                 mRefGenome, alignment.liftedPosition().Chromosome, alignment.liftedPosition().Position, cigar, alignmentBases);
+    }
+
+    // not htsjdk calculateSamNmTag: that needs ref bases across introns, this fetches only the aligned blocks
+    public int editDistance(final LiftedAlignment alignment, final SAMRecord record)
+    {
+        boolean sameStrandAsRecord = alignment.forwardStrand() != record.getReadNegativeStrandFlag();
+        ReadBases readBases = new ReadBases(record.getReadBases());
+        byte[] alignmentBases = sameStrandAsRecord ? readBases.getBases() : readBases.getReverseComplement();
+        String chromosome = alignment.liftedPosition().Chromosome;
+        int refPos = alignment.liftedPosition().Position;
+        int readIndex = 0;
+        int editDistance = 0;
+        for(CigarElement element : CigarUtils.cigarFromStr(alignment.liftedCigar()).getCigarElements())
+        {
+            int length = element.getLength();
+            switch(element.getOperator())
+            {
+                case M:
+                case EQ:
+                case X:
+                    byte[] refBases = referenceBases(mRefGenome, chromosome, refPos, refPos + length - 1);
+                    for(int i = 0; i < length; ++i)
+                    {
+                        if(!basesEqual(alignmentBases[readIndex + i], refBases[i]))
+                        {
+                            ++editDistance;
+                        }
+                    }
+                    refPos += length;
+                    readIndex += length;
+                    break;
+                case I:
+                    editDistance += length;
+                    readIndex += length;
+                    break;
+                case D:
+                    editDistance += length;
+                    refPos += length;
+                    break;
+                case N:
+                    refPos += length;
+                    break;
+                case S:
+                    readIndex += length;
+                    break;
+                default:
+                    break;
+            }
+        }
+        return editDistance;
     }
 
     public static int genomicAlignmentScore(
@@ -140,7 +182,7 @@ public class GenomicAlignmentScorer
         return refGenome.getBases(chromosome, posStart, posEnd);
     }
 
-    public static int alignedBaseScore(final byte readBase, final byte refBase)
+    private static int alignedBaseScore(final byte readBase, final byte refBase)
     {
         return basesEqual(readBase, refBase) ? MATCH : MISMATCH;
     }
@@ -150,10 +192,16 @@ public class GenomicAlignmentScorer
         return scoreAlignment(alignment, record, new ReadBases(record.getReadBases()));
     }
 
+    public static boolean requiresRescore(final SAMRecord record, final LiftedRecord lifted)
+    {
+        return lifted.primaryIndex() != 0 || lifted.primaryAlignment().fromTxContig()
+                || requiresRescore(record, lifted.primaryAlignment());
+    }
+
     public static boolean requiresRescore(final SAMRecord record, final LiftedAlignment alignment)
     {
         List<CigarElement> liftedOps = new ArrayList<>();
-        for(CigarElement element : TextCigarCodec.decode(alignment.liftedCigar()).getCigarElements())
+        for(CigarElement element : CigarUtils.cigarElementsFromStr(alignment.liftedCigar()))
         {
             if(element.getOperator() != CigarOperator.N)
             {
@@ -162,17 +210,13 @@ public class GenomicAlignmentScorer
         }
 
         List<CigarElement> inputOps = new ArrayList<>(record.getCigar().getCigarElements());
-        if(record.getReadNegativeStrandFlag() == alignment.forwardStrand())
+        boolean strandFlipped = record.getReadNegativeStrandFlag() == alignment.forwardStrand();
+        if(strandFlipped)
         {
             Collections.reverse(inputOps);
         }
 
         return !mergeAdjacentSameOp(liftedOps).equals(mergeAdjacentSameOp(inputOps));
-    }
-
-    public static boolean requiresRescore(final SAMRecord record, final LiftedRecord lifted)
-    {
-        return lifted.primaryIndex() != 0 || requiresRescore(record, lifted.primaryAlignment());
     }
 
     public static int ungappedScore(final byte[] read, final byte[] ref)

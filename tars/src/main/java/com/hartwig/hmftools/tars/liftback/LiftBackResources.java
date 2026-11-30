@@ -5,14 +5,16 @@ import com.hartwig.hmftools.tars.liftback.merge.SupplementaryConfig;
 import com.hartwig.hmftools.tars.liftback.merge.SupplementaryMerger;
 import com.hartwig.hmftools.tars.liftback.overhang.OverhangGate;
 import com.hartwig.hmftools.tars.liftback.select.AlignmentSelector;
+import com.hartwig.hmftools.tars.liftback.translate.LiftedRecordBuilder;
 
 import org.jetbrains.annotations.Nullable;
 
 // Built once in TarsApplication and shared by the liftback workers.
-//   - shared: alignment selector, annotation index, supplementary merge config, excluded regions
+//   - shared: lifted record builder, alignment selector, annotation index, supplementary merge config, excluded regions
 //   - per worker: createProcessor() opens a ref genome and builds that worker's processor
 public final class LiftBackResources
 {
+    private final LiftedRecordBuilder mLiftedRecordBuilder;
     private final AlignmentSelector mAlignmentSelector;
     private final EnsemblAnnotationIndex mEnsemblAnnotationIndex;
     private final String mRefGenomeFile;
@@ -21,10 +23,11 @@ public final class LiftBackResources
     private final ExcludedRegions mExcludedRegions;
 
     public LiftBackResources(
-            final AlignmentSelector alignmentSelector, final EnsemblAnnotationIndex annotationIndex,
-            final String refGenomeFile,
+            final LiftedRecordBuilder liftedRecordBuilder, final AlignmentSelector alignmentSelector,
+            final EnsemblAnnotationIndex annotationIndex, final String refGenomeFile,
             final SupplementaryConfig supplementary, @Nullable final ExcludedRegions excludedRegions)
     {
+        mLiftedRecordBuilder = liftedRecordBuilder;
         mAlignmentSelector = alignmentSelector;
         mEnsemblAnnotationIndex = annotationIndex;
         mRefGenomeFile = refGenomeFile;
@@ -41,11 +44,11 @@ public final class LiftBackResources
         }
 
         return new LiftBackGroupProcessor(
+                mLiftedRecordBuilder,
                 mAlignmentSelector,
                 new SupplementaryMerger(mEnsemblAnnotationIndex, refGenome, mSupplementary),
                 new OverhangGate(refGenome),
                 new GenomicAlignmentScorer(refGenome),
-                refGenome,
                 mExcludedRegions);
     }
 }

@@ -5,18 +5,21 @@ import static com.hartwig.hmftools.common.region.BaseRegion.positionsOverlap;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import com.hartwig.hmftools.common.bam.CigarUtils;
 import com.hartwig.hmftools.common.genome.region.Orientation;
 import com.hartwig.hmftools.common.region.BasePosition;
 import com.hartwig.hmftools.common.region.BaseRegion;
 import com.hartwig.hmftools.common.region.ChrBaseRegion;
+import com.hartwig.hmftools.tars.liftback.select.AlignmentSelector;
 
 import org.jetbrains.annotations.Nullable;
 
 import htsjdk.samtools.CigarElement;
 import htsjdk.samtools.CigarOperator;
 
+// One placement of a read on the genome after lift-back: its primary alignment, an XA alternate, or one with supplementaries merged in.
 public record LiftedAlignment(
         BasePosition liftedPosition,
         String liftedCigar,
@@ -28,14 +31,15 @@ public record LiftedAlignment(
         List<ChrBaseRegion> mergedSupplementaryIntrons,
         int mergedSupplementaryMapQuality,
         List<BaseRegion> alignedBlocks,
-        // set when an overhang collapse made this alt a duplicate placement; excluded from the XA tag.
-        boolean dropped,
-        @Nullable Integer genomicScore)
+        @Nullable Integer genomicScore,
+        boolean refAndTxAgree,
+        Map<Integer, AlignmentSelector.Selection> supplementaryPicks)
 {
     public LiftedAlignment
     {
         mergedSupplementaryIndices = List.copyOf(mergedSupplementaryIndices);
         mergedSupplementaryIntrons = List.copyOf(mergedSupplementaryIntrons);
+        supplementaryPicks = Map.copyOf(supplementaryPicks);
     }
 
     public LiftedAlignment(
@@ -45,17 +49,16 @@ public record LiftedAlignment(
         this(
                 new BasePosition(liftedChromosome, liftedPos), liftedCigar, numMismatches, fromTxContig, forwardStrand,
                 transcriptStrand, Collections.emptyList(), Collections.emptyList(), -1,
-                alignedBlocks(liftedPos, liftedCigar), false, null);
+                alignedBlocks(liftedPos, liftedCigar), null, false, Map.of());
     }
 
-    // GenomicScore is left uncomputed: it described the previous cigar
     public LiftedAlignment withLiftedCigar(final int liftedPos, final String liftedCigar)
     {
         return new LiftedAlignment(
                 new BasePosition(liftedPosition.Chromosome, liftedPos), liftedCigar, numMismatches,
                 fromTxContig, forwardStrand, transcriptStrand,
                 mergedSupplementaryIndices, mergedSupplementaryIntrons, mergedSupplementaryMapQuality,
-                alignedBlocks(liftedPos, liftedCigar), dropped, null);
+                alignedBlocks(liftedPos, liftedCigar), null, refAndTxAgree, supplementaryPicks);
     }
 
     private static List<BaseRegion> alignedBlocks(final int liftedPos, final String liftedCigar)
@@ -104,7 +107,7 @@ public record LiftedAlignment(
                 new BasePosition(liftedPosition.Chromosome, liftedPos), liftedCigar, numMismatches,
                 fromTxContig, forwardStrand, mergedTranscriptStrand,
                 mergedSupplementaryIndices, mergedSupplementaryIntrons, mergedSupplementaryMapQuality,
-                alignedBlocks(liftedPos, liftedCigar), false, null);
+                alignedBlocks(liftedPos, liftedCigar), null, refAndTxAgree, supplementaryPicks);
     }
 
     public LiftedAlignment withTranscriptStrand(final Orientation transcriptStrand)
@@ -112,15 +115,15 @@ public record LiftedAlignment(
         return new LiftedAlignment(
                 liftedPosition, liftedCigar, numMismatches, fromTxContig, forwardStrand, transcriptStrand,
                 mergedSupplementaryIndices, mergedSupplementaryIntrons, mergedSupplementaryMapQuality,
-                alignedBlocks, dropped, genomicScore);
+                alignedBlocks, genomicScore, refAndTxAgree, supplementaryPicks);
     }
 
-    public LiftedAlignment withDropped()
+    public LiftedAlignment withNumMismatches(final int newNumMismatches)
     {
         return new LiftedAlignment(
-                liftedPosition, liftedCigar, numMismatches, fromTxContig, forwardStrand, transcriptStrand,
+                liftedPosition, liftedCigar, newNumMismatches, fromTxContig, forwardStrand, transcriptStrand,
                 mergedSupplementaryIndices, mergedSupplementaryIntrons, mergedSupplementaryMapQuality,
-                alignedBlocks, true, genomicScore);
+                alignedBlocks, genomicScore, refAndTxAgree, supplementaryPicks);
     }
 
     public LiftedAlignment withGenomicScore(final int genomicScore)
@@ -128,7 +131,23 @@ public record LiftedAlignment(
         return new LiftedAlignment(
                 liftedPosition, liftedCigar, numMismatches, fromTxContig, forwardStrand, transcriptStrand,
                 mergedSupplementaryIndices, mergedSupplementaryIntrons, mergedSupplementaryMapQuality,
-                alignedBlocks, dropped, genomicScore);
+                alignedBlocks, genomicScore, refAndTxAgree, supplementaryPicks);
+    }
+
+    public LiftedAlignment withRefAndTxAgree()
+    {
+        return new LiftedAlignment(
+                liftedPosition, liftedCigar, numMismatches, fromTxContig, forwardStrand, transcriptStrand,
+                mergedSupplementaryIndices, mergedSupplementaryIntrons, mergedSupplementaryMapQuality,
+                alignedBlocks, genomicScore, true, supplementaryPicks);
+    }
+
+    public LiftedAlignment withSupplementaryPicks(final Map<Integer, AlignmentSelector.Selection> supplementaryPicks)
+    {
+        return new LiftedAlignment(
+                liftedPosition, liftedCigar, numMismatches, fromTxContig, forwardStrand, transcriptStrand,
+                mergedSupplementaryIndices, mergedSupplementaryIntrons, mergedSupplementaryMapQuality,
+                alignedBlocks, genomicScore, refAndTxAgree, supplementaryPicks);
     }
 
     public boolean hasSupplementaryMerge()
@@ -136,7 +155,6 @@ public record LiftedAlignment(
         return !mergedSupplementaryIndices.isEmpty();
     }
 
-    // bwa XA entry "chrom,<sign>pos,cigar,NM;", the position sign carrying the strand.
     public String toXaEntry()
     {
         return liftedPosition.Chromosome + ',' + (forwardStrand ? '+' : '-') + liftedPosition.Position + ','
@@ -184,7 +202,6 @@ public record LiftedAlignment(
         return closest;
     }
 
-    // Same-locus test shared by the locus count and the XA build: the two must agree.
     public boolean overlaps(final LiftedAlignment other)
     {
         if(!liftedPosition.Chromosome.equals(other.liftedPosition.Chromosome))

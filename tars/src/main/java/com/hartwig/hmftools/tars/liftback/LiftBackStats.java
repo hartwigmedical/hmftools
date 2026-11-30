@@ -1,5 +1,6 @@
 package com.hartwig.hmftools.tars.liftback;
 
+// Read counts from one worker, summed across workers for the summary file.
 public class LiftBackStats
 {
     public long RecordsSeen;

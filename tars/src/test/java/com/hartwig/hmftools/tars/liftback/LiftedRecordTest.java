@@ -15,7 +15,7 @@ public class LiftedRecordTest
 {
     private static LiftedRecord resolved(final int primaryIndex, final List<LiftedAlignment> alignments)
     {
-        return new LiftedRecord(60, 1, primaryIndex, alignments);
+        return new LiftedRecord(60, primaryIndex, alignments);
     }
 
     @Test

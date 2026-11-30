@@ -2,9 +2,12 @@ package com.hartwig.hmftools.tars.liftback.merge;
 
 import static org.junit.Assert.assertEquals;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import com.hartwig.hmftools.tars.liftback.LiftedAlignment;
+import com.hartwig.hmftools.tars.liftback.merge.SupplementaryMerger.SupplementaryAlignment;
+import com.hartwig.hmftools.tars.liftback.merge.SupplementaryMerger.SupplementaryRecord;
 
 import org.junit.Test;
 
@@ -16,69 +19,86 @@ public class SupplementaryAlignmentSelectorTest
     @Test
     public void testSupplementaryAlignmentSelectionOrder()
     {
-        RecordAlignment deletion = supp(0, CHR1, true, 1800, 0);
-        RecordAlignment duplication = supp(0, CHR1, true, 900, 0);
-        RecordAlignment inversion = supp(0, CHR1, false, 1200, 0);
-        RecordAlignment translocation = supp(0, CHR2, true, 1010, 0);
+        LiftedAlignment deletion = alignment(CHR1, true, 1800);
+        LiftedAlignment duplication = alignment(CHR1, true, 900);
+        LiftedAlignment inversion = alignment(CHR1, false, 1200);
+        LiftedAlignment translocation = alignment(CHR2, true, 1010);
 
         assertEquals(
                 List.of(deletion),
-                selectSupplementaries(translocation, inversion, duplication, deletion));
+                pickedFor(record(0, 0, translocation, inversion, duplication, deletion)));
     }
 
     @Test
     public void testShortestSupplementaryAlignmentWithinType()
     {
-        RecordAlignment longDuplication = supp(0, CHR1, true, 500, 0);
-        RecordAlignment shortDuplication = supp(0, CHR1, true, 900, 0);
-        RecordAlignment longInversion = supp(1, CHR1, false, 1800, 0);
-        RecordAlignment shortInversion = supp(1, CHR1, false, 1200, 0);
+        LiftedAlignment longDuplication = alignment(CHR1, true, 500);
+        LiftedAlignment shortDuplication = alignment(CHR1, true, 900);
+        LiftedAlignment longInversion = alignment(CHR1, false, 1800);
+        LiftedAlignment shortInversion = alignment(CHR1, false, 1200);
 
         assertEquals(
                 List.of(shortDuplication, shortInversion),
-                selectSupplementaries(longDuplication, shortDuplication, longInversion, shortInversion));
+                pickedFor(record(0, 0, longDuplication, shortDuplication), record(1, 0, longInversion, shortInversion)));
     }
 
     @Test
     public void testPositiveMapQualityKeepsSupplementaryMainAlignment()
     {
-        RecordAlignment main = supp(0, CHR2, true, 1010, 20);
-        RecordAlignment deletion = supp(0, CHR1, true, 1800, 20);
+        LiftedAlignment main = alignment(CHR2, true, 1010);
+        LiftedAlignment deletion = alignment(CHR1, true, 1800);
 
-        assertEquals(List.of(main), selectSupplementaries(main, deletion));
+        assertEquals(List.of(main), pickedFor(record(0, 20, main, deletion)));
     }
 
     @Test
     public void testSupplementaryPreferenceStopsPastOneMegabase()
     {
-        RecordAlignment distantDeletion = supp(0, CHR1, true, 1_001_200, 0);
-        RecordAlignment localInversion = supp(0, CHR1, false, 1200, 0);
+        LiftedAlignment distantDeletion = alignment(CHR1, true, 1_001_200);
+        LiftedAlignment localInversion = alignment(CHR1, false, 1200);
 
-        assertEquals(List.of(localInversion), selectSupplementaries(distantDeletion, localInversion));
+        assertEquals(List.of(localInversion), pickedFor(record(0, 0, distantDeletion, localInversion)));
     }
 
     @Test
     public void testSupplementaryPreferenceIncludesOneMegabaseBoundary()
     {
-        RecordAlignment boundaryDeletion = supp(0, CHR1, true, 1_001_094, 0);
-        RecordAlignment localInversion = supp(0, CHR1, false, 1200, 0);
+        LiftedAlignment boundaryDeletion = alignment(CHR1, true, 1_001_094);
+        LiftedAlignment localInversion = alignment(CHR1, false, 1200);
 
-        assertEquals(List.of(boundaryDeletion), selectSupplementaries(localInversion, boundaryDeletion));
+        assertEquals(List.of(boundaryDeletion), pickedFor(record(0, 0, localInversion, boundaryDeletion)));
     }
 
-    private static RecordAlignment supp(
-            final int recordIndex, final String chromosome, final boolean forwardStrand,
-            final int position, final int mapQuality)
+    @Test
+    public void testMinusStrandSupplementaryDownstreamIsDeletion()
     {
-        LiftedAlignment alignment = new LiftedAlignment(
-                chromosome, position, "94S57M", 0, false, forwardStrand, null);
-        return new RecordAlignment(recordIndex, 0, alignment, mapQuality);
+        LiftedAlignment downstream = new LiftedAlignment(CHR1, 1200, "94S57M", 0, false, false, null);
+        LiftedAlignment upstream = new LiftedAlignment(CHR1, 800, "94S57M", 0, false, false, null);
+
+        List<SupplementaryAlignment> picked = SupplementaryAlignmentSelector.select(
+                CHR1, false, 1001, "94M57S", 0, List.of(record(0, 0, upstream, downstream)));
+
+        assertEquals(downstream, picked.get(0).alignment());
     }
 
-    private static List<RecordAlignment> selectSupplementaries(
-            final RecordAlignment... alignments)
+    // the alignment covers the primary's 57 clipped bases; on the reverse strand they sit at the CIGAR's right end
+    private static LiftedAlignment alignment(final String chromosome, final boolean forwardStrand, final int position)
     {
-        return SupplementaryAlignmentSelector.select(
-                CHR1, true, 1001, "94M57S", 0, List.of(alignments));
+        return new LiftedAlignment(chromosome, position, forwardStrand ? "94S57M" : "57M94S", 0, false, forwardStrand, null);
+    }
+
+    private static SupplementaryRecord record(final int recordIndex, final int mapQuality, final LiftedAlignment... alignments)
+    {
+        return new SupplementaryRecord(recordIndex, mapQuality, List.of(alignments));
+    }
+
+    private static List<LiftedAlignment> pickedFor(final SupplementaryRecord... records)
+    {
+        List<LiftedAlignment> picked = new ArrayList<>();
+        for(SupplementaryAlignment supplementary : SupplementaryAlignmentSelector.select(CHR1, true, 1001, "94M57S", 0, List.of(records)))
+        {
+            picked.add(supplementary.alignment());
+        }
+        return picked;
     }
 }

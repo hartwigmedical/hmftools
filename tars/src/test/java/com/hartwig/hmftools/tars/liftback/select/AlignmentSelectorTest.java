@@ -7,6 +7,7 @@ import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.bases;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.exonRegionIndex;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.resolve;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.threeExonContig;
+import static com.hartwig.hmftools.tars.liftback.select.AlignmentSelector.countDistinctLoci;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -29,6 +30,7 @@ import com.hartwig.hmftools.tars.liftback.LiftedAlignment;
 import com.hartwig.hmftools.tars.liftback.LiftedRecord;
 import com.hartwig.hmftools.tars.liftback.TarsTestFixtures;
 import com.hartwig.hmftools.tars.liftback.TarsTestFixtures.TestGenome;
+import com.hartwig.hmftools.tars.liftback.translate.LiftedRecordBuilder;
 
 import org.junit.Test;
 
@@ -49,8 +51,9 @@ public class AlignmentSelectorTest
     @Test
     public void testSingleEndPrimaryLifted()
     {
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
-        LiftedRecord result = resolve(selector, TarsTestFixtures.unpairedPrimaryRecord(TX_CONTIG, 51, "100M"), EMPTY_REF_GENOME);
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecord result = resolve(liftedRecordBuilder, selector, TarsTestFixtures.unpairedPrimaryRecord(TX_CONTIG, 51, "100M"), EMPTY_REF_GENOME);
 
         assertTrue(result.hasPlacement());
         assertEquals(CHR_1, result.finalChromosome());
@@ -61,10 +64,11 @@ public class AlignmentSelectorTest
     @Test
     public void testSingleEndSupplementaryLifted()
     {
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
         LiftedRecord result = resolve(
-                selector, TarsTestFixtures.unpairedSupplementaryRecord(TX_CONTIG, 51, "100M", TX_CONTIG + ",1,+,60M40S,60,0;"),
-                EMPTY_REF_GENOME);
+                liftedRecordBuilder, selector,
+                TarsTestFixtures.unpairedSupplementaryRecord(TX_CONTIG, 51, "100M", TX_CONTIG + ",1,+,60M40S,60,0;"), EMPTY_REF_GENOME);
 
         assertTrue(result.hasPlacement());
         assertEquals(CHR_1, result.finalChromosome());
@@ -74,8 +78,9 @@ public class AlignmentSelectorTest
     @Test
     public void testUnmapped()
     {
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
-        LiftedRecord result = resolve(selector, TarsTestFixtures.unmappedRecord("read"), EMPTY_REF_GENOME);
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecord result = resolve(liftedRecordBuilder, selector, TarsTestFixtures.unmappedRecord("read"), EMPTY_REF_GENOME);
 
         assertFalse(result.hasPlacement());
         assertTrue(result.liftedAlignments().isEmpty());
@@ -86,14 +91,15 @@ public class AlignmentSelectorTest
     {
         SAMRecord record = newRecord(CHR_1, 1000, "150M");
 
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
-        LiftedRecord result = resolve(selector, record, EMPTY_REF_GENOME);
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecord result = resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME);
 
         assertEquals(CHR_1, result.finalChromosome());
         assertEquals(1000, result.finalPos());
         assertEquals("150M", result.finalCigar());
         assertFalse(result.hasNCigar());
-        assertEquals(1, result.numLoci());
+        assertEquals(1, countDistinctLoci(result.liftedAlignments(), result.primaryAlignment()));
     }
 
     @Test
@@ -101,8 +107,9 @@ public class AlignmentSelectorTest
     {
         SAMRecord record = newRecord(TX_CONTIG, 1, "50M");
 
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
-        LiftedRecord result = resolve(selector, record, EMPTY_REF_GENOME);
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecord result = resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME);
 
         assertEquals(CHR_1, result.finalChromosome());
         assertEquals(100, result.finalPos());
@@ -115,8 +122,9 @@ public class AlignmentSelectorTest
     {
         SAMRecord record = newRecord(TX_CONTIG, 51, "100M");
 
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
-        LiftedRecord result = resolve(selector, record, EMPTY_REF_GENOME);
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecord result = resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME);
 
         assertEquals(CHR_1, result.finalChromosome());
         assertEquals(150, result.finalPos());
@@ -130,10 +138,11 @@ public class AlignmentSelectorTest
         SAMRecord record = newRecord(CHR_1, 100, "50M");
         record.setAttribute("XA", TX_CONTIG + ",+1,50M,0;");
 
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
-        LiftedRecord result = resolve(selector, record, EMPTY_REF_GENOME);
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecord result = resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME);
 
-        assertEquals(1, result.numLoci());
+        assertEquals(1, countDistinctLoci(result.liftedAlignments(), result.primaryAlignment()));
     }
 
     @Test
@@ -142,10 +151,11 @@ public class AlignmentSelectorTest
         SAMRecord record = newRecord(CHR_1, 170, "50M");
         record.setAttribute("XA", TX_CONTIG + ",+71,30M20S,0;");
 
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
-        LiftedRecord result = resolve(selector, record, EMPTY_REF_GENOME);
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecord result = resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME);
 
-        assertEquals(1, result.numLoci());
+        assertEquals(1, countDistinctLoci(result.liftedAlignments(), result.primaryAlignment()));
     }
 
     @Test
@@ -154,10 +164,11 @@ public class AlignmentSelectorTest
         SAMRecord record = newRecord(CHR_1, 170, "50M");
         record.setAttribute("XA", TX_CONTIG + ",+71,25M25S,0;");
 
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
-        LiftedRecord result = resolve(selector, record, EMPTY_REF_GENOME);
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecord result = resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME);
 
-        assertEquals(1, result.numLoci());
+        assertEquals(1, countDistinctLoci(result.liftedAlignments(), result.primaryAlignment()));
     }
 
     @Test
@@ -166,10 +177,11 @@ public class AlignmentSelectorTest
         SAMRecord record = newRecord(TX_CONTIG, 1, "50M");
         record.setAttribute("XA", "chr5,+5000,50M,0;");
 
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
-        LiftedRecord result = resolve(selector, record, EMPTY_REF_GENOME);
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecord result = resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME);
 
-        assertEquals(2, result.numLoci());
+        assertEquals(2, countDistinctLoci(result.liftedAlignments(), result.primaryAlignment()));
     }
 
     @Test
@@ -183,10 +195,11 @@ public class AlignmentSelectorTest
                 .with(CHR_1, 200, 'A').with("chr5", 5100, 'A').set("chr5", 5000, "CCC")
                 .asRefGenome();
 
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
-        LiftedRecord result = resolve(selector, record, ref);
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecord result = resolve(liftedRecordBuilder, selector, record, ref);
 
-        assertEquals(2, result.numLoci());
+        assertEquals(2, countDistinctLoci(result.liftedAlignments(), result.primaryAlignment()));
         assertEquals(0, result.updatedMapQuality());
     }
 
@@ -199,10 +212,11 @@ public class AlignmentSelectorTest
         record.setReadBases(bases("A".repeat(100)));
         RefGenomeInterface ref = new TestGenome().with(CHR_1, 600, 'A').asRefGenome();
 
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
-        LiftedRecord result = resolve(selector, record, ref);
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecord result = resolve(liftedRecordBuilder, selector, record, ref);
 
-        assertEquals(1, result.numLoci());
+        assertEquals(1, countDistinctLoci(result.liftedAlignments(), result.primaryAlignment()));
         assertEquals(60, result.updatedMapQuality());
     }
 
@@ -217,10 +231,11 @@ public class AlignmentSelectorTest
                 .with(CHR_1, 1300, 'A').set(CHR_1, 1150, "C").set(CHR_1, 1250, "C")
                 .asRefGenome();
 
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
-        LiftedRecord result = resolve(selector, record, ref);
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecord result = resolve(liftedRecordBuilder, selector, record, ref);
 
-        assertEquals(2, result.numLoci());
+        assertEquals(2, countDistinctLoci(result.liftedAlignments(), result.primaryAlignment()));
         assertEquals(0, result.updatedMapQuality());
     }
 
@@ -230,10 +245,11 @@ public class AlignmentSelectorTest
         SAMRecord record = newRecord(CHR_1, 1000, "50M");
         record.setAttribute("XA", "chr5,+5000,50M,0;");
 
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
-        LiftedRecord result = resolve(selector, record, EMPTY_REF_GENOME);
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecord result = resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME);
 
-        assertEquals(2, result.numLoci());
+        assertEquals(2, countDistinctLoci(result.liftedAlignments(), result.primaryAlignment()));
     }
 
     @Test
@@ -247,10 +263,11 @@ public class AlignmentSelectorTest
         SAMRecord record = newRecord(TX_CONTIG, 1, "50M");
         record.setAttribute("XA", "ensG_OTHER_T,+1,50M,0;");
 
-        AlignmentSelector selector = new AlignmentSelector(twoContigs, EnsemblAnnotationIndex.fromContigEntries(twoContigs));
-        LiftedRecord result = resolve(selector, record, EMPTY_REF_GENOME);
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(twoContigs);
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(twoContigs));
+        LiftedRecord result = resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME);
 
-        assertEquals(2, result.numLoci());
+        assertEquals(2, countDistinctLoci(result.liftedAlignments(), result.primaryAlignment()));
     }
 
     @Test
@@ -259,8 +276,9 @@ public class AlignmentSelectorTest
         SAMRecord record = newRecord(CHR_1, 1000, "60M40S");
         record.setSupplementaryAlignmentFlag(true);
 
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
-        LiftedRecord result = resolve(selector, record, EMPTY_REF_GENOME);
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecord result = resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME);
 
         assertTrue(result.hasPlacement());
     }
@@ -272,8 +290,9 @@ public class AlignmentSelectorTest
         record.setSupplementaryAlignmentFlag(true);
         record.setMappingQuality(0);
 
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
-        LiftedRecord result = resolve(selector, record, EMPTY_REF_GENOME);
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecord result = resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME);
 
         assertTrue(result.hasPlacement());
         assertEquals(CHR_1, result.finalChromosome());
@@ -293,7 +312,8 @@ public class AlignmentSelectorTest
                 "XA", CHR_1 + ",+300,50S50M,0;" + TX_CONTIG + ",+151,50S50M,0;");
 
         LiftedRecord result = resolve(
-                new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap())), record, EMPTY_REF_GENOME);
+                new LiftedRecordBuilder(contigMap()), new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap())),
+                record, EMPTY_REF_GENOME);
 
         assertEquals(2, result.liftedAlignments().size());
         assertEquals(CHR_1, result.liftedAlignments().get(1).liftedPosition().Chromosome);
@@ -308,8 +328,9 @@ public class AlignmentSelectorTest
         SAMRecord record = newRecord(TX_CONTIG, 251, "10M");
         record.setSupplementaryAlignmentFlag(true);
 
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
-        LiftedRecord result = resolve(selector, record, EMPTY_REF_GENOME);
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecord result = resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME);
 
         assertFalse(result.hasPlacement());
         assertTrue(result.liftedAlignments().isEmpty());
@@ -320,8 +341,9 @@ public class AlignmentSelectorTest
     {
         SAMRecord record = newRecord(TX_CONTIG, 251, "10M");
 
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
-        LiftedRecord result = resolve(selector, record, EMPTY_REF_GENOME);
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecord result = resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME);
 
         assertFalse(result.hasPlacement());
     }
@@ -331,8 +353,9 @@ public class AlignmentSelectorTest
     {
         SAMRecord record = newRecord(TX_CONTIG, 200, "100M");
 
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
-        LiftedRecord result = resolve(selector, record, EMPTY_REF_GENOME);
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecord result = resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME);
 
         assertTrue(result.finalCigar().endsWith("49S"));
     }
@@ -343,10 +366,11 @@ public class AlignmentSelectorTest
         SAMRecord record = newRecord(CHR_1, 300, "30M");
         record.setAttribute("XA", TX_CONTIG + ",+101,20S30M,0;");
 
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
-        LiftedRecord result = resolve(selector, record, EMPTY_REF_GENOME);
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecord result = resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME);
 
-        assertEquals(1, result.numLoci());
+        assertEquals(1, countDistinctLoci(result.liftedAlignments(), result.primaryAlignment()));
     }
 
     @Test
@@ -355,24 +379,39 @@ public class AlignmentSelectorTest
         SAMRecord record = newRecord(TX_CONTIG, 1, "50M");
         record.setAttribute("XA", "chr5,+5000,50M,0;chr5,+5000,50M,0;");
 
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
-        LiftedRecord result = resolve(selector, record, EMPTY_REF_GENOME);
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecord result = resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME);
 
         assertEquals(2, result.liftedAlignments().size());
-        assertEquals(1, result.numXaAlts());
     }
 
     @Test
-    public void testXaDedupKeepsAltMatchingSelfButDropsXaDuplicate()
+    public void testXaCopyFromTranscriptContigFoldsIntoPrimaryAlignment()
     {
         SAMRecord record = newRecord(CHR_1, 100, "50M");
         record.setAttribute("XA", TX_CONTIG + ",+1,50M,0;" + CHR_1 + ",+100,50M,0;");
 
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
-        LiftedRecord result = resolve(selector, record, EMPTY_REF_GENOME);
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecord result = resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME);
+
+        assertEquals(1, result.liftedAlignments().size());
+        assertTrue(result.primaryAlignment().refAndTxAgree());
+    }
+
+    @Test
+    public void testXaAtSamePositionWithOtherCigarIsNotACopy()
+    {
+        SAMRecord record = newRecord(CHR_1, 100, "50M");
+        record.setAttribute("XA", TX_CONTIG + ",+1,45M5S,0;");
+
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecord result = resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME);
 
         assertEquals(2, result.liftedAlignments().size());
-        assertEquals(1, result.numXaAlts());
+        assertFalse(result.liftedAlignments().get(0).refAndTxAgree());
     }
 
     @Test
@@ -381,14 +420,15 @@ public class AlignmentSelectorTest
         SAMRecord record = newRecord(TX_CONTIG, 51, "100M");
         record.setAttribute("XA", "chr5,+5000,50M100N50M,0;");
 
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
-        LiftedRecord result = resolve(selector, record, EMPTY_REF_GENOME);
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecord result = resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME);
 
         assertTrue(result.primaryAlignment().fromTxContig());
     }
 
     @Test
-    public void testNumLociDedupesIdenticalLiftedXaEntries()
+    public void testCountDistinctLociDedupesIdenticalLiftedXaEntries()
     {
         SAMRecord primary = newRecord(TX_CONTIG, 51, "100M");
         primary.setAttribute(
@@ -398,17 +438,18 @@ public class AlignmentSelectorTest
                         + TX_CONTIG + ",+51,100M,0;"
                         + TX_CONTIG + ",+51,100M,0;");
 
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
-        LiftedRecord result = resolve(selector, primary, EMPTY_REF_GENOME);
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecord result = resolve(liftedRecordBuilder, selector, primary, EMPTY_REF_GENOME);
 
         assertEquals(CHR_1, result.finalChromosome());
         assertEquals(150, result.finalPos());
         assertEquals("50M100N50M", result.finalCigar());
-        assertEquals(1, result.numLoci());
+        assertEquals(1, countDistinctLoci(result.liftedAlignments(), result.primaryAlignment()));
     }
 
     @Test
-    public void testNumLociCountsDistinctLiftedLoci()
+    public void testCountDistinctLociCountsDistinctLiftedLoci()
     {
         SAMRecord primary = newRecord(CHR_1, 1000, "150M");
         primary.setAttribute(
@@ -416,10 +457,11 @@ public class AlignmentSelectorTest
                 CHR_1 + ",+2000,150M,0;"
                         + CHR_1 + ",+3000,150M,0;");
 
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
-        LiftedRecord result = resolve(selector, primary, EMPTY_REF_GENOME);
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecord result = resolve(liftedRecordBuilder, selector, primary, EMPTY_REF_GENOME);
 
-        assertEquals(3, result.numLoci());
+        assertEquals(3, countDistinctLoci(result.liftedAlignments(), result.primaryAlignment()));
     }
 
     @Test
@@ -430,12 +472,13 @@ public class AlignmentSelectorTest
         record.setAttribute("AS", 151);
         record.setAttribute("XS", 151);
 
-        AlignmentSelector sidecarIndex = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
-        assertEquals(0, resolve(sidecarIndex, record, EMPTY_REF_GENOME).updatedMapQuality());
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector sidecarIndex = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        assertEquals(0, resolve(liftedRecordBuilder, sidecarIndex, record, EMPTY_REF_GENOME).updatedMapQuality());
 
         EnsemblAnnotationIndex annotationIndex = exonRegionIndex(CHR_1, List.of(new int[] { 1400, 1700 }));
-        AlignmentSelector withIndex = new AlignmentSelector(contigMap(), annotationIndex);
-        LiftedRecord result = resolve(withIndex, record, EMPTY_REF_GENOME);
+        AlignmentSelector withIndex = new AlignmentSelector(annotationIndex);
+        LiftedRecord result = resolve(liftedRecordBuilder, withIndex, record, EMPTY_REF_GENOME);
         assertEquals(0, result.updatedMapQuality());
     }
 
@@ -449,8 +492,9 @@ public class AlignmentSelectorTest
 
         EnsemblAnnotationIndex annotationIndex = exonRegionIndex(
                 CHR_1, List.of(new int[] { 1400, 1700 }));
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), annotationIndex);
-        assertEquals(0, resolve(selector, record, EMPTY_REF_GENOME).updatedMapQuality());
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(annotationIndex);
+        assertEquals(0, resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME).updatedMapQuality());
     }
 
     @Test
@@ -469,7 +513,7 @@ public class AlignmentSelectorTest
         for(MapQualityCase test : cases)
         {
             assertEquals(
-                    test.name(), test.expected(), AlignmentSelector.primaryMapQuality(
+                    test.name(), test.expected(), AlignmentSelector.updatedMapQuality(
                             test.input(), test.loci(), test.xsEqualsAs(), test.fromTx(), test.inExon(), test.randomTie()));
         }
     }
@@ -486,8 +530,9 @@ public class AlignmentSelectorTest
         SAMRecord record = newRecord(CHR_1, 1000, "50M");
         record.setAttribute("XA", "chr5,+5000,50M,0;chr5,-5000,50M,0;");
 
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
-        LiftedRecord result = resolve(selector, record, EMPTY_REF_GENOME);
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecord result = resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME);
 
         String xa = result.xaTag();
         assertNotNull(xa);
@@ -535,35 +580,11 @@ public class AlignmentSelectorTest
     @Test
     public void testRefAndTxAgree()
     {
-        assertTrue(refAndTxAgreeOf(
-                ref(CHR1, 100, FULL_MATCH_CIGAR),
-                tx(CHR1, 100, FULL_MATCH_CIGAR, 0)));
+        LiftedAlignment agreeing = ref(CHR1, 100, FULL_MATCH_CIGAR).withRefAndTxAgree();
 
-        assertFalse(refAndTxAgreeOf(
-                ref(CHR1, 100, FULL_MATCH_CIGAR),
-                tx(CHR1, 100, TX_JUNCTION_CIGAR, 0)));
-
-        assertFalse(refAndTxAgreeOf(
-                ref(CHR1, 100, SOFTCLIP_CIGAR),
-                tx(CHR1, 100, FULL_MATCH_CIGAR, 0)));
-
+        assertTrue(refAndTxAgreeOf(agreeing));
         assertFalse(refAndTxAgreeOf(ref(CHR1, 100, FULL_MATCH_CIGAR)));
-        assertFalse(refAndTxAgreeOf(tx(CHR1, 100, TX_JUNCTION_CIGAR, 0)));
-        assertFalse(refAndTxAgreeOf(
-                ref(CHR1, 100, FULL_MATCH_CIGAR),
-                ref(CHR2, 200, FULL_MATCH_CIGAR)));
-
-        assertFalse(refAndTxAgreeOf(
-                ref(CHR1, 100, FULL_MATCH_CIGAR),
-                tx(CHR2, 200, FULL_MATCH_CIGAR, 0)));
-    }
-
-    @Test
-    public void testRefAndTxAgreeSkipsGateDroppedAlt()
-    {
-        LiftedAlignment droppedTx = tx(CHR1, 100, FULL_MATCH_CIGAR, 0).withDropped();
-
-        assertFalse(refAndTxAgreeOf(ref(CHR1, 100, FULL_MATCH_CIGAR), droppedTx));
+        assertFalse(refAndTxAgreeOf(agreeing, tx(CHR2, 200, FULL_MATCH_CIGAR, 0)));
     }
 
     private static List<LiftedAlignment> contestedSet()
@@ -586,7 +607,7 @@ public class AlignmentSelectorTest
         List<LiftedAlignment> alignments = contestedSet();
         alignments.set(0, alignments.get(0).withGenomicScore(10));
         alignments.set(1, alignments.get(1).withGenomicScore(99));
-        AlignmentSelector.Selection outcome = AlignmentSelector.choose(60, alignments, 0, null);
+        AlignmentSelector.Selection outcome = AlignmentSelector.choose(60, alignments, 0);
         assertSame(alignments.get(0), outcome.alignment());
         assertFalse(outcome.randomTie());
     }
@@ -597,17 +618,16 @@ public class AlignmentSelectorTest
         List<LiftedAlignment> refWins = contestedSet();
         refWins.set(0, refWins.get(0).withGenomicScore(90));
         refWins.set(1, refWins.get(1).withGenomicScore(50));
-        AlignmentSelector.Selection refResult = AlignmentSelector.choose(0, refWins, 1, null);
+        AlignmentSelector.Selection refResult = AlignmentSelector.choose(0, refWins, 1);
         assertSame(refWins.get(0), refResult.alignment());
         assertFalse(refResult.randomTie());
 
         List<LiftedAlignment> txWins = contestedSet();
         txWins.set(0, txWins.get(0).withGenomicScore(40));
         txWins.set(1, txWins.get(1).withGenomicScore(88));
-        AlignmentSelector.Selection txResult = AlignmentSelector.choose(0, txWins, 0, null);
+        AlignmentSelector.Selection txResult = AlignmentSelector.choose(0, txWins, 0);
         assertSame(txWins.get(1), txResult.alignment());
         assertFalse(txResult.randomTie());
-        assertFalse("loser rides in XA, not dropped", txWins.get(0).dropped());
     }
 
     @Test
@@ -616,17 +636,16 @@ public class AlignmentSelectorTest
         List<LiftedAlignment> even = contestedSet();
         even.set(0, even.get(0).withGenomicScore(70));
         even.set(1, even.get(1).withGenomicScore(70));
-        AlignmentSelector.Selection evenResult = AlignmentSelector.choose(0, even, 0, null);
+        AlignmentSelector.Selection evenResult = AlignmentSelector.choose(0, even, 0);
         assertSame(even.get(0), evenResult.alignment());
         assertTrue(evenResult.randomTie());
 
         List<LiftedAlignment> odd = contestedSet();
         odd.set(0, odd.get(0).withGenomicScore(70));
         odd.set(1, odd.get(1).withGenomicScore(70));
-        AlignmentSelector.Selection oddResult = AlignmentSelector.choose(0, odd, 1, null);
+        AlignmentSelector.Selection oddResult = AlignmentSelector.choose(0, odd, 1);
         assertSame(odd.get(1), oddResult.alignment());
         assertTrue(oddResult.randomTie());
-        assertFalse("tie loser rides in XA, not dropped", odd.get(0).dropped());
     }
 
     @Test
@@ -635,10 +654,9 @@ public class AlignmentSelectorTest
         LiftedAlignment softClip = ref(CHR1, 100, SOFTCLIP_CIGAR).withGenomicScore(80);
         LiftedAlignment junction = tx(CHR1, 100, TX_JUNCTION_CIGAR, 0).withGenomicScore(80);
         List<LiftedAlignment> alignments = set(softClip, junction);
-        AlignmentSelector.Selection outcome = AlignmentSelector.choose(0, alignments, 0, null);
+        AlignmentSelector.Selection outcome = AlignmentSelector.choose(0, alignments, 0);
         assertSame(junction, outcome.alignment());
         assertFalse(outcome.randomTie());
-        assertFalse("soft-clip loser rides in XA, not dropped", softClip.dropped());
     }
 
     @Test
@@ -647,7 +665,7 @@ public class AlignmentSelectorTest
         LiftedAlignment softClip = ref(CHR1, 100, SOFTCLIP_CIGAR).withGenomicScore(80);
         LiftedAlignment junction = tx(CHR2, 200, TX_JUNCTION_CIGAR, 0).withGenomicScore(80);
         List<LiftedAlignment> alignments = set(softClip, junction);
-        AlignmentSelector.Selection outcome = AlignmentSelector.choose(0, alignments, 0, null);
+        AlignmentSelector.Selection outcome = AlignmentSelector.choose(0, alignments, 0);
         assertSame("seed 0 -> first placement", softClip, outcome.alignment());
         assertTrue(outcome.randomTie());
     }
@@ -658,10 +676,9 @@ public class AlignmentSelectorTest
         List<LiftedAlignment> alignments = multiLocusSet();
         alignments.set(0, alignments.get(0).withGenomicScore(60));
         alignments.set(1, alignments.get(1).withGenomicScore(130));
-        AlignmentSelector.Selection outcome = AlignmentSelector.choose(0, alignments, 0, null);
+        AlignmentSelector.Selection outcome = AlignmentSelector.choose(0, alignments, 0);
         assertSame(alignments.get(1), outcome.alignment());
         assertFalse(outcome.randomTie());
-        assertFalse("all placements ride in XA", alignments.get(0).dropped());
     }
 
     @Test
@@ -670,7 +687,7 @@ public class AlignmentSelectorTest
         List<LiftedAlignment> alignments = multiLocusSet();
         alignments.set(0, alignments.get(0).withGenomicScore(100));
         alignments.set(1, alignments.get(1).withGenomicScore(100));
-        AlignmentSelector.Selection outcome = AlignmentSelector.choose(0, alignments, 1, null);
+        AlignmentSelector.Selection outcome = AlignmentSelector.choose(0, alignments, 1);
         assertSame("seed 1 -> second placement", alignments.get(1), outcome.alignment());
         assertTrue(outcome.randomTie());
     }
@@ -682,51 +699,9 @@ public class AlignmentSelectorTest
         LiftedAlignment txSame = tx(CHR1, 100, "100M", 0).withGenomicScore(100);
         LiftedAlignment txSpliced = tx(CHR1, 100, TX_JUNCTION_CIGAR, 0).withGenomicScore(100);
         List<LiftedAlignment> alignments = set(self, txSame, txSpliced);
-        AlignmentSelector.Selection outcome = AlignmentSelector.choose(0, alignments, 1, null);
+        AlignmentSelector.Selection outcome = AlignmentSelector.choose(0, alignments, 1);
         assertSame(txSpliced, outcome.alignment());
         assertTrue(outcome.randomTie());
-    }
-
-    @Test
-    public void testMultiLocusTieMateProximityPicksMateLocus()
-    {
-        List<LiftedAlignment> alignments = multiLocusSet();
-        alignments.set(0, alignments.get(0).withGenomicScore(100));
-        alignments.set(1, alignments.get(1).withGenomicScore(100));
-        LiftedRecord mate = TarsTestFixtures.liftedRecordAt(CHR2, 250, "100M", false);
-        AlignmentSelector.Selection outcome = AlignmentSelector.choose(0, alignments, 0, mate);
-        assertSame(alignments.get(1), outcome.alignment());
-        assertFalse(outcome.randomTie());
-        assertFalse("tie loser rides in XA, not dropped", alignments.get(0).dropped());
-    }
-
-    @Test
-    public void testMultiLocusTiePicksClosestMatePlacement()
-    {
-        LiftedAlignment close = ref(CHR1, 100, "100M").withGenomicScore(100);
-        LiftedAlignment distant = tx(CHR1, 500_000, "100M", 0).withGenomicScore(100);
-        List<LiftedAlignment> alignments = set(close, distant);
-        LiftedRecord mate = TarsTestFixtures.liftedRecordAt(CHR1, 250, "100M", false);
-
-        AlignmentSelector.Selection outcome = AlignmentSelector.choose(0, alignments, 1, mate);
-
-        assertSame(close, outcome.alignment());
-        assertFalse(outcome.randomTie());
-    }
-
-    @Test
-    public void testClosestMatePlacementBeatsSupplementarySupport()
-    {
-        LiftedAlignment close = ref(CHR1, 100, "100M").withGenomicScore(100);
-        LiftedAlignment distant = tx(CHR1, 500_000, "50M50S", 0).withSupplementaryMerge(
-                500_000, "100M", List.of(1), List.of(), 0, null).withGenomicScore(100);
-        List<LiftedAlignment> alignments = set(close, distant);
-        LiftedRecord mate = TarsTestFixtures.liftedRecordAt(CHR1, 250, "100M", false);
-
-        AlignmentSelector.Selection outcome = AlignmentSelector.choose(0, alignments, 1, mate);
-
-        assertSame(close, outcome.alignment());
-        assertFalse(outcome.randomTie());
     }
 
     @Test
@@ -881,36 +856,13 @@ public class AlignmentSelectorTest
     }
 
     @Test
-    public void testMultiLocusTieMateOnNeitherChromStaysRandom()
-    {
-        List<LiftedAlignment> alignments = multiLocusSet();
-        alignments.set(0, alignments.get(0).withGenomicScore(100));
-        alignments.set(1, alignments.get(1).withGenomicScore(100));
-        LiftedRecord mate = TarsTestFixtures.liftedRecordAt("chr9", 500, "100M", false);
-        AlignmentSelector.Selection outcome = AlignmentSelector.choose(0, alignments, 1, mate);
-        assertSame("seed 1 -> second placement", alignments.get(1), outcome.alignment());
-        assertTrue(outcome.randomTie());
-    }
-
-    @Test
-    public void testMultiLocusTieMateTooFarStaysRandom()
-    {
-        List<LiftedAlignment> alignments = multiLocusSet();
-        alignments.set(0, alignments.get(0).withGenomicScore(100));
-        alignments.set(1, alignments.get(1).withGenomicScore(100));
-        LiftedRecord mate = TarsTestFixtures.liftedRecordAt(CHR1, 5_000_000, "100M", false);
-        AlignmentSelector.Selection outcome = AlignmentSelector.choose(0, alignments, 1, mate);
-        assertSame("seed 1 -> second placement", alignments.get(1), outcome.alignment());
-        assertTrue(outcome.randomTie());
-    }
-
-    @Test
     public void testRecordWithoutNmTagIsRejected()
     {
         SAMRecord record = newRecord(TX_CONTIG, 1, "50M");
         record.setAttribute("NM", null);
-        AlignmentSelector selector = new AlignmentSelector(contigMap(), EnsemblAnnotationIndex.fromContigEntries(contigMap()));
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(contigMap());
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(contigMap()));
 
-        assertThrows(IllegalStateException.class, () -> resolve(selector, record, EMPTY_REF_GENOME));
+        assertThrows(IllegalStateException.class, () -> resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME));
     }
 }

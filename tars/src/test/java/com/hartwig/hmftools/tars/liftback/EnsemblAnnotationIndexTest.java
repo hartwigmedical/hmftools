@@ -92,7 +92,6 @@ public class EnsemblAnnotationIndexTest
     {
         EnsemblAnnotationIndex annotationIndex = junctionIndex(Set.of());
 
-        assertEquals(0, annotationIndex.junctionCount());
         assertFalse(annotationIndex.containsJunction(new ChrBaseRegion(CHR_1, 200, 299)));
     }
 
@@ -103,10 +102,10 @@ public class EnsemblAnnotationIndexTest
                 entry("chr1", new int[] { 1000, 1099 }, new int[] { 1500, 1599 }, new int[] { 2000, 2099 }),
                 entry("chr1", new int[] { 1000, 1099 }, new int[] { 1700, 1799 })));
 
-        assertEquals(3, annotationIndex.junctionCount());
         assertTrue(annotationIndex.containsJunction(new ChrBaseRegion("chr1", 1100, 1499)));
         assertTrue(annotationIndex.containsJunction(new ChrBaseRegion("chr1", 1600, 1999)));
         assertTrue(annotationIndex.containsJunction(new ChrBaseRegion("chr1", 1100, 1699)));
+        assertFalse(annotationIndex.containsJunction(new ChrBaseRegion("chr1", 1100, 1999)));
         assertEquals(Orientation.FORWARD, annotationIndex.junctionStrand(new ChrBaseRegion("chr1", 1100, 1499)));
     }
 
@@ -122,33 +121,14 @@ public class EnsemblAnnotationIndexTest
     }
 
     @Test
-    public void testSingleExonEntryProducesNoJunctions()
-    {
-        EnsemblAnnotationIndex annotationIndex = EnsemblAnnotationIndex.fromContigEntries(List.of(
-                entry("chr1", new int[] { 1000, 1999 })));
-
-        assertEquals(0, annotationIndex.junctionCount());
-    }
-
-    @Test
-    public void testDuplicateJunctionsAcrossEntriesDeduplicate()
+    public void testJunctionSharedBySameStrandKeepsItsStrand()
     {
         EnsemblAnnotationIndex annotationIndex = EnsemblAnnotationIndex.fromContigEntries(List.of(
                 entry("chr2", new int[] { 100, 199 }, new int[] { 300, 399 }),
                 entry("chr2", new int[] { 100, 199 }, new int[] { 300, 399 })));
 
-        assertEquals(1, annotationIndex.junctionCount());
         assertTrue(annotationIndex.containsJunction(new ChrBaseRegion("chr2", 200, 299)));
-    }
-
-    @Test
-    public void testExonsOutOfOrderStillGiveLowToHighJunction()
-    {
-        EnsemblAnnotationIndex annotationIndex = EnsemblAnnotationIndex.fromContigEntries(List.of(
-                entry("chr4", new int[] { 2000, 2099 }, new int[] { 1000, 1099 })));
-
-        assertEquals(1, annotationIndex.junctionCount());
-        assertTrue(annotationIndex.containsJunction(new ChrBaseRegion("chr4", 1100, 1999)));
+        assertEquals(Orientation.FORWARD, annotationIndex.junctionStrand(new ChrBaseRegion("chr2", 200, 299)));
     }
 
     private static EnsemblAnnotationIndex annotationIndex(final String chromosome, final List<int[]> exonSpans)

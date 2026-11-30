@@ -16,6 +16,7 @@ import org.jetbrains.annotations.Nullable;
 
 import htsjdk.samtools.SAMRecord;
 
+// Both mates' final placements, used to set each emitted record's mate fields; unmapped reads follow REDUX conventions.
 public record LiftedMatePair(@Nullable LiftedRecord firstInPair, @Nullable LiftedRecord secondInPair)
 {
     @Nullable
@@ -24,44 +25,20 @@ public record LiftedMatePair(@Nullable LiftedRecord firstInPair, @Nullable Lifte
         return firstOfPair ? secondInPair : firstInPair;
     }
 
-    public void unmapRead(final SAMRecord record)
+    public static void unmapRead(final SAMRecord record)
     {
-        LiftedRecord mate = record.getReadPairedFlag() ? mateOf(SamRecordUtils.firstInPair(record)) : null;
-        String originalChromosome = record.getReferenceName();
-        int originalPosition = record.getAlignmentStart();
-
+        String chromosome = record.getReferenceName().replaceAll(UNMAPP_COORDS_DELIM, "");
+        record.setAttribute(UNMAP_ATTRIBUTE, chromosome + UNMAPP_COORDS_DELIM + record.getAlignmentStart());
         record.setReadUnmappedFlag(true);
         record.setMappingQuality(0);
         record.setProperPairFlag(false);
         record.setInferredInsertSize(0);
-        String chromosome = originalChromosome.replaceAll(UNMAPP_COORDS_DELIM, "");
-        record.setAttribute(UNMAP_ATTRIBUTE, chromosome + UNMAPP_COORDS_DELIM + originalPosition);
+        record.setCigarString(NO_CIGAR);
+        record.setAttribute(SUPPLEMENTARY_ATTRIBUTE, null);
 
-        if(mate != null && mate.hasPlacement())
-        {
-            record.setReferenceName(mate.finalChromosome());
-            record.setAlignmentStart(mate.finalPos());
-            record.setMateUnmappedFlag(false);
-            record.setMateReferenceName(mate.finalChromosome());
-            record.setMateAlignmentStart(mate.finalPos());
-            record.setMateNegativeStrandFlag(mate.negativeStrand());
-            record.setAttribute(MATE_CIGAR_ATTRIBUTE, mate.finalCigar());
-        }
-        else
+        if(!record.getReadPairedFlag())
         {
             clearReadCoordinates(record);
-            if(record.getReadPairedFlag())
-            {
-                record.setMateUnmappedFlag(true);
-                clearMateCoordinates(record);
-                record.setAttribute(MATE_CIGAR_ATTRIBUTE, null);
-            }
-        }
-
-        record.setCigarString(NO_CIGAR);
-        if(record.hasAttribute(SUPPLEMENTARY_ATTRIBUTE))
-        {
-            record.setAttribute(SUPPLEMENTARY_ATTRIBUTE, null);
         }
     }
 
@@ -70,13 +47,6 @@ public record LiftedMatePair(@Nullable LiftedRecord firstInPair, @Nullable Lifte
         record.setAlignmentStart(NO_POSITION);
         record.setReferenceIndex(NO_CHROMOSOME_INDEX);
         record.setReferenceName(NO_CHROMOSOME_NAME);
-    }
-
-    private static void clearMateCoordinates(final SAMRecord record)
-    {
-        record.setMateAlignmentStart(NO_POSITION);
-        record.setMateReferenceIndex(NO_CHROMOSOME_INDEX);
-        record.setMateReferenceName(NO_CHROMOSOME_NAME);
     }
 
     public void patchMateFields(final SAMRecord record)
@@ -118,6 +88,13 @@ public record LiftedMatePair(@Nullable LiftedRecord firstInPair, @Nullable Lifte
             record.setMateReferenceName(record.getReferenceName());
             record.setMateAlignmentStart(record.getAlignmentStart());
         }
+    }
+
+    private static void clearMateCoordinates(final SAMRecord record)
+    {
+        record.setMateAlignmentStart(NO_POSITION);
+        record.setMateReferenceIndex(NO_CHROMOSOME_INDEX);
+        record.setMateReferenceName(NO_CHROMOSOME_NAME);
     }
 
     private static void applyMappedMate(final SAMRecord record, final LiftedRecord mate)

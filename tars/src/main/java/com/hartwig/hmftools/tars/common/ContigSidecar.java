@@ -68,7 +68,7 @@ public final class ContigSidecar
         {
             for(DelimFileReader.Row row : reader)
             {
-                // filter out single-exon and N-masked transcripts, written with ContigStart 0
+                // ContigStart 0 marks a single-exon or N-masked transcript: exons only, no contig region
                 int contigStart = Integer.parseInt(row.get(Column.ContigStart));
                 ChrBaseRegion contigRegion = contigStart == 0 ? null : new ChrBaseRegion(
                         row.get(Column.ContigName), contigStart, Integer.parseInt(row.get(Column.ContigEnd)));
@@ -97,5 +97,4 @@ public final class ContigSidecar
         }
         return spans;
     }
-
 }

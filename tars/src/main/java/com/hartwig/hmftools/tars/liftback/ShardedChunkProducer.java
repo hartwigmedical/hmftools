@@ -28,6 +28,8 @@ import java.util.concurrent.atomic.LongAdder;
 
 import com.hartwig.hmftools.common.utils.MemoryCalcs;
 
+import org.jetbrains.annotations.Nullable;
+
 import htsjdk.samtools.BAMRecordCodec;
 import htsjdk.samtools.SAMFileHeader;
 import htsjdk.samtools.SAMRecord;
@@ -250,6 +252,7 @@ public class ShardedChunkProducer extends Thread
                 && buffer[offset + 14] == BGZF_LEN && buffer[offset + 15] == 0;
     }
 
+    @Nullable
     private static GroupBoundary firstGroupBoundary(final File bam, final SAMFileHeader header, final long blockStart)
             throws IOException
     {
@@ -427,7 +430,7 @@ public class ShardedChunkProducer extends Thread
     }
 
     // [startVptr, endVptr); endVptr == EOF means read to the end of the file.
-    record ShardRange(long startVptr, long endVptr, String endReadName)
+    record ShardRange(long startVptr, long endVptr, @Nullable String endReadName)
     {
     }
 
@@ -470,6 +473,7 @@ public class ShardedChunkProducer extends Thread
             return Math.max(0, (mStream.getFilePointer() >>> 16) - mStartOffset);
         }
 
+        @Nullable
         private SAMRecord readNext()
         {
             long filePointer = mStream.getFilePointer();

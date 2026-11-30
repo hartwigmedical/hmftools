@@ -7,6 +7,7 @@ import com.hartwig.hmftools.common.region.ChrBaseRegion;
 
 import org.jetbrains.annotations.Nullable;
 
+// One sidecar row: a transcript's exons on the genome, and its span on the transcript contig when it has one.
 public record ContigEntry(
         @Nullable ChrBaseRegion contigRegion,
         String geneId,

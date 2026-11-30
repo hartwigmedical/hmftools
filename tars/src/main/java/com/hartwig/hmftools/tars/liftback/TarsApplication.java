@@ -5,9 +5,9 @@ import static com.hartwig.hmftools.common.perf.TaskExecutor.runThreadTasks;
 import static com.hartwig.hmftools.common.utils.file.FileDelimiters.TSV_DELIM;
 import static com.hartwig.hmftools.common.utils.file.FileDelimiters.TSV_EXTENSION;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.createBufferedWriter;
-import static com.hartwig.hmftools.tars.common.TarsConstants.ALT_CONTIG_SUFFIX;
 import static com.hartwig.hmftools.tars.common.TarsConstants.APP_NAME;
 import static com.hartwig.hmftools.tars.common.TarsConstants.TARS_LOGGER;
+import static com.hartwig.hmftools.tars.common.TarsConstants.TRANSCRIPT_CONTIG_SUFFIX;
 
 import java.io.BufferedWriter;
 import java.io.File;
@@ -16,6 +16,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -30,6 +31,7 @@ import com.hartwig.hmftools.common.utils.config.ConfigBuilder;
 import com.hartwig.hmftools.tars.common.ContigEntry;
 import com.hartwig.hmftools.tars.common.ContigSidecar;
 import com.hartwig.hmftools.tars.liftback.select.AlignmentSelector;
+import com.hartwig.hmftools.tars.liftback.translate.LiftedRecordBuilder;
 
 import htsjdk.samtools.SAMFileHeader;
 import htsjdk.samtools.SAMRecord;
@@ -39,6 +41,10 @@ import htsjdk.samtools.SamReader;
 import htsjdk.samtools.SamReaderFactory;
 import htsjdk.samtools.ValidationStringency;
 
+// Lifts a BAM aligned to genome plus transcript contigs back onto the genome, see README What a read goes through.
+//   - checks the input BAMs against each other and against the sidecar
+//   - worker threads lift chunks of whole reads, each into its own shard BAM
+//   - writes the summary, then concatenates, sorts and indexes the shards into the final BAM
 public class TarsApplication
 {
     // read streaming: reads per chunk, queued chunks per worker, max parallel BAM readers
@@ -63,6 +69,11 @@ public class TarsApplication
         LiftBackResources resources = buildResources(inputHeader);
 
         List<String> shardBams = new ArrayList<>();
+        for(int i = 0; i < mConfig.Threads; ++i)
+        {
+            shardBams.add(mConfig.formBamFilename("shard_" + i));
+        }
+
         LiftBackStats counts = runReadChunkStream(resources, buildOutputHeader(inputHeader), shardBams);
 
         writeSummary(counts);
@@ -78,15 +89,17 @@ public class TarsApplication
     {
         List<ContigEntry> contigEntries = ContigSidecar.read(mConfig.ContigSidecarFile);
 
-        EnsemblAnnotationIndex annotationIndex = EnsemblAnnotationIndex.fromContigEntries(contigEntries);
-        TARS_LOGGER.info("built annotation index from sidecar: {} junctions", annotationIndex.junctionCount());
-
         // skip single-exon and N-masked transcripts, they have no contig to lift against
         List<ContigEntry> liftEntries = contigEntries.stream()
                 .filter(entry -> entry.contigRegion() != null).collect(Collectors.toList());
-        AlignmentSelector alignmentSelector = new AlignmentSelector(liftEntries, annotationIndex);
+
         validateSequenceDictionaries(inputHeader);
-        validateBamAgainstSidecar(inputHeader, alignmentSelector.contigTranslator().contigNames());
+        validateBamAgainstSidecar(inputHeader, liftEntries);
+
+        EnsemblAnnotationIndex annotationIndex = EnsemblAnnotationIndex.fromContigEntries(contigEntries);
+
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(liftEntries);
+        AlignmentSelector alignmentSelector = new AlignmentSelector(annotationIndex);
 
         ExcludedRegions excludedRegions = null;
         if(mConfig.RnaUnmapRegionsFile != null)
@@ -96,7 +109,7 @@ public class TarsApplication
         }
 
         return new LiftBackResources(
-                alignmentSelector, annotationIndex, mConfig.RefGenomeFile,
+                liftedRecordBuilder, alignmentSelector, annotationIndex, mConfig.RefGenomeFile,
                 mConfig.Supplementary, excludedRegions);
     }
 
@@ -122,13 +135,19 @@ public class TarsApplication
         }
     }
 
-    private void validateBamAgainstSidecar(final SAMFileHeader inputHeader, final Set<String> sidecarContigs)
+    private void validateBamAgainstSidecar(final SAMFileHeader inputHeader, final List<ContigEntry> liftEntries)
     {
+        Set<String> sidecarContigs = new HashSet<>();
+        for(ContigEntry entry : liftEntries)
+        {
+            sidecarContigs.add(entry.contigRegion().Chromosome);
+        }
+
         Set<String> missing = new TreeSet<>();
         for(SAMSequenceRecord sequenceRecord : inputHeader.getSequenceDictionary().getSequences())
         {
             String name = sequenceRecord.getSequenceName();
-            if(name.endsWith(ALT_CONTIG_SUFFIX) && !sidecarContigs.contains(name))
+            if(name.endsWith(TRANSCRIPT_CONTIG_SUFFIX) && !sidecarContigs.contains(name))
             {
                 missing.add(name);
             }
@@ -140,7 +159,7 @@ public class TarsApplication
         }
 
         throw new IllegalStateException(String.format(
-                "BAM/sidecar mismatch: %d alt contig(s) in BAM @SQ are absent from sidecar %s - first few: %s",
+                "BAM/sidecar mismatch: %d transcript contig(s) in BAM @SQ are absent from sidecar %s - first few: %s",
                 missing.size(), mConfig.ContigSidecarFile,
                 missing.stream().limit(5).collect(Collectors.joining(","))));
     }
@@ -148,7 +167,7 @@ public class TarsApplication
     private LiftBackStats runReadChunkStream(
             final LiftBackResources resources, final SAMFileHeader outputHeader, final List<String> shardBams)
     {
-        int workerCount = mConfig.Threads;
+        int workerCount = shardBams.size();
         BlockingQueue<List<SAMRecord>> chunkQueue = new ArrayBlockingQueue<>(workerCount * CHUNK_QUEUE_DEPTH_PER_THREAD);
 
         int shardCount = Math.min(workerCount, READER_SHARD_CAP);
@@ -159,11 +178,8 @@ public class TarsApplication
         List<Thread> threadTasks = new ArrayList<>();
         threadTasks.add(producer);
 
-        for(int i = 0; i < workerCount; ++i)
+        for(String shardBam : shardBams)
         {
-            String shardBam = mConfig.formBamFilename("shard_" + i);
-            shardBams.add(shardBam);
-
             LiftBackWorker worker = new LiftBackWorker(chunkQueue, resources, outputHeader, shardBam);
             workers.add(worker);
             threadTasks.add(worker);
@@ -171,24 +187,17 @@ public class TarsApplication
 
         runThreadTasks(threadTasks);
 
-        LiftBackStats counts = aggregate(workers);
-        logLiftFailureRate(counts);
-        return counts;
-    }
+        LiftBackStats counts = new LiftBackStats();
+        for(LiftBackWorker worker : workers)
+        {
+            counts.add(worker.stats());
+        }
 
-    private static LiftBackStats aggregate(final List<LiftBackWorker> workers)
-    {
-        LiftBackStats totals = new LiftBackStats();
-        workers.forEach(worker -> totals.add(worker.stats()));
-        return totals;
-    }
-
-    private static void logLiftFailureRate(final LiftBackStats counts)
-    {
         TARS_LOGGER.info(
                 "processed {} records, {} mapped primaries, {} failed to lift ({}%)",
                 counts.RecordsSeen, counts.PrimariesSeen, counts.LiftFailed,
                 String.format("%.2f", 100.0 * counts.LiftFailed / counts.PrimariesSeen));
+        return counts;
     }
 
     // drop the _tx contigs from @SQ, the lifted BAM is genome only
@@ -201,7 +210,7 @@ public class TarsApplication
         int dropped = 0;
         for(SAMSequenceRecord sequenceRecord : header.getSequenceDictionary().getSequences())
         {
-            if(sequenceRecord.getSequenceName().endsWith(ALT_CONTIG_SUFFIX))
+            if(sequenceRecord.getSequenceName().endsWith(TRANSCRIPT_CONTIG_SUFFIX))
             {
                 ++dropped;
             }
@@ -212,7 +221,7 @@ public class TarsApplication
         }
 
         header.setSequenceDictionary(new SAMSequenceDictionary(kept));
-        TARS_LOGGER.info("dropped {} alt contig @SQ entries from output header", dropped);
+        TARS_LOGGER.info("dropped {} transcript contig @SQ entries from output header", dropped);
         return header;
     }
 
@@ -258,44 +267,32 @@ public class TarsApplication
 
     private void writeOutputBam(final List<String> shardBams)
     {
+        BamToolName toolName = BamToolName.SAMTOOLS;
         String unsortedBam = mConfig.formBamFilename("unsorted");
-        if(!concatenateShardBams(shardBams, unsortedBam))
+        String sortedBam = mConfig.formBamFilename(null);
+
+        TARS_LOGGER.info("concatenating {} liftback shards via {}", shardBams.size(), toolName);
+        if(!BamOperations.concatenateBams(toolName, mConfig.BamToolPath, unsortedBam, shardBams, 1))
         {
             throw new IllegalStateException("failed to concatenate liftback BAM shards");
         }
 
-        if(!sortAndIndex(unsortedBam, mConfig.formBamFilename(null)))
-        {
-            throw new IllegalStateException("failed to sort + index lifted BAM");
-        }
-
-        cleanupIntermediates(unsortedBam, shardBams);
-    }
-
-    private boolean concatenateShardBams(final List<String> shardBams, final String unsortedBam)
-    {
-        BamToolName toolName = BamToolName.SAMTOOLS;
-        TARS_LOGGER.info("concatenating {} liftback shards via {}", shardBams.size(), toolName);
-        return BamOperations.concatenateBams(toolName, mConfig.BamToolPath, unsortedBam, shardBams, 1);
-    }
-
-    private boolean sortAndIndex(final String unsortedBam, final String sortedBam)
-    {
-        BamToolName toolName = BamToolName.SAMTOOLS;
         TARS_LOGGER.info("sorting BAM via {}: {}", toolName, sortedBam);
-
         if(!BamOperations.sortBam(toolName, mConfig.BamToolPath, unsortedBam, sortedBam, mConfig.Threads))
         {
-            return false;
+            throw new IllegalStateException("failed to sort lifted BAM");
         }
 
-        return BamOperations.indexBam(toolName, mConfig.BamToolPath, sortedBam, mConfig.Threads);
-    }
+        if(!BamOperations.indexBam(toolName, mConfig.BamToolPath, sortedBam, mConfig.Threads))
+        {
+            throw new IllegalStateException("failed to index lifted BAM");
+        }
 
-    private void cleanupIntermediates(final String unsortedBam, final List<String> shardBams)
-    {
         deleteQuietly(unsortedBam);
-        shardBams.forEach(TarsApplication::deleteQuietly);
+        for(String shardBam : shardBams)
+        {
+            deleteQuietly(shardBam);
+        }
     }
 
     private static void deleteQuietly(final String path)

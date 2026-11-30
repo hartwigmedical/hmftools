@@ -25,6 +25,7 @@ import com.hartwig.hmftools.tars.liftback.TarsTestFixtures.TestGenome;
 import com.hartwig.hmftools.tars.liftback.merge.SupplementaryMerger;
 import com.hartwig.hmftools.tars.liftback.overhang.OverhangGate;
 import com.hartwig.hmftools.tars.liftback.select.AlignmentSelector;
+import com.hartwig.hmftools.tars.liftback.translate.LiftedRecordBuilder;
 
 import htsjdk.samtools.SAMRecord;
 
@@ -115,14 +116,13 @@ public final class LiftBackScenario
         RefGenomeInterface ref = mGenome != null ? mGenome.asRefGenome() : EMPTY_REF_GENOME;
         EnsemblAnnotationIndex annotationIndex = junctionIndex(mAnnotatedIntrons);
 
-        AlignmentSelector selector = new AlignmentSelector(
-                mContigs, mEnsemblAnnotationIndex != null ? mEnsemblAnnotationIndex : annotationIndex);
+        AlignmentSelector selector = new AlignmentSelector(mEnsemblAnnotationIndex != null ? mEnsemblAnnotationIndex : annotationIndex);
         SupplementaryMerger supplementary = new SupplementaryMerger(annotationIndex, ref, supplementaryConfig());
         OverhangGate overhangGate = new OverhangGate(ref);
         GenomicAlignmentScorer alignmentScorer = new GenomicAlignmentScorer(ref);
 
         LiftBackGroupProcessor processor = new LiftBackGroupProcessor(
-                selector, supplementary, overhangGate, alignmentScorer, ref, null);
+                new LiftedRecordBuilder(mContigs), selector, supplementary, overhangGate, alignmentScorer, null);
 
         List<SAMRecord> emitted = new ArrayList<>();
         for(List<SAMRecord> group : groupByReadName())
