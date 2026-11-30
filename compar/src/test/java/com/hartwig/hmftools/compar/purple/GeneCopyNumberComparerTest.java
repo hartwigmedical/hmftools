@@ -17,6 +17,7 @@ import java.util.stream.Collectors;
 
 import com.google.common.collect.Lists;
 import com.hartwig.hmftools.common.driver.DriverType;
+import com.hartwig.hmftools.common.purple.ReportedStatus;
 import com.hartwig.hmftools.compar.ComparConfig;
 import com.hartwig.hmftools.compar.ComparableItem;
 import com.hartwig.hmftools.compar.common.ExpectedCache;
@@ -69,6 +70,7 @@ public class GeneCopyNumberComparerTest
                 {
                     b.gene = "CDKN2A";
                     b.minCopyNumber = 1.5;
+                    b.reportedStatus = ReportedStatus.NOT_REPORTED;
                 }),
                 TestGeneCopyNumberDataBuilder.BUILDER.create(b ->
                 {
@@ -83,14 +85,15 @@ public class GeneCopyNumberComparerTest
         Map<String, Mismatch> mismatchesByGene = mismatches.stream()
                 .collect(Collectors.toMap(x -> x.nonNullItem().key(), x -> x));
 
-        assertEquals(4, mismatchesByGene.size());
+        assertEquals(5, mismatchesByGene.size());
         assertEquals(MismatchType.FULL_MATCH, mismatchesByGene.get("ERBB2").Type);
-        assertEquals(MismatchType.VALUE, mismatchesByGene.get("CDKN2A").Type);
+        assertEquals(MismatchType.OLD_ONLY, mismatchesByGene.get("CDKN2A").Type);
         assertEquals(1, mismatchesByGene.get("CDKN2A").DiffValues.size());
         assertTrue(mismatchesByGene.get("CDKN2A").DiffValues.get(0).startsWith("MinCopyNumber("));
         assertEquals(MismatchType.VALUE, mismatchesByGene.get("PTEN").Type);
         assertTrue(mismatchesByGene.get("PTEN").DiffValues.get(0).startsWith("DriverType("));
         assertEquals(MismatchType.OLD_ONLY, mismatchesByGene.get("MYC").Type);
+        assertEquals(MismatchType.NEW_ONLY, mismatchesByGene.get("KRAS").Type);
     }
 
     @Test

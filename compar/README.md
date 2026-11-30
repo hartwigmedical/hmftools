@@ -190,8 +190,8 @@ Use `N/A` in a field column for a value that should not be compared.
 | RNA_FUSION                | `GeneUp:GeneDown`                                                     |
 
 - Field names are in [Data Categories, Fields and Thresholds](#data-categories-fields-and-thresholds).
-- Every row counts as passing, and a row with no matching pipeline row is `OLD_ONLY` at REPORTABLE too. To compare reported status,
-  give `Reported=true` (SOMATIC_VARIANT only).
+- Every row counts as passing and reported. A row is `OLD_ONLY` when no pipeline row matches it, or at REPORTABLE when the matching
+  pipeline row isn't reported. To compare reported status at DETAILED, give `Reported=true` (SOMATIC_VARIANT only).
 
 #### Absent rows
 An `Absent` row means the run must not find that item. Its field values are not compared.
@@ -233,7 +233,7 @@ DEMO_001	SOMATIC_VARIANT	KRAS	Absent		wild type by ddPCR
 ##### Gene copy numbers
 The key is the gene name. `MinCopyNumber`, `MaxCopyNumber` and `DriverType` are compared. `DriverType` is Purple's call, such as `AMP`,
 `DEL` or `HET_DEL`, and `UNKNOWN` when it made none. The run only loads `driver_gene_panel` genes, so a listed gene outside the panel is
-`OLD_ONLY`, and unlisted panel genes are not compared.
+`OLD_ONLY`. A panel gene the file doesn't list is `NEW_ONLY`: reported genes at REPORTABLE, every gene at DETAILED.
 
 ```tsv
 SampleId	Category	Key	MinCopyNumber	MaxCopyNumber	DriverType	Remark

@@ -320,7 +320,7 @@ public class CommonUtils
             final MatchLevel matchLevel, final boolean includeMatches, final boolean includesExpected)
     {
         boolean oldCountsAsCalled = countsAsCalled(oldItem, matchLevel, includesExpected);
-        boolean newCountsAsCalled = countsAsCalled(newItem, matchLevel, includesExpected);
+        boolean newCountsAsCalled = countsAsCalled(newItem, matchLevel, false);
 
         // ignore unimportant differences
         if(!oldCountsAsCalled && !newCountsAsCalled)
