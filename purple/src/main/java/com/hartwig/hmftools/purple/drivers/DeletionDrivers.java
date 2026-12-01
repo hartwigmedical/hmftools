@@ -5,6 +5,7 @@ import static com.hartwig.hmftools.common.driver.DriverType.HET_DEL;
 import static com.hartwig.hmftools.common.driver.DriverType.LOH;
 import static com.hartwig.hmftools.common.driver.DriverType.UNKNOWN;
 import static com.hartwig.hmftools.common.purple.PurpleCommon.LOH_MINOR_ALLEL_CN;
+import static com.hartwig.hmftools.purple.PurpleUtils.PPL_LOGGER;
 
 import java.util.List;
 import java.util.Map;
@@ -113,8 +114,12 @@ public class DeletionDrivers
             if(driverType == UNKNOWN)
                 continue;
 
-            geneCopyNumber.setDriverType(driverType);
-            geneCopyNumber.setReportedStatus(reportedStatus);
+            // record driver type and reported status if not already set from amplifications
+            if(geneCopyNumber.reportedStatus() != ReportedStatus.REPORTED)
+            {
+                geneCopyNumber.setDriverType(driverType);
+                geneCopyNumber.setReportedStatus(reportedStatus);
+            }
 
             boolean biallelic = driverType == DEL;
             double likelihood = driverType == DEL ? 1 : 0;
