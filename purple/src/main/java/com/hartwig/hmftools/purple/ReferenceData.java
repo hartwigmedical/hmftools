@@ -104,22 +104,7 @@ public class ReferenceData
 
         if(config.RunDrivers)
         {
-            if(!config.germlineMode())
-            {
-                if(somaticHotspotVcf.isEmpty())
-                {
-                    mIsValid = false;
-                    PPL_LOGGER.error(SOMATIC_HOTSPOT + " is a mandatory argument when running drivers");
-                }
-
-                if(!new File(somaticHotspotVcf).exists())
-                {
-                    mIsValid = false;
-                    PPL_LOGGER.error("unable to open " + SOMATIC_HOTSPOT + " file " + somaticHotspotVcf);
-                }
-            }
-
-            final List<DriverGene> driverGenes = Lists.newArrayList();
+            List<DriverGene> driverGenes = Lists.newArrayList();
 
             try
             {
@@ -132,21 +117,6 @@ public class ReferenceData
             }
 
             DriverGenes = new DriverGeneResource(driverGenes);
-
-            if(configBuilder.hasValue(GERMLINE_VARIANTS))
-            {
-                if(germlineHotspotVcf.isEmpty())
-                {
-                    mIsValid = false;
-                    PPL_LOGGER.error(GERMLINE_HOTSPOT + " is a mandatory argument when running drivers");
-                }
-
-                if(!new File(germlineHotspotVcf).exists())
-                {
-                    mIsValid = false;
-                    PPL_LOGGER.error("unable to open " + GERMLINE_HOTSPOT + " file " + germlineHotspotVcf);
-                }
-            }
         }
         else
         {
