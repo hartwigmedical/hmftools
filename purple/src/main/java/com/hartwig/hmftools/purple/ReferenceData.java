@@ -10,13 +10,15 @@ import static com.hartwig.hmftools.common.genome.refgenome.RefGenomeVersion.V38;
 import static com.hartwig.hmftools.common.hla.HlaCommon.hlaChromosome;
 import static com.hartwig.hmftools.common.utils.config.CommonConfig.TARGET_REGIONS_BED;
 import static com.hartwig.hmftools.common.utils.config.CommonConfig.TARGET_REGIONS_BED_DESC;
+import static com.hartwig.hmftools.common.variant.VariantHotspotFile.GERMLINE_HOTSPOT_FILE;
+import static com.hartwig.hmftools.common.variant.VariantHotspotFile.GERMLINE_HOTSPOT_FILE_DESC;
+import static com.hartwig.hmftools.common.variant.VariantHotspotFile.SOMATIC_HOTSPOT_FILE;
+import static com.hartwig.hmftools.common.variant.VariantHotspotFile.SOMATIC_HOTSPOT_FILE_DESC;
 import static com.hartwig.hmftools.purple.PurpleConstants.DEFAULT_TARGETED_TMB_RATIO;
 import static com.hartwig.hmftools.purple.PurpleConstants.DEFAULT_TARGETED_TML_RATIO;
 import static com.hartwig.hmftools.purple.PurpleUtils.PPL_LOGGER;
-import static com.hartwig.hmftools.purple.SampleDataFiles.GERMLINE_VARIANTS;
 import static com.hartwig.hmftools.purple.tools.GenerateGermlineAmpDelFrequency.COHORT_AMP_DEL_FREQ_FILE;
 
-import java.io.File;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
@@ -69,9 +71,6 @@ public class ReferenceData
 
     private boolean mIsValid;
 
-    private static final String SOMATIC_HOTSPOT = "somatic_hotspots";
-    private static final String GERMLINE_HOTSPOT = "germline_hotspots";
-
     public ReferenceData(final ConfigBuilder configBuilder, final PurpleConfig config)
     {
         mIsValid = true;
@@ -98,9 +97,6 @@ public class ReferenceData
         setChromosomeCoords();
 
         ObservedRegionFactory.setSpecificRegions(RefGenVersion, ChromosomeLengths, Centromeres);
-
-        String somaticHotspotVcf = configBuilder.getValue(SOMATIC_HOTSPOT);
-        String germlineHotspotVcf = configBuilder.getValue(GERMLINE_HOTSPOT);
 
         if(config.RunDrivers)
         {
@@ -146,11 +142,14 @@ public class ReferenceData
 
         try
         {
-            SomaticHotspots.putAll(somaticHotspotVcf.equals(Strings.EMPTY) ?
-                    ArrayListMultimap.create() : VariantHotspotFile.loadHotspotFile(somaticHotspotVcf));
+            String somaticHotspotTsv = configBuilder.getValue(SOMATIC_HOTSPOT_FILE);
+            String germlineHotspotTsv = configBuilder.getValue(GERMLINE_HOTSPOT_FILE);
 
-            GermlineHotspots.putAll(germlineHotspotVcf.equals(Strings.EMPTY) ?
-                    ArrayListMultimap.create() : VariantHotspotFile.loadHotspotFile(germlineHotspotVcf));
+            SomaticHotspots.putAll(somaticHotspotTsv == null ?
+                    ArrayListMultimap.create() : VariantHotspotFile.loadHotspotFile(somaticHotspotTsv));
+
+            GermlineHotspots.putAll(germlineHotspotTsv == null ?
+                    ArrayListMultimap.create() : VariantHotspotFile.loadHotspotFile(germlineHotspotTsv));
         }
         catch(IOException e)
         {
@@ -201,8 +200,8 @@ public class ReferenceData
     {
         addRefGenomeConfig(configBuilder, false);
 
-        configBuilder.addConfigItem(SOMATIC_HOTSPOT, false, "Path to somatic hotspot VCF", "");
-        configBuilder.addConfigItem(GERMLINE_HOTSPOT, false, "Path to germline hotspot VCF", "");
+        configBuilder.addConfigItem(SOMATIC_HOTSPOT_FILE, false, SOMATIC_HOTSPOT_FILE_DESC);
+        configBuilder.addConfigItem(GERMLINE_HOTSPOT_FILE, false, GERMLINE_HOTSPOT_FILE_DESC);
         configBuilder.addPath(COHORT_AMP_DEL_FREQ_FILE, false, "Path to cohort germline deletions frequency file");
         configBuilder.addPath(TARGET_REGIONS_BED, false, TARGET_REGIONS_BED_DESC);
         TargetRegionsData.registerConfig(configBuilder);
