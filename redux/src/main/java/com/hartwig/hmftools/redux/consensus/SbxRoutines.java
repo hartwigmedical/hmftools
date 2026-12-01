@@ -181,9 +181,16 @@ public final class SbxRoutines
 
         for(SbxDuplexIndel duplexIndel : duplexIndels)
         {
-            for(int i = duplexIndel.DeletedIndelIndexStart; i <= duplexIndel.DeletedIndelIndexEnd; ++i)
+            if(duplexIndel.TrimmedInsertIndices != null)
             {
-                netStrippedBases.add(i);
+                netStrippedBases.addAll(duplexIndel.TrimmedInsertIndices);
+            }
+            else
+            {
+                for(int i = duplexIndel.DeletedIndelIndexStart; i <= duplexIndel.DeletedIndelIndexEnd; ++i)
+                {
+                    netStrippedBases.add(i);
+                }
             }
         }
 

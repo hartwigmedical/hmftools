@@ -4,6 +4,8 @@ import static java.lang.Math.abs;
 import static java.lang.Math.min;
 import static java.lang.String.format;
 
+import static com.hartwig.hmftools.redux.ReduxConfig.RD_LOGGER;
+import static com.hartwig.hmftools.redux.common.ReadInfo.readToString;
 import static com.hartwig.hmftools.redux.consensus.SbxRoutines.SBX_HOMOPOLYMER_5_PRIME_LOW_BASE_QUAL;
 
 import static htsjdk.samtools.CigarOperator.I;
@@ -18,6 +20,7 @@ import java.util.stream.Collectors;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 import com.hartwig.hmftools.common.bam.CigarUtils;
+import com.hartwig.hmftools.common.bam.SamRecordUtils;
 import com.hartwig.hmftools.common.bam.SupplementaryReadData;
 
 import htsjdk.samtools.CigarElement;
@@ -175,11 +178,15 @@ public class SbxDuplexIndelBuilder
         int remainingLowQualCount = lowBaseQualCount;
         int addedLowQualAtStartCount = 0;
 
+        Set<Integer> trimmedIndices = Sets.newHashSet();
+
         for(int i = firstReadInsertIndex; i <= duplexIndelIndexEnd; ++i)
         {
             if(readBaseInfo.CigarOp == I && trimCount < trimLength) // only trim inserted bases
             {
                 trimCount++;
+
+                trimmedIndices.add(i);
 
                 if(deletedIndelIndexStart < 0)
                 {
@@ -218,9 +225,23 @@ public class SbxDuplexIndelBuilder
         if(deletedIndelIndexStart < 0 || deletedIndelIndexEnd < deletedIndelIndexStart)
             return;
 
+        String repeatBasesStr = new String(repeatBases);
+
+        boolean useTrimmedInsertIndices = false;
+
+        if(trimCount != deletedIndelIndexEnd - deletedIndelIndexStart + 1)
+        {
+            // revert to stripping out the duplex error bases only
+            RD_LOGGER.warn("read({}) invalid trim({}) vs deleted indel bases({}-{}), duplexIndel({}-{}) repeat({})",
+                    SamRecordUtils.readToString(mRecord), trimCount, deletedIndelIndexStart, deletedIndelIndexEnd,
+                    duplexIndelIndexStart, duplexIndelIndexEnd, repeatBasesStr);
+
+            useTrimmedInsertIndices = true;
+        }
+
         SbxDuplexIndel duplexIndel = new SbxDuplexIndel(
-                duplexIndelIndexStart, duplexIndelIndexEnd, new String(repeatBases),
-                firstReadInsertIndex, lowQualIndices, deletedIndelIndexStart, deletedIndelIndexEnd);
+                duplexIndelIndexStart, duplexIndelIndexEnd, repeatBasesStr, firstReadInsertIndex,
+                deletedIndelIndexStart, deletedIndelIndexEnd, lowQualIndices, useTrimmedInsertIndices ? trimmedIndices : null);
 
         mDuplexIndels.add(duplexIndel);
     }
