@@ -232,9 +232,9 @@ public class SbxDuplexIndelBuilder
         if(trimCount != deletedIndelIndexEnd - deletedIndelIndexStart + 1)
         {
             // revert to stripping out the duplex error bases only
-            RD_LOGGER.warn("read({}) invalid trim({}) vs deleted indel bases({}-{}), duplexIndel({}-{}) repeat({})",
-                    SamRecordUtils.readToString(mRecord), trimCount, deletedIndelIndexStart, deletedIndelIndexEnd,
-                    duplexIndelIndexStart, duplexIndelIndexEnd, repeatBasesStr);
+            //RD_LOGGER.debug("read({}) invalid trim({}) vs deleted indel bases({}-{}), duplexIndel({}-{}) repeat({})",
+            //        SamRecordUtils.readToString(mRecord), trimCount, deletedIndelIndexStart, deletedIndelIndexEnd,
+            //        duplexIndelIndexStart, duplexIndelIndexEnd, repeatBasesStr);
 
             useTrimmedInsertIndices = true;
         }
