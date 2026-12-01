@@ -74,7 +74,7 @@ public final class DnaFusionTable
 
             if(hasRna)
             {
-                rowData.add(String.valueOf(fusion.rnaSupport().alleleReadCount()));
+                rowData.add(rnaFragments(fusion));
             }
 
             rowData.add(fusion.driverInterpretation().toString());
@@ -121,6 +121,11 @@ public final class DnaFusionTable
             case SKIPPED_EXONS -> "Skipped exons";
             case OUT_OF_FRAME -> "Out of frame";
         };
+    }
+
+    private static String rnaFragments(final LinxFusion fusion)
+    {
+        return fusion.rnaSupport() != null ? String.valueOf(fusion.rnaSupport().alleleReadCount()) : "0";
     }
 
     private static List<LinxFusion> sortLinxFusions(final List<LinxFusion> fusions)
