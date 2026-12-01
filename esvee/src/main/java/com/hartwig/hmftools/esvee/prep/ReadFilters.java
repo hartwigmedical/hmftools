@@ -25,7 +25,7 @@ import static com.hartwig.hmftools.esvee.common.SvConstants.MIN_INDEL_SUPPORT_LE
 import static com.hartwig.hmftools.esvee.common.SvConstants.isIllumina;
 import static com.hartwig.hmftools.esvee.common.SvConstants.maxConcordantFragmentLength;
 import static com.hartwig.hmftools.esvee.prep.PrepConstants.MAX_SOFT_CLIP_LOW_QUAL_COUNT;
-import static com.hartwig.hmftools.esvee.prep.PrepConstants.MIN_CALC_ALIGNMENT_SCORE;
+import static com.hartwig.hmftools.esvee.prep.PrepConstants.MIN_CALC_ALIGNMENT_SCORE_SUPP;
 import static com.hartwig.hmftools.esvee.prep.PrepConstants.MIN_SUPP_CALC_ALIGNMENT_SCORE;
 import static com.hartwig.hmftools.esvee.prep.PrepConstants.REPEAT_BREAK_CHECK_LENGTH;
 import static com.hartwig.hmftools.esvee.prep.PrepConstants.REPEAT_BREAK_MIN_MAP_QUAL;
@@ -101,12 +101,12 @@ public class ReadFilters
 
         boolean hasLowMapQual = read.getMappingQuality() < SUPP_SHORT_ALIGNMENT_MIN_MAP_QUAL;
 
-        if(alignedLength < MIN_CALC_ALIGNMENT_SCORE && hasLowMapQual)
+        if(alignedLength < MIN_CALC_ALIGNMENT_SCORE_SUPP && hasLowMapQual)
             return true;
 
-        double adjustedAlignScore = calcRepeatTrimmedAlignmentScore(read, alignedLength, MIN_CALC_ALIGNMENT_SCORE, true);
+        double adjustedAlignScore = calcRepeatTrimmedAlignmentScore(read, alignedLength, MIN_CALC_ALIGNMENT_SCORE_SUPP, true);
 
-        if(adjustedAlignScore < MIN_CALC_ALIGNMENT_SCORE && hasLowMapQual)
+        if(adjustedAlignScore < MIN_CALC_ALIGNMENT_SCORE_SUPP && hasLowMapQual)
             return true;
 
         // very short repetitive section trigger this rule even if map qual is higher

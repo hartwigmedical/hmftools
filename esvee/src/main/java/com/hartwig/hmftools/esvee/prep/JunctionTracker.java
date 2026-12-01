@@ -268,9 +268,6 @@ public class JunctionTracker
                 mExpectedReadGroups.add(readGroup);
             }
 
-            // ignore any group with a short overlapping fragment, likely adapter
-            if(readGroup.reads().stream().anyMatch(x -> ReadFilterType.isSet(x.filters(), INSERT_MAP_OVERLAP)))
-                continue;
 
             if(readGroup.allNoSupport()) // ignore groups with only fully-filtered reads
                 continue;
