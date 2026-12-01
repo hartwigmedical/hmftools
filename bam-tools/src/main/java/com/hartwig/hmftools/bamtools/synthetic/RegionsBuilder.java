@@ -2,6 +2,7 @@ package com.hartwig.hmftools.bamtools.synthetic;
 
 import static java.lang.Math.abs;
 import static java.lang.Math.ceil;
+import static java.lang.Math.max;
 import static java.lang.Math.round;
 import static java.lang.String.format;
 
@@ -13,6 +14,7 @@ import static com.hartwig.hmftools.bamtools.synthetic.RegionType.FUSION;
 import static com.hartwig.hmftools.bamtools.synthetic.RegionType.GERMLINE_HET_SITE;
 import static com.hartwig.hmftools.bamtools.synthetic.RegionType.GERMLINE_MUTATION;
 import static com.hartwig.hmftools.bamtools.synthetic.RegionType.GERMLINE_SV;
+import static com.hartwig.hmftools.bamtools.synthetic.RegionType.HLA_GENE;
 import static com.hartwig.hmftools.bamtools.synthetic.RegionType.PANEL;
 import static com.hartwig.hmftools.bamtools.synthetic.RegionType.SOMATIC_MUTATION;
 import static com.hartwig.hmftools.bamtools.synthetic.RegionType.SOMATIC_SV;
@@ -36,15 +38,14 @@ import static com.hartwig.hmftools.common.utils.file.CommonFields.FLD_CHROMOSOME
 import static com.hartwig.hmftools.common.utils.file.CommonFields.FLD_POSITION;
 import static com.hartwig.hmftools.common.utils.file.CommonFields.FLD_POSITION_END;
 import static com.hartwig.hmftools.common.utils.file.CommonFields.FLD_POSITION_START;
-import static com.hartwig.hmftools.common.utils.file.CommonFields.FLD_REGION_END;
-import static com.hartwig.hmftools.common.utils.file.CommonFields.FLD_REGION_START;
 import static com.hartwig.hmftools.common.utils.file.FileDelimiters.TSV_DELIM;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.createBufferedWriter;
 import static com.hartwig.hmftools.common.variant.CommonVcfTags.PASS_FILTER;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
-import java.util.Collection;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -61,6 +62,7 @@ import com.hartwig.hmftools.common.amber.AmberSitesFile;
 import com.hartwig.hmftools.common.ensemblcache.EnsemblDataCache;
 import com.hartwig.hmftools.common.genome.chromosome.Chromosome;
 import com.hartwig.hmftools.common.genome.refgenome.RefGenomeCoordinates;
+import com.hartwig.hmftools.common.immune.ImmuneRegions;
 import com.hartwig.hmftools.common.linx.LinxBreakend;
 import com.hartwig.hmftools.common.linx.LinxFusion;
 import com.hartwig.hmftools.common.linx.LinxSvAnnotation;
@@ -75,6 +77,8 @@ import com.hartwig.hmftools.common.sv.StructuralVariantFileLoader;
 import com.hartwig.hmftools.common.sv.StructuralVariantType;
 import com.hartwig.hmftools.common.variant.SmallVariant;
 import com.hartwig.hmftools.common.variant.SmallVariantFactory;
+import com.hartwig.hmftools.common.variant.VariantTier;
+import com.hartwig.hmftools.common.variant.VariantType;
 import com.hartwig.hmftools.common.variant.filter.AlwaysPassFilter;
 
 public class RegionsBuilder
@@ -106,6 +110,11 @@ public class RegionsBuilder
                 addDriverGeneRegions();
             }
 
+            if(mConfig.HlaGenes)
+            {
+                addHlaGeneRegions();
+            }
+
             if(mConfig.PurpleDir != null)
             {
                 loadPurpleRegions();
@@ -131,7 +140,7 @@ public class RegionsBuilder
         {
             writeRegionData();
 
-            if(mConfig.isWgsMode())
+            if(mConfig.isWgsMode() && mConfig.CopyNumberBackboneDistance > 0)
                 writeCobaltRegionFile();
         }
     }
@@ -171,6 +180,17 @@ public class RegionsBuilder
                 RegionData regionData = new RegionData(chromosome, region.start(), region.end(), DRIVER_GENE);
                 mRegions.add(regionData);
             }
+        }
+    }
+
+    private void addHlaGeneRegions()
+    {
+        List<ChrBaseRegion> hlaGenes = ImmuneRegions.getHlaRegions(mConfig.RefGenVersion);
+
+        for(ChrBaseRegion region : hlaGenes)
+        {
+            RegionData regionData = new RegionData(region.chromosome(), region.start(), region.end(), HLA_GENE);
+            mRegions.add(regionData);
         }
     }
 
@@ -285,6 +305,11 @@ public class RegionsBuilder
         }
     }
 
+    private static final int WISP_MAX_REPEAT = 3;
+    private static final double WISP_MIN_MAPPABILITY = 1;
+    private static final double WISP_MIN_SUBCLONALITY = 0.5;
+    private static final double WISP_MIN_SUBCLONALITY_VCN = 0.7;
+
     private void addSmallVariants(boolean isSomatic) throws IOException
     {
         String vcfFile = isSomatic ?
@@ -298,8 +323,29 @@ public class RegionsBuilder
 
         for(SmallVariant variant : variants)
         {
-            if(!variant.reported())
-                continue;
+            if(mConfig.CtdnaVariants)
+            {
+                // apply some of the easier Wisp filters
+                if(variant.type() != VariantType.SNP)
+                    continue;
+
+                if(variant.mappability() < WISP_MIN_MAPPABILITY)
+                    continue;
+
+                if(variant.tier() == VariantTier.LOW_CONFIDENCE)
+                    continue;
+
+                if(variant.repeatCount() > WISP_MAX_REPEAT)
+                    continue;
+
+                if(variant.subclonalLikelihood() < WISP_MIN_SUBCLONALITY && variant.variantCopyNumber() < WISP_MIN_SUBCLONALITY_VCN)
+                    continue;
+            }
+            else
+            {
+                if(!variant.reported())
+                    continue;
+            }
 
             RegionData regionData = new RegionData(
                     variant.chromosome(),
@@ -311,7 +357,7 @@ public class RegionsBuilder
 
             ++count;
 
-            if(count > mConfig.MaxSmallVariants)
+            if(mConfig.MaxSmallVariants > 0 && count > mConfig.MaxSmallVariants)
             {
                 BT_LOGGER.debug("reached max small variant count({})", mConfig.MaxSmallVariants);
                 break;
@@ -322,6 +368,15 @@ public class RegionsBuilder
     private void addSomaticStructuralVariants() throws IOException
     {
         String vcfFile = PurpleCommon.purpleSomaticSvFile(mConfig.PurpleDir, mConfig.SampleId);
+
+        if(!Files.exists(Paths.get(vcfFile)))
+        {
+            if(mConfig.CtdnaVariants)
+                return;
+
+            BT_LOGGER.warn("missing SV VCF({})", vcfFile);
+            return;
+        }
 
         List<StructuralVariant> variants = StructuralVariantFileLoader.fromFile(vcfFile, new AlwaysPassFilter());
 
@@ -355,7 +410,7 @@ public class RegionsBuilder
 
             ++count;
 
-            if(count > mConfig.MaxSVs)
+            if(mConfig.MaxSmallVariants > 0 && count > mConfig.MaxSVs)
             {
                 BT_LOGGER.debug("reached max SV count({})", mConfig.MaxSmallVariants);
                 break;

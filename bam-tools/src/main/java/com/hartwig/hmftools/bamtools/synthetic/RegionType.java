@@ -9,6 +9,7 @@ public enum RegionType
 {
     PANEL,
     DRIVER_GENE,
+    HLA_GENE,
     COPY_NUMBER,
     CN_BACKBONE,
     GERMLINE_HET_SITE,

@@ -37,6 +37,7 @@ import com.hartwig.hmftools.common.bamops.BamToolName;
 import com.hartwig.hmftools.common.driver.panel.DriverGene;
 import com.hartwig.hmftools.common.driver.panel.DriverGenePanelConfig;
 import com.hartwig.hmftools.common.ensemblcache.EnsemblDataCache;
+import com.hartwig.hmftools.common.genome.refgenome.RefGenomeSource;
 import com.hartwig.hmftools.common.genome.refgenome.RefGenomeVersion;
 import com.hartwig.hmftools.common.utils.config.ConfigBuilder;
 
@@ -56,6 +57,8 @@ public class SyntheticConfig
     public final List<DriverGene> DriverGenes;
     public final String EnsemblDataDir;
     public final String GermlineHetSites;
+    public final boolean CtdnaVariants;
+    public final boolean HlaGenes;
     public final String OutputDir;
 
     public final boolean WriteBam;
@@ -77,6 +80,8 @@ public class SyntheticConfig
     private static final String MAX_SVS = "max_svs";
     private static final String CN_BACKBONE_DISTANCE = "cn_backbone_distance";
     private static final String GERMLINE_HET_SITES = "germline_het_sites";
+    private static final String CTDNA_VARIANTS = "ctdna_variants";
+    private static final String HLA_GENES = "hla_genes";
 
     public SyntheticConfig(final ConfigBuilder configBuilder)
     {
@@ -107,24 +112,28 @@ public class SyntheticConfig
         DriverGenes = loadDriverGenes(configBuilder);
         EnsemblDataDir = configBuilder.getValue(EnsemblDataCache.ENSEMBL_DATA_DIR);
         GermlineHetSites = configBuilder.getValue(GERMLINE_HET_SITES);
+        CtdnaVariants = configBuilder.hasFlag(CTDNA_VARIANTS);
+        HlaGenes = configBuilder.hasFlag(HLA_GENES);
 
         BamToolPath = configBuilder.getValue(BAMTOOL_PATH);
 
-        WriteRegionData = configBuilder.hasFlag(WRITE_REGION_DATA);
         WriteBam = configBuilder.hasFlag(WRITE_BAM) || configBuilder.hasValue(BAMTOOL_PATH);
+        WriteRegionData = configBuilder.hasFlag(WRITE_REGION_DATA) || !WriteBam;
 
         CopyNumberBackboneDistance = configBuilder.getInteger(CN_BACKBONE_DISTANCE);
         MaxSmallVariants = configBuilder.getInteger(MAX_SMALL_VARIANTS);
         MaxSVs = configBuilder.getInteger(MAX_SVS);
 
-        if(BamFile == null || OutputDir == null || RefGenomeFile == null)
+        if(OutputDir == null || RefGenomeFile == null)
         {
-            BT_LOGGER.error("missing config: bam({}) refGenome({}) outputDir({})",
-                    BamFile != null, RefGenomeFile != null, OutputDir != null);
+            BT_LOGGER.error("missing config: refGenome({}) outputDir({})", RefGenomeFile != null, OutputDir != null);
             System.exit(1);
         }
 
-        RefGenVersion = deriveRefGenomeVersion(BamFile);
+
+        RefGenVersion = BamFile != null ?
+                deriveRefGenomeVersion(BamFile) : RefGenomeSource.deriveRefGenomeVersion(RefGenomeSource.loadRefGenome(RefGenomeFile));
+
         BT_LOGGER.info("input bam({}) refGenome({})", BamFile, RefGenVersion);
         BT_LOGGER.info("output({}) and file prefix({})", OutputDir, OutputPrefix);
 
@@ -142,13 +151,16 @@ public class SyntheticConfig
     {
         configBuilder.addConfigItem(SAMPLE, true, SAMPLE_DESC);
         configBuilder.addConfigItem(REFERENCE, false, REFERENCE_DESC);
-        configBuilder.addPath(BAM_FILE, true, BAM_FILE_DESC);
+        configBuilder.addPath(BAM_FILE, false, BAM_FILE_DESC);
 
         configBuilder.addPath(PURPLE_DIR_CFG, false, PURPLE_DIR_DESC);
         configBuilder.addPath(LINX_DIR_CFG, false, LINX_DIR_DESC);
         configBuilder.addPath(LINX_GERMLINE_DIR_CFG, false, LINX_GERMLINE_DIR_CFG);
         configBuilder.addPath(REGIONS_FILE, false, "Region or panel definition file");
         configBuilder.addPath(GERMLINE_HET_SITES, false, "Germline heterozygous sites");
+
+        configBuilder.addFlag(CTDNA_VARIANTS, "Apply Wisp filters to small variants");
+        configBuilder.addFlag(HLA_GENES, "Capture all HLA genes");
 
         DriverGenePanelConfig.addGenePanelOption(configBuilder, false);
         EnsemblDataCache.addEnsemblDir(configBuilder);

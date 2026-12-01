@@ -146,7 +146,8 @@ public class BamToFastq
         return partitions;
     }
 
-    private void addCacheUnmappedReadFutures(final List<CompletableFuture<Void>> futures, final RemoteReadHandler remoteReadHandler,
+    private void addCacheUnmappedReadFutures(
+            final List<CompletableFuture<Void>> futures, final RemoteReadHandler remoteReadHandler,
             final ExecutorService executorService)
     {
         if(mConfig.SpecificChrRegions == null || !mConfig.SpecificChrRegions.hasFilters()
