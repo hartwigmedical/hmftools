@@ -485,8 +485,6 @@ public class FrontPageTables
             final DocumentContext docCtx, final OrangeRecord report, float width, float xStart, final ReportResources reportResources)
             throws IOException
     {
-        boolean includeGermline = !report.tumorOnlyMode();
-
         Cells cells = new Cells(reportResources);
 
         BaseTable table = docCtx.createTableAtX(width, xStart);
@@ -500,7 +498,7 @@ public class FrontPageTables
         addCellEntry(table, cells, "Tumor mutations per Mb:", tmbString(report.purple()));
         addCellEntry(table, cells, "Tumor mutational load:", tmlString(report.purple()));
 
-        if(includeGermline) // will change once we solve HRD for targeted mode
+        if(report.chord() != null) // will change once we solve HRD for targeted mode
         {
             addCellEntry(table, cells, "HR deficiency score:", hrDeficiencyString(report.chord()));
         }
