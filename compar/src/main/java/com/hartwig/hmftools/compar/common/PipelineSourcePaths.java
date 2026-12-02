@@ -43,13 +43,14 @@ import static com.hartwig.hmftools.common.utils.config.CommonConfig.V_CHORD_DIR_
 import static com.hartwig.hmftools.common.utils.config.ConfigUtils.convertWildcardSamplePath;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.checkAddDirSeparator;
 
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.Map;
 
 import com.google.common.collect.Maps;
 import com.hartwig.hmftools.common.pipeline.PipelineToolDirectories;
 import com.hartwig.hmftools.common.utils.config.ConfigBuilder;
-
-import org.jetbrains.annotations.Nullable;
+import com.hartwig.hmftools.common.virusinterpreter.AnnotatedVirusFile;
 
 public class PipelineSourcePaths
 {
@@ -62,8 +63,8 @@ public class PipelineSourcePaths
     public final String Lilac;
     public final String Chord;
     public final String Peach;
-    public final String VirusInterpreter;
-    @Nullable public final String Viridian;
+    public final String Virus;
+    public final boolean IsVirusInterpreter;
     public final String SageSomatic;
     public final String PaveSomatic;
     public final String SomaticUnfilteredVcf;
@@ -92,9 +93,8 @@ public class PipelineSourcePaths
 
     private PipelineSourcePaths(
             final SourceType source, final String linx, final String cobalt, final String purple, final String linxGermline,
-            final String cuppa, final String lilac, final String chord, final String peach, final String virusInterpreter,
-            @Nullable final String viridian,
-            final String sageSomaticDir, final String paveSomaticDir, final String somaticUnfilteredVcf,
+            final String cuppa, final String lilac, final String chord, final String peach, final String virus,
+            final boolean isVirusInterpreter, final String sageSomaticDir, final String paveSomaticDir, final String somaticUnfilteredVcf,
             final String tumorFlagstat, final String germlineFlagstat, final String tumorBamMetrics,
             final String germlineBamMetrics, final String snpGenotype, final String cider, final String teal, final String vChord,
             final String sigs, final String isofox, final String sampleDir, final PipelineToolDirectories defaultToolDirs)
@@ -108,8 +108,8 @@ public class PipelineSourcePaths
         Lilac = lilac;
         Chord = chord;
         Peach = peach;
-        VirusInterpreter = virusInterpreter;
-        Viridian = viridian;
+        Virus = virus;
+        IsVirusInterpreter = isVirusInterpreter;
         SageSomatic = sageSomaticDir;
         PaveSomatic = paveSomaticDir;
         SomaticUnfilteredVcf = somaticUnfilteredVcf;
@@ -139,6 +139,11 @@ public class PipelineSourcePaths
         String sampleDir = checkAddDirSeparator(fileSources.mSampleDirOverrides.getOrDefault(sampleId, fileSources.mSampleDir));
         PipelineToolDirectories defaultToolDirs = fileSources.mDefaultToolDirs;
 
+        String virusDir = resolveSamplePath(sampleDir, defaultToolDirs.virusDir(), fileSources.Virus, sampleId, referenceId);
+        boolean isVirusInterpreter = fileSources.Virus == null
+                ? Files.exists(Paths.get(AnnotatedVirusFile.generateFileName(virusDir, sampleId)))
+                : fileSources.IsVirusInterpreter;
+
         return new PipelineSourcePaths(
                 fileSources.Source,
                 resolveSamplePath(sampleDir, defaultToolDirs.linxSomaticDir(), fileSources.Linx, sampleId, referenceId),
@@ -149,9 +154,8 @@ public class PipelineSourcePaths
                 resolveSamplePath(sampleDir, defaultToolDirs.lilacDir(), fileSources.Lilac, sampleId, referenceId),
                 resolveSamplePath(sampleDir, defaultToolDirs.chordDir(), fileSources.Chord, sampleId, referenceId),
                 resolveSamplePath(sampleDir, defaultToolDirs.peachDir(), fileSources.Peach, sampleId, referenceId),
-                resolveSamplePath(sampleDir, defaultToolDirs.virusDir(), fileSources.VirusInterpreter, sampleId, referenceId),
-                fileSources.Viridian != null
-                        ? resolveSamplePath(sampleDir, "", fileSources.Viridian, sampleId, referenceId) : null,
+                virusDir,
+                isVirusInterpreter,
                 resolveSamplePath(sampleDir, defaultToolDirs.sageSomaticDir(), fileSources.SageSomatic, sampleId, referenceId),
                 resolveSamplePath(sampleDir, defaultToolDirs.paveSomaticDir(), fileSources.PaveSomatic, sampleId, referenceId),
                 convertWildcardSamplePath(fileSources.SomaticUnfilteredVcf, sampleId, referenceId),
@@ -248,6 +252,13 @@ public class PipelineSourcePaths
 
         PipelineToolDirectories defaultToolDirs = resolveDefaultToolDirs(configBuilder, sourceType);
 
+        String virusInterpreterDir = getConfiguredToolDir(configBuilder, VIRUS_DIR_CFG, sourceType);
+        String viridianDir = getConfiguredToolDir(configBuilder, VIRIDIAN_DIR_CFG, sourceType);
+        if(virusInterpreterDir != null && viridianDir != null)
+        {
+            throw new IllegalArgumentException("VirusInterpreter and Viridian cannot both be configured");
+        }
+
         return new PipelineSourcePaths(
                 sourceType,
                 getConfiguredToolDir(configBuilder, LINX_DIR_CFG, sourceType),
@@ -258,8 +269,8 @@ public class PipelineSourcePaths
                 getConfiguredToolDir(configBuilder, LILAC_DIR_CFG, sourceType),
                 getConfiguredToolDir(configBuilder, CHORD_DIR_CFG, sourceType),
                 getConfiguredToolDir(configBuilder, PEACH_DIR_CFG, sourceType),
-                getConfiguredToolDir(configBuilder, VIRUS_DIR_CFG, sourceType),
-                getConfiguredToolDir(configBuilder, VIRIDIAN_DIR_CFG, sourceType),
+                virusInterpreterDir != null ? virusInterpreterDir : viridianDir,
+                virusInterpreterDir != null,
                 getConfiguredToolDir(configBuilder, SAGE_DIR_CFG, sourceType),
                 getConfiguredToolDir(configBuilder, PAVE_SOMATIC_DIR_CFG, sourceType),
                 getConfigValue(configBuilder, SOMATIC_UNFILTERED_VCF, sourceType),
