@@ -14,6 +14,8 @@ import static com.hartwig.hmftools.common.fusion.KnownFusionType.PROMISCUOUS_3;
 import static com.hartwig.hmftools.common.fusion.KnownFusionType.PROMISCUOUS_5;
 
 import static com.hartwig.hmftools.common.gene.TranscriptUtils.tickPhaseForward;
+import static com.hartwig.hmftools.common.sv.StartEndIterator.SE_END;
+import static com.hartwig.hmftools.common.sv.StartEndIterator.SE_START;
 import static com.hartwig.hmftools.linx.LinxConfig.LNX_LOGGER;
 import static com.hartwig.hmftools.linx.fusion.FusionConfig.LOG_INVALID_REASON;
 import static com.hartwig.hmftools.linx.fusion.FusionConfig.processSvGeneDebug;
@@ -29,6 +31,7 @@ import java.util.Map;
 
 import com.google.common.collect.Lists;
 import com.hartwig.hmftools.common.ensemblcache.EnsemblDataCache;
+import com.hartwig.hmftools.common.fusion.KnownFusionData;
 import com.hartwig.hmftools.common.linx.FusionReportableReason;
 import com.hartwig.hmftools.linx.gene.BreakendGeneData;
 import com.hartwig.hmftools.common.fusion.KnownFusionCache;
@@ -574,10 +577,10 @@ public class FusionFinder
         return featurePreserved;
     }
 
-    private void setKnownFusionType(GeneFusion geneFusion)
+    private void setKnownFusionType(final GeneFusion geneFusion)
     {
-        final String upGene = geneFusion.transcripts()[FS_UP].geneName();
-        final String downGene = geneFusion.transcripts()[FS_DOWN].geneName();
+        String upGene = geneFusion.transcripts()[FS_UP].geneName();
+        String downGene = geneFusion.transcripts()[FS_DOWN].geneName();
 
         if(mKnownFusionCache.hasKnownFusion(upGene, downGene))
         {
@@ -602,21 +605,12 @@ public class FusionFinder
             return;
         }
 
-        boolean requiresExonRange = false;
-
         if(mKnownFusionCache.hasPromiscuousThreeGene(downGene))
         {
             geneFusion.setKnownType(PROMISCUOUS_3);
             geneFusion.isPromiscuous()[FS_DOWN] = true;
 
-            String transName = geneFusion.transcripts()[FS_DOWN].transName();
-            requiresExonRange = mKnownFusionCache.requiresPromiscuousExonRange(PROMISCUOUS_3, transName);
-
-            if(mKnownFusionCache.withinPromiscuousExonRange(
-                    PROMISCUOUS_3, transName, geneFusion.getBreakendExon(false), geneFusion.getFusedExon(false)))
-            {
-                geneFusion.setKnownExons();
-            }
+            checkHighlyPromiscuousAndExonRange(geneFusion, downGene, false);
         }
 
         if(mKnownFusionCache.hasPromiscuousFiveGene(upGene))
@@ -625,23 +619,50 @@ public class FusionFinder
             geneFusion.setKnownType(PROMISCUOUS_5);
             geneFusion.isPromiscuous()[FS_UP] = true;
 
-            String transName = geneFusion.transcripts()[FS_UP].transName();
-            requiresExonRange = mKnownFusionCache.requiresPromiscuousExonRange(PROMISCUOUS_5, transName);
+            checkHighlyPromiscuousAndExonRange(geneFusion, upGene, true);
+        }
+    }
 
-            if(mKnownFusionCache.withinPromiscuousExonRange(
-                    PROMISCUOUS_5, transName, geneFusion.getBreakendExon(true), geneFusion.getFusedExon(true)))
+    private void checkHighlyPromiscuousAndExonRange(final GeneFusion geneFusion, final String geneName, boolean isFiveGene)
+    {
+        List<KnownFusionData> knownDataList = mKnownFusionCache.getDataByType(isFiveGene ? PROMISCUOUS_5 : PROMISCUOUS_3);
+
+        if(knownDataList == null)
+            return;
+
+        KnownFusionData knownFusionData = knownDataList.stream()
+                .filter(x -> isFiveGene ? x.FiveGene.equals(geneName) : x.ThreeGene.equals(geneName)).findFirst().orElse(null);
+
+        if(knownFusionData == null)
+            return;
+
+        boolean requireInKnownExons = false;
+
+        int[] knownExonRange = isFiveGene ? knownFusionData.fiveGeneExonRange() : knownFusionData.threeGeneExonRange();
+
+        if(knownExonRange[SE_START] >= 1)
+        {
+            String transName = isFiveGene ? geneFusion.transcripts()[FS_UP].transName() : geneFusion.transcripts()[FS_DOWN].transName();
+
+            if(!knownFusionData.specificExonsTransName().equals(transName))
+                return;
+
+            requireInKnownExons = true;
+
+            int breakendExon = geneFusion.getBreakendExon(isFiveGene);
+            int fusedExon = geneFusion.getFusedExon(isFiveGene);
+
+            if(breakendExon >= knownExonRange[SE_START] && breakendExon <= knownExonRange[SE_END]
+            && fusedExon >= knownExonRange[SE_START] && fusedExon <= knownExonRange[SE_END])
             {
                 geneFusion.setKnownExons();
             }
         }
 
-        if(geneFusion.knownType() == PROMISCUOUS_5 || geneFusion.knownType() == PROMISCUOUS_3)
+        if(knownFusionData.isHighImpactPromiscuous())
         {
-            if(mKnownFusionCache.isHighImpactPromiscuous(geneFusion.knownType(), geneFusion.geneName(FS_UP), geneFusion.geneName(FS_DOWN))
-            && (!requiresExonRange || geneFusion.knownExons()))
-            {
+            if((requireInKnownExons && geneFusion.knownExons()) || !requireInKnownExons)
                 geneFusion.setHighImpactPromiscuous();
-            }
         }
     }
 }

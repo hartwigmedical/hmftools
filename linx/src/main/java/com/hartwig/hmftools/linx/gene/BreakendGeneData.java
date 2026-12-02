@@ -88,10 +88,7 @@ public class BreakendGeneData
     public boolean isStart() { return mIsStart; }
     public boolean isEnd() { return !mIsStart; }
 
-    public void addTranscript(BreakendTransData transcript) {
-        mTranscripts.add(transcript);
-    }
-
+    public void addTranscript(final BreakendTransData transcript) { mTranscripts.add(transcript); }
     public List<BreakendTransData> transcripts() { return mTranscripts; }
 
     @Nullable

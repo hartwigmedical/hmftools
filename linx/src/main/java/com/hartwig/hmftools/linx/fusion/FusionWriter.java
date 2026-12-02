@@ -118,8 +118,8 @@ public class FusionWriter implements CohortFileInterface
                     .chainLength(geneFusion.getChainLength())
                     .chainLinks(geneFusion.getChainLinks())
                     .chainTerminated(geneFusion.isTerminated())
-                    .domainsKept(geneFusion.downstreamTrans().getProteinFeaturesKept())
-                    .domainsLost(geneFusion.downstreamTrans().getProteinFeaturesLost())
+                    .domainsKept(geneFusion.downstreamTrans().proteinFeaturesKeptStr())
+                    .domainsLost(geneFusion.downstreamTrans().proteinFeaturesLostStr())
                     .skippedExonsUp(geneFusion.getExonsSkipped(true))
                     .skippedExonsDown(geneFusion.getExonsSkipped(false))
                     .fusedExonUp(geneFusion.getFusedExon(true))
@@ -280,8 +280,8 @@ public class FusionWriter implements CohortFileInterface
             sj.add(trans.bioType());
         }
 
-        sj.add(fusion.downstreamTrans().getProteinFeaturesKept());
-        sj.add(fusion.downstreamTrans().getProteinFeaturesLost());
+        sj.add(fusion.downstreamTrans().proteinFeaturesKeptStr());
+        sj.add(fusion.downstreamTrans().proteinFeaturesLostStr());
         sj.add(valueOf(fusion.priority()));
         sj.add(valueOf(fusion.id()));
 
