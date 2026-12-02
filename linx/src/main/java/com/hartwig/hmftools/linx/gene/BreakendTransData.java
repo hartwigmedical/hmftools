@@ -13,9 +13,13 @@ import static com.hartwig.hmftools.common.gene.TranscriptRegionType.UNKNOWN;
 import static com.hartwig.hmftools.common.gene.TranscriptRegionType.UPSTREAM;
 import static com.hartwig.hmftools.common.gene.TranscriptUtils.tickPhaseForward;
 import static com.hartwig.hmftools.common.region.BaseRegion.positionWithin;
+import static com.hartwig.hmftools.common.utils.file.FileDelimiters.ITEM_DELIM;
 
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
+import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.hartwig.hmftools.common.gene.TranscriptCodingType;
 import com.hartwig.hmftools.common.gene.TranscriptData;
@@ -53,8 +57,8 @@ public class BreakendTransData
     private double mUndisruptedCopyNumber;
     private boolean mUndisruptedCopyNumberSet;
 
-    private String mProteinFeaturesKept;
-    private String mProteinFeaturesLost;
+    private final List<String> mProteinFeaturesKept;
+    private final List<String> mProteinFeaturesLost;
 
     public static final int POST_CODING_PHASE = -2;
     private static final int STOP_CODON_LENGTH = 3;
@@ -125,8 +129,8 @@ public class BreakendTransData
         mUndisruptedCopyNumber = 0;
         mUndisruptedCopyNumberSet = false;
 
-        mProteinFeaturesKept = "";
-        mProteinFeaturesLost = "";
+        mProteinFeaturesKept = Lists.newArrayList();
+        mProteinFeaturesLost = Lists.newArrayList();
     }
 
     @NotNull
@@ -321,15 +325,17 @@ public class BreakendTransData
     {
         if(isPreserved)
         {
-            mProteinFeaturesKept += mProteinFeaturesKept.isEmpty() ? feature : ";" + feature;
+            mProteinFeaturesKept.add(feature);
         }
         else
         {
-            mProteinFeaturesLost += mProteinFeaturesLost.isEmpty() ? feature : ";" + feature;
+            mProteinFeaturesLost.add(feature);
         }
     }
 
-    public final String getProteinFeaturesKept() { return mProteinFeaturesKept; }
-    public final String getProteinFeaturesLost() { return mProteinFeaturesLost; }
+    public final List<String> proteinFeaturesKept() { return mProteinFeaturesKept; }
+    public final List<String> proteinFeaturesLost() { return mProteinFeaturesLost; }
 
+    public final String proteinFeaturesKeptStr() { return mProteinFeaturesKept.stream().collect(Collectors.joining(ITEM_DELIM)); }
+    public final String proteinFeaturesLostStr() { return mProteinFeaturesLost.stream().collect(Collectors.joining(ITEM_DELIM)); }
 }
