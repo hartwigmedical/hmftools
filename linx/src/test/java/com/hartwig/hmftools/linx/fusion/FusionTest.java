@@ -1,5 +1,11 @@
 package com.hartwig.hmftools.linx.fusion;
 
+import static com.hartwig.hmftools.common.fusion.KnownFusionType.PROMISCUOUS_3;
+import static com.hartwig.hmftools.common.fusion.KnownFusionType.PROMISCUOUS_5;
+import static com.hartwig.hmftools.common.gene.CodingBaseData.PHASE_NONE;
+import static com.hartwig.hmftools.common.test.GeneTestUtils.TRANS_ID_1;
+import static com.hartwig.hmftools.common.test.GeneTestUtils.TRANS_ID_2;
+import static com.hartwig.hmftools.common.test.GeneTestUtils.TRANS_ID_3;
 import static com.hartwig.hmftools.common.test.GeneTestUtils.addGeneData;
 import static com.hartwig.hmftools.common.test.GeneTestUtils.addTransExonData;
 import static com.hartwig.hmftools.common.test.GeneTestUtils.createEnsemblGeneData;
@@ -12,13 +18,25 @@ import static com.hartwig.hmftools.common.fusion.FusionCommon.POS_STRAND;
 import static com.hartwig.hmftools.common.fusion.KnownFusionType.KNOWN_PAIR;
 import static com.hartwig.hmftools.common.genome.region.Orientation.ORIENT_REV;
 import static com.hartwig.hmftools.common.genome.region.Orientation.ORIENT_FWD;
+import static com.hartwig.hmftools.common.test.GeneTestUtils.getCodingBases;
 import static com.hartwig.hmftools.linx.fusion.FusionConstants.PRE_GENE_PROMOTOR_DISTANCE;
 import static com.hartwig.hmftools.linx.fusion.FusionReportability.findTopPriorityFusion;
 import static com.hartwig.hmftools.linx.gene.BreakendGenePrep.findGeneAnnotationsBySv;
 import static com.hartwig.hmftools.linx.utils.GeneTestUtils.CHR_1;
 import static com.hartwig.hmftools.linx.utils.GeneTestUtils.CHR_2;
 import static com.hartwig.hmftools.linx.utils.GeneTestUtils.GENE_ID_1;
+import static com.hartwig.hmftools.linx.utils.GeneTestUtils.GENE_ID_2;
+import static com.hartwig.hmftools.linx.utils.GeneTestUtils.GENE_ID_3;
+import static com.hartwig.hmftools.linx.utils.GeneTestUtils.GENE_ID_4;
+import static com.hartwig.hmftools.linx.utils.GeneTestUtils.GENE_ID_5;
+import static com.hartwig.hmftools.linx.utils.GeneTestUtils.GENE_ID_6;
 import static com.hartwig.hmftools.linx.utils.GeneTestUtils.GENE_NAME_1;
+import static com.hartwig.hmftools.linx.utils.GeneTestUtils.GENE_NAME_2;
+import static com.hartwig.hmftools.linx.utils.GeneTestUtils.GENE_NAME_3;
+import static com.hartwig.hmftools.linx.utils.GeneTestUtils.GENE_NAME_4;
+import static com.hartwig.hmftools.linx.utils.GeneTestUtils.GENE_NAME_5;
+import static com.hartwig.hmftools.linx.utils.GeneTestUtils.GENE_NAME_6;
+import static com.hartwig.hmftools.linx.utils.GeneTestUtils.TRANS_2;
 import static com.hartwig.hmftools.linx.utils.GeneTestUtils.createGeneAnnotation;
 import static com.hartwig.hmftools.linx.utils.GeneTestUtils.createTranscript;
 import static com.hartwig.hmftools.linx.utils.SampleDataLoader.setSvGeneData;
@@ -37,9 +55,12 @@ import java.util.List;
 
 import com.google.common.collect.Lists;
 import com.hartwig.hmftools.common.ensemblcache.EnsemblDataCache;
+import com.hartwig.hmftools.common.fusion.KnownFusionCache;
 import com.hartwig.hmftools.common.gene.GeneData;
 import com.hartwig.hmftools.common.gene.ExonData;
+import com.hartwig.hmftools.common.gene.TranscriptCodingType;
 import com.hartwig.hmftools.common.gene.TranscriptData;
+import com.hartwig.hmftools.common.gene.TranscriptRegionType;
 import com.hartwig.hmftools.linx.gene.BreakendGeneData;
 import com.hartwig.hmftools.common.fusion.KnownFusionData;
 import com.hartwig.hmftools.linx.gene.BreakendTransData;
@@ -248,6 +269,138 @@ public class FusionTest
         fusions = Lists.newArrayList(fusion1, fusion2);
         topFusion = findTopPriorityFusion(fusions);
         assertEquals(fusion2, topFusion);
+    }
+
+    @Test
+    public void testPromiscuousFusionClassifications()
+    {
+        int svId = 0;
+        int svPosStart = 200;
+        int svPosEnd = 400;
+        BreakendGeneData geneUp = createGeneAnnotation(svId, true, GENE_NAME_1, GENE_ID_1, POS_STRAND, CHR_1, svPosStart, ORIENT_FWD);
+
+        BreakendGeneData geneDown = createGeneAnnotation(svId, false, GENE_NAME_4, GENE_ID_4, POS_STRAND, CHR_1, svPosEnd, ORIENT_REV);
+
+        int transStart = 1000;
+        int transEnd = 10000;
+        int codingBases = 100;
+        int totalCodingBases = 900;
+
+        BreakendTransData transUp = createTranscript(
+                geneUp, TRANS_ID_1, false, transStart, transEnd, transStart, transEnd, BIOTYPE_PROTEIN_CODING,
+                2, 3, PHASE_NONE, codingBases, totalCodingBases);
+
+        BreakendTransData transDown = createTranscript(
+                geneDown, TRANS_ID_3, false, transStart, transEnd, transStart, transEnd, BIOTYPE_PROTEIN_CODING,
+                3, 4, PHASE_NONE, codingBases, totalCodingBases);
+
+        KnownFusionCache knownFusionCache = new KnownFusionCache();
+
+        KnownFusionData promFiveHighPromNoRange = new KnownFusionData(
+                PROMISCUOUS_5, GENE_NAME_1, "", "", "");
+        promFiveHighPromNoRange.setHighImpactPromiscuous();
+
+        knownFusionCache.addData(promFiveHighPromNoRange);
+
+        FusionFinder fusionFinder = new FusionFinder(new FusionConfig(), null, knownFusionCache);
+
+        geneUp.addTranscript(transUp);
+        geneDown.addTranscript(transDown);
+
+        List<GeneFusion> fusions = fusionFinder.findFusions(Lists.newArrayList(geneUp), Lists.newArrayList(geneDown));
+        assertEquals(1, fusions.size());
+        assertTrue(fusions.get(0).isHighImpactPromiscuous());
+
+        // now with a specific exon range
+        geneUp = createGeneAnnotation(svId, true, GENE_NAME_2, GENE_ID_2, POS_STRAND, CHR_1, svPosStart, ORIENT_FWD);
+
+        transUp = createTranscript(
+                geneUp, TRANS_ID_2, false, transStart, transEnd, transStart, transEnd, BIOTYPE_PROTEIN_CODING,
+                2, 3, PHASE_NONE, codingBases, totalCodingBases);
+
+        geneUp.addTranscript(transUp);
+
+        KnownFusionData promFiveHighPromWithRange = new KnownFusionData(
+                PROMISCUOUS_5, GENE_NAME_2, "", "", "");
+        promFiveHighPromWithRange.setHighImpactPromiscuous();
+        promFiveHighPromWithRange.setKnownExonData(transUp.transName(), "2;4", "");
+
+        knownFusionCache.addData(promFiveHighPromWithRange);
+
+        fusions = fusionFinder.findFusions(Lists.newArrayList(geneUp), Lists.newArrayList(geneDown));
+        assertEquals(1, fusions.size());
+        assertTrue(fusions.get(0).isHighImpactPromiscuous());
+        assertTrue(fusions.get(0).knownExons());
+
+        // incorrect transcript and exon ranges
+        geneUp.transcripts().clear();
+
+        transUp = createTranscript(
+                geneUp, TRANS_ID_3, false, transStart, transEnd, transStart, transEnd, BIOTYPE_PROTEIN_CODING,
+                2, 3, PHASE_NONE, codingBases, totalCodingBases);
+
+        geneUp.addTranscript(transUp);
+
+        transUp = createTranscript(
+                geneUp, TRANS_ID_2, false, transStart, transEnd, transStart, transEnd, BIOTYPE_PROTEIN_CODING,
+                5, 6, PHASE_NONE, codingBases, totalCodingBases);
+
+        geneUp.addTranscript(transUp);
+
+        fusions = fusionFinder.findFusions(Lists.newArrayList(geneUp), Lists.newArrayList(geneDown));
+        assertEquals(2, fusions.size());
+        assertFalse(fusions.get(0).isHighImpactPromiscuous());
+        assertFalse(fusions.get(0).knownExons());
+
+        assertFalse(fusions.get(1).isHighImpactPromiscuous());
+        assertFalse(fusions.get(1).knownExons());
+
+        // known exon range but not promiscuous
+        geneUp = createGeneAnnotation(svId, true, GENE_NAME_3, GENE_ID_3, POS_STRAND, CHR_1, svPosStart, ORIENT_FWD);
+
+        transUp = createTranscript(
+                geneUp, TRANS_ID_3, false, transStart, transEnd, transStart, transEnd, BIOTYPE_PROTEIN_CODING,
+                2, 3, PHASE_NONE, codingBases, totalCodingBases);
+
+        geneUp.addTranscript(transUp);
+
+        KnownFusionData promFiveWithRange = new KnownFusionData(
+                PROMISCUOUS_5, GENE_NAME_3, "", "", "");
+        promFiveWithRange.setKnownExonData(transUp.transName(), "2;4", "");
+
+        knownFusionCache.addData(promFiveWithRange);
+
+        fusions = fusionFinder.findFusions(Lists.newArrayList(geneUp), Lists.newArrayList(geneDown));
+        assertEquals(1, fusions.size());
+        assertFalse(fusions.get(0).isHighImpactPromiscuous());
+        assertTrue(fusions.get(0).knownExons());
+
+        // repeat for 3' genes
+        KnownFusionData promThreeHighPromWithRange = new KnownFusionData(
+                PROMISCUOUS_3, "", GENE_NAME_4, "", "");
+        promThreeHighPromWithRange.setKnownExonData(transDown.transName(), "", "2;5");
+
+        knownFusionCache.addData(promThreeHighPromWithRange);
+
+        geneUp = createGeneAnnotation(svId, true, "NON_PROM", "ID", POS_STRAND, CHR_1, 2500, ORIENT_FWD);
+
+        transUp = createTranscript(
+                geneUp, TRANS_ID_3, false, transStart, transEnd, transStart, transEnd, BIOTYPE_PROTEIN_CODING,
+                2, 3, PHASE_NONE, codingBases, totalCodingBases);
+
+        geneUp.addTranscript(transUp);
+
+        transDown.TransData.exons().add(new ExonData(transDown.TransData.TransId, 1000, 1100, 1, 0, 0));
+        transDown.TransData.exons().add(new ExonData(transDown.TransData.TransId, 1200, 1300, 2, 0, 0));
+        transDown.TransData.exons().add(new ExonData(transDown.TransData.TransId, 1400, 1500, 3, 0, 0));
+        transDown.TransData.exons().add(new ExonData(transDown.TransData.TransId, 1600, 1700, 4, 0, 0));
+        transDown.setRegionType(TranscriptRegionType.INTRONIC);
+        transDown.setCodingType(TranscriptCodingType.CODING);
+
+        fusions = fusionFinder.findFusions(Lists.newArrayList(geneUp), Lists.newArrayList(geneDown));
+        assertEquals(1, fusions.size());
+        assertFalse(fusions.get(0).isHighImpactPromiscuous());
+        assertTrue(fusions.get(0).knownExons());
     }
 
     @Test
