@@ -605,24 +605,12 @@ public class FusionFinder
             return;
         }
 
-        // boolean requiresExonRange = false;
-
         if(mKnownFusionCache.hasPromiscuousThreeGene(downGene))
         {
             geneFusion.setKnownType(PROMISCUOUS_3);
             geneFusion.isPromiscuous()[FS_DOWN] = true;
 
             checkHighlyPromiscuousAndExonRange(geneFusion, downGene, false);
-
-            /*
-            requiresExonRange = mKnownFusionCache.requiresPromiscuousExonRange(PROMISCUOUS_3, transName);
-
-            if(mKnownFusionCache.withinPromiscuousExonRange(
-                    PROMISCUOUS_3, transName, geneFusion.getBreakendExon(false), geneFusion.getFusedExon(false)))
-            {
-                geneFusion.setKnownExons();
-            }
-            */
         }
 
         if(mKnownFusionCache.hasPromiscuousFiveGene(upGene))
@@ -632,29 +620,7 @@ public class FusionFinder
             geneFusion.isPromiscuous()[FS_UP] = true;
 
             checkHighlyPromiscuousAndExonRange(geneFusion, upGene, true);
-
-            /*
-            String transName = geneFusion.transcripts()[FS_UP].transName();
-            requiresExonRange = mKnownFusionCache.requiresPromiscuousExonRange(PROMISCUOUS_5, transName);
-
-            if(mKnownFusionCache.withinPromiscuousExonRange(
-                    PROMISCUOUS_5, transName, geneFusion.getBreakendExon(true), geneFusion.getFusedExon(true)))
-            {
-                geneFusion.setKnownExons();
-            }
-            */
         }
-
-        /*
-        if(geneFusion.knownType() == PROMISCUOUS_5 || geneFusion.knownType() == PROMISCUOUS_3)
-        {
-            if(mKnownFusionCache.isHighImpactPromiscuous(geneFusion.knownType(), geneFusion.geneName(FS_UP), geneFusion.geneName(FS_DOWN))
-            && (!requiresExonRange || geneFusion.knownExons()))
-            {
-                geneFusion.setHighImpactPromiscuous();
-            }
-        }
-        */
     }
 
     private void checkHighlyPromiscuousAndExonRange(final GeneFusion geneFusion, final String geneName, boolean isFiveGene)
