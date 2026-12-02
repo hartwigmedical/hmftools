@@ -35,7 +35,7 @@ public class CuppaImageComparer extends ImageComparer
     {
         final List<ComparableItem> comparableItems = new ArrayList<>();
         String plotPath = CuppaPredictions.generateVisPlotFilename(fileSources.Cuppa, sampleId);
-        CuppaImageData imageData = new CuppaImageData(IMAGE_NAME, plotPath);
+        CuppaImageData imageData = new CuppaImageData(IMAGE_NAME, plotPath, mFields);
 
         if(imageData.Image == null)
         {
