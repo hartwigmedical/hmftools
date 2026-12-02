@@ -1,5 +1,7 @@
 package com.hartwig.hmftools.compar;
 
+import static com.hartwig.hmftools.common.utils.config.CommonConfig.CUPPA_DIR_CFG;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
@@ -8,11 +10,21 @@ import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.util.Collections;
+import java.util.List;
 
 import javax.imageio.ImageIO;
 
+import com.hartwig.hmftools.common.cuppa.CuppaPredictions;
+import com.hartwig.hmftools.common.utils.config.ConfigBuilder;
 import com.hartwig.hmftools.compar.common.CategoryType;
 import com.hartwig.hmftools.compar.common.ComparableImage;
+import com.hartwig.hmftools.compar.common.MatchLevel;
+import com.hartwig.hmftools.compar.common.Mismatch;
+import com.hartwig.hmftools.compar.common.MismatchType;
+import com.hartwig.hmftools.compar.common.PipelineSourcePaths;
+import com.hartwig.hmftools.compar.common.SourceType;
+import com.hartwig.hmftools.compar.common.field.FieldInfo;
 import com.hartwig.hmftools.compar.cuppa.CuppaImageComparer;
 import com.hartwig.hmftools.compar.cuppa.CuppaImageData;
 
@@ -28,6 +40,7 @@ public class ComparableImageTest
     private static final int TEST_IMAGE_WIDTH = 10;
     private static final int TEST_IMAGE_HEIGHT = 10;
     private static final String TEST_IMAGE_NAME = "test";
+    private static final String TEST_SAMPLE_ID = "TEST_SAMPLE";
 
     @Test
     public void imageKeysDoNotDependOnFilename() throws IOException
@@ -37,12 +50,45 @@ public class ComparableImageTest
         BufferedImage image = new BufferedImage(10, 10, BufferedImage.TYPE_INT_RGB);
         ImageIO.write(image, "png", oldFile);
         ImageIO.write(image, "png", newFile);
-        CuppaImageData oldImage = new CuppaImageData(CuppaImageComparer.IMAGE_NAME, oldFile.getPath());
-        CuppaImageData newImage = new CuppaImageData(CuppaImageComparer.IMAGE_NAME, newFile.getPath());
+        List<FieldInfo> fields = new CuppaImageComparer(new ComparConfig(), Collections.emptyMap()).fieldsList();
+        CuppaImageData oldImage = new CuppaImageData(CuppaImageComparer.IMAGE_NAME, oldFile.getPath(), fields);
+        CuppaImageData newImage = new CuppaImageData(CuppaImageComparer.IMAGE_NAME, newFile.getPath(), fields);
 
         assertTrue(oldImage.matches(newImage));
         assertEquals(CuppaImageComparer.IMAGE_NAME, oldImage.key());
         assertEquals(oldImage.key(), newImage.key());
+    }
+
+    // regression: image data built without the comparer's fields threw a NullPointerException on any pixel difference
+    @Test
+    public void testCuppaImageComparerLoadFromFile() throws IOException
+    {
+        CuppaImageComparer comparer = new CuppaImageComparer(new ComparConfig(), Collections.emptyMap());
+        ComparableItem oldImage = loadCuppaImage(comparer, SourceType.OLD, Color.WHITE);
+        ComparableItem newImage = loadCuppaImage(comparer, SourceType.NEW, Color.BLACK);
+
+        Mismatch mismatch = oldImage.findMismatch(comparer, newImage, MatchLevel.DETAILED, false);
+
+        assertEquals(MismatchType.VALUE, mismatch.Type);
+    }
+
+    private ComparableItem loadCuppaImage(final CuppaImageComparer comparer, final SourceType sourceType, final Color color)
+            throws IOException
+    {
+        File cuppaDir = temp.newFolder(sourceType.configStr());
+        BufferedImage image = new BufferedImage(TEST_IMAGE_WIDTH, TEST_IMAGE_HEIGHT, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g2d = image.createGraphics();
+        g2d.setColor(color);
+        g2d.fillRect(0, 0, TEST_IMAGE_WIDTH, TEST_IMAGE_HEIGHT);
+        g2d.dispose();
+        ImageIO.write(image, "png", new File(CuppaPredictions.generateVisPlotFilename(cuppaDir.getPath(), TEST_SAMPLE_ID)));
+
+        ConfigBuilder configBuilder = new ConfigBuilder();
+        PipelineSourcePaths.registerConfig(configBuilder);
+        configBuilder.setValue(CUPPA_DIR_CFG + "_" + sourceType.configStr(), cuppaDir.getAbsolutePath());
+        PipelineSourcePaths paths = PipelineSourcePaths.fromConfig(sourceType, configBuilder);
+
+        return comparer.loadFromFile(TEST_SAMPLE_ID, null, paths).get(0);
     }
 
     private static class TestImageData extends ComparableImage
