@@ -69,7 +69,8 @@ public final class ThresholdRegistry
         for(QcThreshold threshold : thresholdRegistry.mThresholds.values())
         {
             ThresholdKey key = threshold.key();
-            QcThreshold noQcThreshold = QcThreshold.builder(threshold).threshold(THRESHOLD_NOT_SET).build();
+            QcThreshold noQcThreshold = new QcThreshold(
+                    key.sampleType(), key.featureType(), key.featureName(), key.qcStatusType(), threshold.operator(), THRESHOLD_NOT_SET);
             thresholdRegistry.mThresholds.put(key, noQcThreshold);
         }
 
@@ -114,15 +115,7 @@ public final class ThresholdRegistry
             SampleType sampleType, FeatureType featureType, String featureName, QcStatusType qcStatusType,
             ComparisonOperator operator, double thresholdValue
     ){
-        QcThreshold threshold = QcThreshold.builder()
-                .sampleType(sampleType)
-                .featureType(featureType)
-                .featureName(featureName)
-                .qcStatusType(qcStatusType)
-                .comparisonOperator(operator)
-                .threshold(thresholdValue)
-                .build();
-
+        QcThreshold threshold = new QcThreshold(sampleType, featureType, featureName, qcStatusType, operator, thresholdValue);
         mThresholds.put(threshold.key(), threshold);
     }
 

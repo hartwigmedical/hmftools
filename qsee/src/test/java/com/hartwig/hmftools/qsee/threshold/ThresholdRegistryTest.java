@@ -30,11 +30,11 @@ public class ThresholdRegistryTest
 
         key = new ThresholdKey(SampleType.TUMOR, FeatureType.SUMMARY_TABLE, SummaryTableFeature.MAPPED_PROPORTION.name(), QcStatusType.FAIL);
 
-        expectedThreshold = QcThreshold.builder(key).comparisonOperator(ComparisonOperator.LESS_THAN).threshold(Double.NEGATIVE_INFINITY).build();
+        expectedThreshold = new QcThreshold(key.sampleType(), key.featureType(), key.featureName(), key.qcStatusType(), ComparisonOperator.LESS_THAN, Double.NEGATIVE_INFINITY);
         assertEquals(thresholds.getThreshold(key), expectedThreshold);
 
         key = new ThresholdKey(SampleType.TUMOR, FeatureType.SUMMARY_TABLE, SummaryTableFeature.LOW_MAP_QUAL.name(), QcStatusType.WARN);
-        expectedThreshold = QcThreshold.builder(key).comparisonOperator(ComparisonOperator.GREATER_THAN).threshold(Double.NaN).build();
+        expectedThreshold = new QcThreshold(key.sampleType(), key.featureType(), key.featureName(), key.qcStatusType(), ComparisonOperator.GREATER_THAN, Double.NaN);
         assertEquals(thresholds.getThreshold(key), expectedThreshold);
     }
 }

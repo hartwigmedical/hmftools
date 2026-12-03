@@ -66,10 +66,7 @@ public class ThresholdOverridesFile
                         thresholds.getThreshold(key, false).threshold(),
                         threshold);
 
-                QcThreshold thresholdOverride = QcThreshold.builder(key)
-                        .comparisonOperator(comparisonOperator)
-                        .threshold(threshold)
-                        .build();
+                QcThreshold thresholdOverride = new QcThreshold(sampleType, featureType, featureName, qcStatusType, comparisonOperator, threshold);
 
                 thresholds.overrideThreshold(key, thresholdOverride);
 
