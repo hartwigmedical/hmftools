@@ -86,16 +86,16 @@ public class VirusComparer extends ItemComparer
     @Override
     public List<ComparableItem> loadFromFile(final String sampleId, final String germlineSampleId, final PipelineSourcePaths fileSources)
     {
-        return fileSources.Viridian != null
-                ? loadViridian(sampleId, fileSources.Viridian)
-                : loadVirusInterpreter(sampleId, fileSources.VirusInterpreter);
+        return fileSources.IsVirusInterpreter
+                ? loadVirusInterpreter(sampleId, AnnotatedVirusFile.generateFileName(fileSources.Virus, sampleId))
+                : loadViridian(sampleId, VirusReportFile.generateFilename(fileSources.Virus, sampleId));
     }
 
-    private List<ComparableItem> loadViridian(final String sampleId, final String viridianDir)
+    private List<ComparableItem> loadViridian(final String sampleId, final String viridianFile)
     {
         try
         {
-            return VirusReportFile.read(VirusReportFile.generateFilename(viridianDir, sampleId)).stream()
+            return VirusReportFile.read(viridianFile).stream()
                     .map(x -> (ComparableItem) VirusData.fromViridian(x, mFields))
                     .collect(Collectors.toList());
         }
@@ -106,12 +106,12 @@ public class VirusComparer extends ItemComparer
         }
     }
 
-    private List<ComparableItem> loadVirusInterpreter(final String sampleId, final String virusInterpreterDir)
+    private List<ComparableItem> loadVirusInterpreter(final String sampleId, final String virusInterpreterFile)
     {
         List<AnnotatedVirus> viruses;
         try
         {
-            viruses = AnnotatedVirusFile.read(AnnotatedVirusFile.generateFileName(virusInterpreterDir, sampleId));
+            viruses = AnnotatedVirusFile.read(virusInterpreterFile);
         }
         catch(IOException e)
         {
