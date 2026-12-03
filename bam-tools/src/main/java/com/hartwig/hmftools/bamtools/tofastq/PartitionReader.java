@@ -153,7 +153,7 @@ public class PartitionReader implements AutoCloseable
             return;
         }
 
-        boolean hasLocalMate =read.getReferenceIndex().equals(read.getMateReferenceIndex())
+        boolean hasLocalMate = read.getReferenceIndex().equals(read.getMateReferenceIndex())
                 && mCurrentRegion.containsPosition(read.getMateAlignmentStart());
 
         // cache if local otherwise put into remote pending list
