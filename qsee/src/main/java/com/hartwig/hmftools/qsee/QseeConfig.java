@@ -37,8 +37,8 @@ import static com.hartwig.hmftools.qsee.common.QseeConstants.QC_LOGGER;
 import static com.hartwig.hmftools.qsee.coverage.ExonExclusions.EXON_EXCLUSIONS_FILE_CFG;
 import static com.hartwig.hmftools.qsee.coverage.ExonExclusions.EXON_EXCLUSIONS_FILE_CFG_DESC;
 import static com.hartwig.hmftools.qsee.coverage.LimitOfDetectionCalcs.DEFAULT_LOD_MIN_ALT_READS;
-import static com.hartwig.hmftools.qsee.threshold.ThresholdOverridesFile.THRESHOLD_OVERRIDES_FILE_CFG;
-import static com.hartwig.hmftools.qsee.threshold.ThresholdOverridesFile.THRESHOLD_OVERRIDES_FILE_CFG_DESC;
+import static com.hartwig.hmftools.qsee.threshold.ThresholdsFile.THRESHOLDS_FILE_CFG;
+import static com.hartwig.hmftools.qsee.threshold.ThresholdsFile.THRESHOLDS_FILE_CFG_DESC;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -55,8 +55,9 @@ import com.hartwig.hmftools.qsee.common.SampleIdsLoader;
 import com.hartwig.hmftools.qsee.common.SampleType;
 import com.hartwig.hmftools.qsee.coverage.ExonExclusions;
 import com.hartwig.hmftools.qsee.feature.category.PrepCategory;
-import com.hartwig.hmftools.qsee.threshold.ThresholdOverridesFile;
+import com.hartwig.hmftools.qsee.threshold.QcThreshold;
 import com.hartwig.hmftools.qsee.threshold.ThresholdRegistry;
+import com.hartwig.hmftools.qsee.threshold.ThresholdsFile;
 
 public class QseeConfig
 {
@@ -76,7 +77,7 @@ public class QseeConfig
 
     public final List<DriverGene> DriverGenes;
     public final String CohortPercentilesFile;
-    public final String ThresholdsFile;
+    public final String ThresholdsFilename;
     public final ThresholdRegistry QcThresholds;
     public final ExonExclusions ExcludedExons;
 
@@ -135,18 +136,20 @@ public class QseeConfig
 
         DriverGenes = DriverGenePanelConfig.loadDriverGenes(configBuilder);
         CohortPercentilesFile = configBuilder.getValue(COHORT_PERCENTILES_FILE_CFG);
-        ThresholdsFile = configBuilder.getValue(THRESHOLD_OVERRIDES_FILE_CFG);
+        ThresholdsFilename = configBuilder.getValue(THRESHOLDS_FILE_CFG);
 
         TargetedMode = configBuilder.hasFlag(TARGETED_MODE);
-        QcThresholds = ThresholdsFile == null
-                ? ThresholdRegistry.createDefault(TargetedMode)
-                : ThresholdOverridesFile.read(ThresholdsFile, TargetedMode);
 
         ExcludedExons = configBuilder.hasValue(EXON_EXCLUSIONS_FILE_CFG)
                 ? ExonExclusions.read(configBuilder.getValue(EXON_EXCLUSIONS_FILE_CFG))
                 : ExonExclusions.empty();
 
         SequencingTech = SequencingType.valueOf(configBuilder.getValue(SEQUENCING_TYPE_CFG));
+
+        List<QcThreshold> configurableThresholds = ThresholdsFilename == null
+                ? ThresholdsFile.readDefault(ThresholdsFile.thresholdValueColumn(SequencingTech, TargetedMode))
+                : ThresholdsFile.read(ThresholdsFilename);
+        QcThresholds = new ThresholdRegistry(configurableThresholds);
         Categories = parseCategories(configBuilder.getValue(SKIP_CATEGORIES));
         AllowMissingInput = configBuilder.hasFlag(ALLOW_MISSING_INPUT);
         SkipPlot = configBuilder.hasFlag(SKIP_PLOT);
@@ -181,7 +184,7 @@ public class QseeConfig
         SequencingType.registerConfig(configBuilder);
         configBuilder.addPath(DRIVER_GENE_PANEL, false, DRIVER_GENE_PANEL_DESC);
         configBuilder.addPath(COHORT_PERCENTILES_FILE_CFG, false, COHORT_PERCENTILES_FILE_CFG_DESC);
-        configBuilder.addPath(THRESHOLD_OVERRIDES_FILE_CFG, false, THRESHOLD_OVERRIDES_FILE_CFG_DESC);
+        configBuilder.addPath(THRESHOLDS_FILE_CFG, false, THRESHOLDS_FILE_CFG_DESC);
         configBuilder.addPath(EXON_EXCLUSIONS_FILE_CFG, false, EXON_EXCLUSIONS_FILE_CFG_DESC);
 
         configBuilder.addConfigItem(SEQUENCING_TYPE_CFG, false, SequencingType.ILLUMINA.toString());

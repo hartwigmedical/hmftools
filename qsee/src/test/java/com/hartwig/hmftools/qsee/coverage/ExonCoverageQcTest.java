@@ -11,6 +11,7 @@ import com.hartwig.hmftools.common.metrics.DepthRange;
 import com.hartwig.hmftools.common.metrics.ExonDepth;
 import com.hartwig.hmftools.qsee.common.SampleType;
 import com.hartwig.hmftools.qsee.threshold.ThresholdRegistry;
+import com.hartwig.hmftools.qsee.threshold.ThresholdsFile;
 
 import org.junit.Test;
 
@@ -56,7 +57,7 @@ public class ExonCoverageQcTest
         };
 
         List<ExonCoverageQc> coverageQcPerExon = ExonCoverageQc.fromExonDepths(
-                SAMPLE_ID, SampleType.TUMOR, EXON_DEPTHS, EXON_EXCLUSIONS, List.of(REPORTABLE_GENE), ThresholdRegistry.createDefault(false), DEFAULT_LOD_MIN_ALT_READS);
+                SAMPLE_ID, SampleType.TUMOR, EXON_DEPTHS, EXON_EXCLUSIONS, List.of(REPORTABLE_GENE), new ThresholdRegistry(ThresholdsFile.readDefault("ILLUMINA_WGS")), DEFAULT_LOD_MIN_ALT_READS);
 
         assertEquals(4, coverageQcPerExon.size()); // Non-reportable gene excluded
 
