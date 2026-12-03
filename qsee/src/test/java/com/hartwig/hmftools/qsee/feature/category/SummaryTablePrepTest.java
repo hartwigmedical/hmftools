@@ -33,6 +33,7 @@ import com.hartwig.hmftools.qsee.feature.category.table.SummaryTableFeature;
 import com.hartwig.hmftools.qsee.status.QcStatus;
 import com.hartwig.hmftools.qsee.status.QcStatusType;
 import com.hartwig.hmftools.qsee.threshold.ThresholdRegistry;
+import com.hartwig.hmftools.qsee.threshold.ThresholdsFile;
 
 import org.junit.Assert;
 import org.junit.Test;
@@ -44,7 +45,7 @@ public class SummaryTablePrepTest
     {
         EnumMap<SummaryTableFeature, Feature> featuresMap = new EnumMap<>(SummaryTableFeature.class);
         BamMetricCoverage bamMetricCoverage = createTestBamMetricCoverage();
-        ThresholdRegistry qcThresholds = ThresholdRegistry.createWithoutThresholds();
+        ThresholdRegistry qcThresholds = ThresholdsFile.readDefault("ILLUMINA_WGS");
         SummaryTableBamMetricsPrep.putFeatures(featuresMap, bamMetricCoverage, SampleType.TUMOR, qcThresholds);
 
         assertEquals(0.9, featuresMap.get(SummaryTableFeature.COVERAGE_ABOVE_10).value(), 0.01);
@@ -93,7 +94,7 @@ public class SummaryTablePrepTest
                 List.of()
         );
 
-        ThresholdRegistry qcThresholds = ThresholdRegistry.createWithoutThresholds();
+        ThresholdRegistry qcThresholds = ThresholdsFile.readDefault("ILLUMINA_WGS");
         List<Feature> features = SummaryTableBamMetricsPrep.createFeatures(bamMetricsData, List.of(), SampleType.TUMOR, qcThresholds);
 
         List<SummaryTableFeature> expectedFeatures = Stream.of(SummaryTableFeature.values())

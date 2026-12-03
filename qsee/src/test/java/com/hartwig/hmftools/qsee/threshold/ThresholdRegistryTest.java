@@ -1,39 +1,29 @@
 package com.hartwig.hmftools.qsee.threshold;
 
-import static com.hartwig.hmftools.qsee.common.QseeConstants.QC_LOGGER;
+import static org.junit.Assert.assertThrows;
 
-import static org.junit.Assert.assertEquals;
+import java.util.List;
 
-import com.google.common.io.Resources;
 import com.hartwig.hmftools.qsee.common.SampleType;
-import com.hartwig.hmftools.qsee.feature.category.table.SummaryTableFeature;
 import com.hartwig.hmftools.qsee.status.QcStatusType;
 
-import org.apache.logging.log4j.Level;
-import org.apache.logging.log4j.core.config.Configurator;
 import org.junit.Test;
 
 public class ThresholdRegistryTest
 {
-    private static final String TEST_THRESHOLD_OVERRIDES_FILE = Resources.getResource("threshold_overrides.tsv").getPath();
-
-    public ThresholdRegistryTest(){ Configurator.setLevel(QC_LOGGER.getName(), Level.DEBUG); }
-
     @Test
-    public void canOverrideThresholdsFromFile()
+    public void invalidThresholdsThrow()
     {
-        ThresholdRegistry thresholds = ThresholdOverridesFile.read(TEST_THRESHOLD_OVERRIDES_FILE, false);
+        List<QcThreshold> thresholdsDuplicateKey = ThresholdsFile.readDefault("ILLUMINA_WGS").getAllThresholds();
+        thresholdsDuplicateKey.add(thresholdsDuplicateKey.get(0));
+        assertThrows(IllegalStateException.class, () -> new ThresholdRegistry(thresholdsDuplicateKey));
 
-        ThresholdKey key;
-        QcThreshold expectedThreshold;
+        List<QcThreshold> thresholdsMissingKey = ThresholdsFile.readDefault("ILLUMINA_WGS").getAllThresholds();
+        thresholdsMissingKey.remove(0);
+        assertThrows(IllegalStateException.class, () -> new ThresholdRegistry(thresholdsMissingKey));
 
-        key = new ThresholdKey(SummaryTableFeature.MAPPED_PROPORTION.name(), SampleType.TUMOR, QcStatusType.FAIL);
-
-        expectedThreshold = new QcThreshold(key.featureName(), key.sampleType(), key.qcStatusType(), ComparisonOperator.LESS_THAN, Double.NEGATIVE_INFINITY);
-        assertEquals(thresholds.getThreshold(key), expectedThreshold);
-
-        key = new ThresholdKey(SummaryTableFeature.LOW_MAP_QUAL.name(), SampleType.TUMOR, QcStatusType.WARN);
-        expectedThreshold = new QcThreshold(key.featureName(), key.sampleType(), key.qcStatusType(), ComparisonOperator.GREATER_THAN, Double.NaN);
-        assertEquals(thresholds.getThreshold(key), expectedThreshold);
+        List<QcThreshold> thresholdsUnknownKey = ThresholdsFile.readDefault("ILLUMINA_WGS").getAllThresholds();
+        thresholdsUnknownKey.add(new QcThreshold("UNKNOWN_FEATURE", SampleType.TUMOR, QcStatusType.WARN, ComparisonOperator.GREATER_THAN, 0.1));
+        assertThrows(IllegalStateException.class, () -> new ThresholdRegistry(thresholdsUnknownKey));
     }
 }
