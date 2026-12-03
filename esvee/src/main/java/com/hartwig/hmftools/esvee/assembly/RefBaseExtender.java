@@ -342,7 +342,7 @@ public class RefBaseExtender
 
         boolean majorityJuncReadsSoftClipped = junctionSoftClipped > junctionNonSoftClipped;
 
-        if(majorityJuncReadsSoftClipped || nonSoftClipSupport <= candidateRefSideSoftClip.readCount())
+        if(allowBranching && (majorityJuncReadsSoftClipped || nonSoftClipSupport <= candidateRefSideSoftClip.readCount()))
         {
             primaryRefPosition = candidateRefSideSoftClip.Position;
             primaryRefPositionSupport = candidateRefSideSoftClip.readCount();
