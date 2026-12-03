@@ -70,8 +70,8 @@ public class SummaryTablePurplePrep implements CategoryPrep
             case WARN_LOW_PURITY -> new QcStatus(QcStatusType.WARN, LESS_THAN, PurpleQCStatus.MIN_PURITY);
             case WARN_TINC -> new QcStatus(QcStatusType.WARN, GREATER_THAN, PurpleQCStatus.TINC_WARN_LEVEL);
             case FAIL_TINC -> new QcStatus(QcStatusType.FAIL, GREATER_THAN_OR_EQUAL, PurpleQCStatus.TINC_FAIL_LEVEL);
-            case WARN_CONTAMINATION -> new QcStatus(QcStatusType.WARN, GREATER_THAN, PurpleQCStatus.CONTAMINATION_WARN_LEVEL);
-            case FAIL_CONTAMINATION -> new QcStatus(QcStatusType.FAIL, GREATER_THAN, PurpleQCStatus.CONTAMINATION_FAIL_LEVEL);
+            case WARN_CONTAMINATION -> new QcStatus(QcStatusType.WARN, GREATER_THAN_OR_EQUAL, PurpleQCStatus.CONTAMINATION_WARN_LEVEL);
+            case FAIL_CONTAMINATION -> new QcStatus(QcStatusType.FAIL, GREATER_THAN_OR_EQUAL, PurpleQCStatus.CONTAMINATION_FAIL_LEVEL);
             case FAIL_NO_TUMOR -> QcStatus.createWithoutThreshold(QcStatusType.FAIL);
             case WARN_GENDER_MISMATCH -> QcStatus.createWithoutThreshold(QcStatusType.WARN);
 
@@ -99,17 +99,20 @@ public class SummaryTablePurplePrep implements CategoryPrep
     }
 
     @VisibleForTesting
-    static QcStatus getTincQcStatus(EnumMap<PurpleQCStatus, QcStatus> qcStatusMappings)
-    {
-        QcStatus maybeFail = qcStatusMappings.get(PurpleQCStatus.FAIL_TINC);
+    static QcStatus getFailOrWarnQcStatus(
+            EnumMap<PurpleQCStatus, QcStatus> qcStatusMappings,
+            PurpleQCStatus failStatus,
+            PurpleQCStatus warnStatus
+    ){
+        QcStatus maybeFail = qcStatusMappings.get(failStatus);
         if(maybeFail.type() != QcStatusType.PASS)
             return maybeFail;
 
-        QcStatus maybeWarn = qcStatusMappings.get(PurpleQCStatus.WARN_TINC);
+        QcStatus maybeWarn = qcStatusMappings.get(warnStatus);
         if(maybeWarn.type() != QcStatusType.PASS)
             return maybeWarn;
 
-        QcStatus pass = QcStatus.createPass(maybeFail); // Display fail threshold
+        QcStatus pass = QcStatus.createPass(maybeFail); // PASS shows the fail threshold value
 
         return pass;
     }
@@ -130,8 +133,8 @@ public class SummaryTablePurplePrep implements CategoryPrep
         putFeature(featuresMap, UNSUPPORTED_CN_SEGMENTS, purpleQC.unsupportedCopyNumberSegments(), qcStatusMappings.get(PurpleQCStatus.WARN_HIGH_COPY_NUMBER_NOISE));
         putFeature(featuresMap, DELETED_GENES, purpleQC.deletedGenes(), qcStatusMappings.get(PurpleQCStatus.WARN_DELETED_GENES));
 
-        putFeature(featuresMap, TINC, purpleQC.tincLevel(), getTincQcStatus(qcStatusMappings));
-        putFeature(featuresMap, CONTAMINATION, purpleQC.contamination(), qcStatusMappings.get(PurpleQCStatus.FAIL_CONTAMINATION));
+        putFeature(featuresMap, TINC, purpleQC.tincLevel(), getFailOrWarnQcStatus(qcStatusMappings, PurpleQCStatus.FAIL_TINC, PurpleQCStatus.WARN_TINC));
+        putFeature(featuresMap, CONTAMINATION, purpleQC.contamination(), getFailOrWarnQcStatus(qcStatusMappings, PurpleQCStatus.FAIL_CONTAMINATION, PurpleQCStatus.WARN_CONTAMINATION));
 
         putFeature(featuresMap, TMB_SMALL_VARIANTS, purityContext.tumorMutationalBurdenPerMb(), QcStatus.createEmpty());
         putFeature(featuresMap, TMB_MS_INDELS, purityContext.microsatelliteIndelsPerMb(), QcStatus.createEmpty());
