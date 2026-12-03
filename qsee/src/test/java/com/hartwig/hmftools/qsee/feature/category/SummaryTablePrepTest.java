@@ -55,18 +55,23 @@ public class SummaryTablePrepTest
     }
 
     @Test
-    public void highestTincStatusSelected()
+    public void highestFailOrWarnStatusSelected()
     {
         PurityContext purityContext = createTestPurityContext(List.of(
                 PurpleQCStatus.WARN_LOW_PURITY,
                 PurpleQCStatus.WARN_TINC,
-                PurpleQCStatus.FAIL_TINC
+                PurpleQCStatus.FAIL_TINC,
+                PurpleQCStatus.WARN_CONTAMINATION
         ));
 
         EnumMap<PurpleQCStatus, QcStatus> qcStatusMappings = SummaryTablePurplePrep.createQcStatusMappings(purityContext.qc().status());
-        QcStatus tincStatus = SummaryTablePurplePrep.getTincQcStatus(qcStatusMappings);
 
+        QcStatus tincStatus = SummaryTablePurplePrep.getFailOrWarnQcStatus(qcStatusMappings, PurpleQCStatus.FAIL_TINC, PurpleQCStatus.WARN_TINC);
         assertEquals(QcStatusType.FAIL, tincStatus.type());
+
+        QcStatus contaminationStatus = SummaryTablePurplePrep.getFailOrWarnQcStatus(
+                qcStatusMappings, PurpleQCStatus.FAIL_CONTAMINATION, PurpleQCStatus.WARN_CONTAMINATION);
+        assertEquals(QcStatusType.WARN, contaminationStatus.type());
     }
 
     @Test
