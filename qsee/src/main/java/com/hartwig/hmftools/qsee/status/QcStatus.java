@@ -32,6 +32,11 @@ public class QcStatus
         return new QcStatus(QcStatusType.NONE, null, Double.NaN);
     }
 
+    public static QcStatus createWithoutThreshold(QcStatusType type)
+    {
+        return new QcStatus(type, null, Double.NaN);
+    }
+
     public static QcStatus createPass(QcStatus qcStatus)
     {
         return new QcStatus(QcStatusType.PASS, qcStatus.operator(), qcStatus.threshold());

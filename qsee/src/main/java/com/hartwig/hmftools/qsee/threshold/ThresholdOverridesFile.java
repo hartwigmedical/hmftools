@@ -22,7 +22,6 @@ public class ThresholdOverridesFile
     private static final String COL_QC_STATUS_TYPE = "QcStatusType";
     private static final String COL_COMPARISON_OPERATOR = "ComparisonOperator";
     private static final String COL_THRESHOLD = "Threshold";
-    private static final String COL_OVERRIDABLE = "Overridable";
 
     public static ThresholdRegistry read(String filename, boolean targetedMode)
     {
@@ -95,7 +94,6 @@ public class ThresholdOverridesFile
         columns.add(COL_QC_STATUS_TYPE);
         columns.add(COL_COMPARISON_OPERATOR);
         columns.add(COL_THRESHOLD);
-        columns.add(COL_OVERRIDABLE);
 
         DelimFileWriter.write(filename, columns, thresholds, (threshold, row) -> {
             ThresholdKey key = threshold.key();
@@ -105,10 +103,9 @@ public class ThresholdOverridesFile
             row.set(COL_FEATURE_NAME, key.featureName());
             row.set(COL_QC_STATUS_TYPE, key.qcStatusType().name());
 
-            row.set(COL_COMPARISON_OPERATOR, threshold.determinedElsewhere() ? "NA" : threshold.operator().name());
+            row.set(COL_COMPARISON_OPERATOR, threshold.operator().name());
 
             row.set(COL_THRESHOLD, threshold.threshold());
-            row.set(COL_OVERRIDABLE, threshold.determinedElsewhere() ? Boolean.FALSE.toString() : Boolean.TRUE.toString());
         });
     }
 }

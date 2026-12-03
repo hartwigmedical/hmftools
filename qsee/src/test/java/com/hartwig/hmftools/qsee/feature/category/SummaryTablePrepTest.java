@@ -62,8 +62,7 @@ public class SummaryTablePrepTest
                 PurpleQCStatus.FAIL_TINC
         ));
 
-        ThresholdRegistry qcThresholds = ThresholdRegistry.createWithoutThresholds();
-        EnumMap<PurpleQCStatus, QcStatus> qcStatusMappings = SummaryTablePurplePrep.createQcStatusMappings(purityContext.qc().status(), qcThresholds);
+        EnumMap<PurpleQCStatus, QcStatus> qcStatusMappings = SummaryTablePurplePrep.createQcStatusMappings(purityContext.qc().status());
         QcStatus tincStatus = SummaryTablePurplePrep.getTincQcStatus(qcStatusMappings);
 
         assertEquals(QcStatusType.FAIL, tincStatus.type());
@@ -74,8 +73,7 @@ public class SummaryTablePrepTest
     {
         PurityContext purityContext = createTestPurityContext(List.of(PurpleQCStatus.PASS));
 
-        ThresholdRegistry qcThresholds = ThresholdRegistry.createWithoutThresholds();
-        List<Feature> features = SummaryTablePurplePrep.createFeatures(purityContext, qcThresholds);
+        List<Feature> features = SummaryTablePurplePrep.createFeatures(purityContext);
 
         List<SummaryTableFeature> expectedFeatures = Stream.of(SummaryTableFeature.values())
                 .filter(f -> f.sourceTool() == SourceTool.PURPLE)

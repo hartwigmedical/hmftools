@@ -14,14 +14,11 @@ public class QcThreshold
     @Nullable private final ComparisonOperator mOperator;
     private final double mThreshold;
 
-    private final boolean mDeterminedElsewhere;
-
-    private QcThreshold(ThresholdKey key, @Nullable ComparisonOperator operator, double threshold, boolean determinedElsewhere)
+    private QcThreshold(ThresholdKey key, @Nullable ComparisonOperator operator, double threshold)
     {
         mKey = key;
         mOperator = operator;
         mThreshold = threshold;
-        mDeterminedElsewhere = determinedElsewhere;
     }
 
     public static Builder builder() { return new Builder(); }
@@ -43,13 +40,7 @@ public class QcThreshold
                 .featureName(threshold.key().featureName())
                 .qcStatusType(threshold.key().qcStatusType())
                 .comparisonOperator(threshold.operator())
-                .threshold(threshold.threshold())
-                .determinedElsewhere(threshold.determinedElsewhere());
-    }
-
-    public QcStatus getQcStatus()
-    {
-        return new QcStatus(mKey.qcStatusType(), mOperator, mThreshold);
+                .threshold(threshold.threshold());
     }
 
     public QcStatus getSampleQcStatus(double sampleValue)
@@ -85,7 +76,6 @@ public class QcThreshold
     public ThresholdKey key() { return mKey; }
     public ComparisonOperator operator() { return mOperator; }
     public double threshold() { return mThreshold; }
-    public boolean determinedElsewhere() { return mDeterminedElsewhere; }
 
     @Override
     public boolean equals(Object o)
@@ -120,8 +110,6 @@ public class QcThreshold
 
         @Nullable private ComparisonOperator mOperator;
         @NotNull private double mThreshold;
-
-        @NotNull private boolean mDeterminedElsewhere;
 
         public Builder sampleType(SampleType sampleType)
         {
@@ -159,16 +147,10 @@ public class QcThreshold
             return this;
         }
 
-        public Builder determinedElsewhere(boolean determinedElsewhere)
-        {
-            mDeterminedElsewhere = determinedElsewhere;
-            return this;
-        }
-
         public QcThreshold build()
         {
             ThresholdKey key = new ThresholdKey(mSampleType, mFeatureType, mFeatureName, mQcStatusType);
-            return new QcThreshold(key, mOperator, mThreshold, mDeterminedElsewhere);
+            return new QcThreshold(key, mOperator, mThreshold);
         }
     }
 }
