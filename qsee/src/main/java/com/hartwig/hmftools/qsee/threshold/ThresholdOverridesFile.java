@@ -2,7 +2,6 @@ package com.hartwig.hmftools.qsee.threshold;
 
 import static com.hartwig.hmftools.qsee.common.QseeConstants.QC_LOGGER;
 import static com.hartwig.hmftools.qsee.common.QseeFileCommon.COL_FEATURE_NAME;
-import static com.hartwig.hmftools.qsee.common.QseeFileCommon.COL_FEATURE_TYPE;
 import static com.hartwig.hmftools.qsee.common.QseeFileCommon.COL_SAMPLE_TYPE;
 
 import java.util.ArrayList;
@@ -11,7 +10,6 @@ import java.util.List;
 import com.hartwig.hmftools.common.utils.file.DelimFileReader;
 import com.hartwig.hmftools.common.utils.file.DelimFileWriter;
 import com.hartwig.hmftools.qsee.common.SampleType;
-import com.hartwig.hmftools.qsee.feature.FeatureType;
 import com.hartwig.hmftools.qsee.status.QcStatusType;
 
 public class ThresholdOverridesFile
@@ -35,14 +33,13 @@ public class ThresholdOverridesFile
 
             for(DelimFileReader.Row row : reader)
             {
-                SampleType sampleType = SampleType.valueOf(row.get(COL_SAMPLE_TYPE));
-                FeatureType featureType = FeatureType.valueOf(row.get(COL_FEATURE_TYPE));
                 String featureName = row.get(COL_FEATURE_NAME);
+                SampleType sampleType = SampleType.valueOf(row.get(COL_SAMPLE_TYPE));
                 QcStatusType qcStatusType = QcStatusType.valueOf(row.get(COL_QC_STATUS_TYPE));
                 ComparisonOperator comparisonOperator = ComparisonOperator.fromString(row.get(COL_COMPARISON_OPERATOR));
                 double threshold = row.getDouble(COL_THRESHOLD);
 
-                ThresholdKey key = new ThresholdKey(sampleType, featureType, featureName, qcStatusType);
+                ThresholdKey key = new ThresholdKey(featureName, sampleType, qcStatusType);
 
                 if(!thresholds.containsKey(key))
                 {
@@ -66,7 +63,7 @@ public class ThresholdOverridesFile
                         thresholds.getThreshold(key, false).threshold(),
                         threshold);
 
-                QcThreshold thresholdOverride = new QcThreshold(sampleType, featureType, featureName, qcStatusType, comparisonOperator, threshold);
+                QcThreshold thresholdOverride = new QcThreshold(featureName, sampleType, qcStatusType, comparisonOperator, threshold);
 
                 thresholds.overrideThreshold(key, thresholdOverride);
 
@@ -85,9 +82,8 @@ public class ThresholdOverridesFile
     public static void write(String filename, List<QcThreshold> thresholds)
     {
         List<String> columns = new ArrayList<>();
-        columns.add(COL_SAMPLE_TYPE);
-        columns.add(COL_FEATURE_TYPE);
         columns.add(COL_FEATURE_NAME);
+        columns.add(COL_SAMPLE_TYPE);
         columns.add(COL_QC_STATUS_TYPE);
         columns.add(COL_COMPARISON_OPERATOR);
         columns.add(COL_THRESHOLD);
@@ -95,9 +91,8 @@ public class ThresholdOverridesFile
         DelimFileWriter.write(filename, columns, thresholds, (threshold, row) -> {
             ThresholdKey key = threshold.key();
 
-            row.set(COL_SAMPLE_TYPE, key.sampleType().name());
-            row.set(COL_FEATURE_TYPE, key.featureType().name());
             row.set(COL_FEATURE_NAME, key.featureName());
+            row.set(COL_SAMPLE_TYPE, key.sampleType().name());
             row.set(COL_QC_STATUS_TYPE, key.qcStatusType().name());
 
             row.set(COL_COMPARISON_OPERATOR, threshold.operator().name());

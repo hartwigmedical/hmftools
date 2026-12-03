@@ -6,7 +6,6 @@ import static org.junit.Assert.assertEquals;
 
 import com.google.common.io.Resources;
 import com.hartwig.hmftools.qsee.common.SampleType;
-import com.hartwig.hmftools.qsee.feature.FeatureType;
 import com.hartwig.hmftools.qsee.feature.category.table.SummaryTableFeature;
 import com.hartwig.hmftools.qsee.status.QcStatusType;
 
@@ -28,13 +27,13 @@ public class ThresholdRegistryTest
         ThresholdKey key;
         QcThreshold expectedThreshold;
 
-        key = new ThresholdKey(SampleType.TUMOR, FeatureType.SUMMARY_TABLE, SummaryTableFeature.MAPPED_PROPORTION.name(), QcStatusType.FAIL);
+        key = new ThresholdKey(SummaryTableFeature.MAPPED_PROPORTION.name(), SampleType.TUMOR, QcStatusType.FAIL);
 
-        expectedThreshold = new QcThreshold(key.sampleType(), key.featureType(), key.featureName(), key.qcStatusType(), ComparisonOperator.LESS_THAN, Double.NEGATIVE_INFINITY);
+        expectedThreshold = new QcThreshold(key.featureName(), key.sampleType(), key.qcStatusType(), ComparisonOperator.LESS_THAN, Double.NEGATIVE_INFINITY);
         assertEquals(thresholds.getThreshold(key), expectedThreshold);
 
-        key = new ThresholdKey(SampleType.TUMOR, FeatureType.SUMMARY_TABLE, SummaryTableFeature.LOW_MAP_QUAL.name(), QcStatusType.WARN);
-        expectedThreshold = new QcThreshold(key.sampleType(), key.featureType(), key.featureName(), key.qcStatusType(), ComparisonOperator.GREATER_THAN, Double.NaN);
+        key = new ThresholdKey(SummaryTableFeature.LOW_MAP_QUAL.name(), SampleType.TUMOR, QcStatusType.WARN);
+        expectedThreshold = new QcThreshold(key.featureName(), key.sampleType(), key.qcStatusType(), ComparisonOperator.GREATER_THAN, Double.NaN);
         assertEquals(thresholds.getThreshold(key), expectedThreshold);
     }
 }

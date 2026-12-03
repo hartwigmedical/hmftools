@@ -4,8 +4,6 @@ import static com.hartwig.hmftools.qsee.common.QseeConstants.QC_LOGGER;
 import static com.hartwig.hmftools.qsee.common.SampleType.NORMAL;
 import static com.hartwig.hmftools.qsee.common.SampleType.TUMOR;
 import static com.hartwig.hmftools.qsee.coverage.ExonCoverageQc.LOD_VAF;
-import static com.hartwig.hmftools.qsee.feature.FeatureType.EXON_VARIANT_LOD;
-import static com.hartwig.hmftools.qsee.feature.FeatureType.SUMMARY_TABLE;
 import static com.hartwig.hmftools.qsee.feature.category.table.SummaryTableFeature.DUAL_STRAND_READS;
 import static com.hartwig.hmftools.qsee.feature.category.table.SummaryTableFeature.DUPLICATE_READS;
 import static com.hartwig.hmftools.qsee.feature.category.table.SummaryTableFeature.LOW_BASE_QUAL;
@@ -32,7 +30,6 @@ import java.util.NoSuchElementException;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.hartwig.hmftools.qsee.common.SampleType;
-import com.hartwig.hmftools.qsee.feature.FeatureType;
 import com.hartwig.hmftools.qsee.feature.category.table.SummaryTableFeature;
 import com.hartwig.hmftools.qsee.status.QcStatusType;
 
@@ -70,7 +67,7 @@ public final class ThresholdRegistry
         {
             ThresholdKey key = threshold.key();
             QcThreshold noQcThreshold = new QcThreshold(
-                    key.sampleType(), key.featureType(), key.featureName(), key.qcStatusType(), threshold.operator(), THRESHOLD_NOT_SET);
+                    key.featureName(), key.sampleType(), key.qcStatusType(), threshold.operator(), THRESHOLD_NOT_SET);
             thresholdRegistry.mThresholds.put(key, noQcThreshold);
         }
 
@@ -81,50 +78,50 @@ public final class ThresholdRegistry
     {
         QC_LOGGER.info("Using default QC thresholds for {} mode", targetedMode ? "targeted" : "WGS");
 
-        setCommonThreshold(SUMMARY_TABLE, MAPPED_PROPORTION.name(), FAIL, LESS_THAN, 0.95);
-        setCommonThreshold(SUMMARY_TABLE, LOW_MAP_QUAL.name(), WARN, GREATER_THAN, 0.05);
-        setCommonThreshold(SUMMARY_TABLE, LOW_BASE_QUAL.name(), WARN, GREATER_THAN, 0.05);
-        setCommonThreshold(SUMMARY_TABLE, DUPLICATE_READS.name(), WARN, GREATER_THAN, chooseThreshold(0.3, 0.99, targetedMode));
-        setCommonThreshold(SUMMARY_TABLE, DUAL_STRAND_READS.name(), WARN, GREATER_THAN, chooseThreshold(0.5, THRESHOLD_NOT_SET, targetedMode));
+        setCommonThreshold(MAPPED_PROPORTION.name(), FAIL, LESS_THAN, 0.95);
+        setCommonThreshold(LOW_MAP_QUAL.name(), WARN, GREATER_THAN, 0.05);
+        setCommonThreshold(LOW_BASE_QUAL.name(), WARN, GREATER_THAN, 0.05);
+        setCommonThreshold(DUPLICATE_READS.name(), WARN, GREATER_THAN, chooseThreshold(0.3, 0.99, targetedMode));
+        setCommonThreshold(DUAL_STRAND_READS.name(), WARN, GREATER_THAN, chooseThreshold(0.5, THRESHOLD_NOT_SET, targetedMode));
 
-        setThreshold(TUMOR, SUMMARY_TABLE, MEAN_COVERAGE.name(), WARN, LESS_THAN, 70);
-        setThreshold(TUMOR, SUMMARY_TABLE, COVERAGE_ABOVE_10.name(), WARN, LESS_THAN, chooseThreshold(0.9, 0.99, targetedMode));
-        setThreshold(TUMOR, SUMMARY_TABLE, COVERAGE_ABOVE_20.name(), WARN, LESS_THAN, chooseThreshold(0.9, 0.99, targetedMode));
-        setThreshold(TUMOR, SUMMARY_TABLE, COVERAGE_ABOVE_30.name(), WARN, LESS_THAN, chooseThreshold(0.9, 0.99, targetedMode));
-        setThreshold(TUMOR, SUMMARY_TABLE, COVERAGE_ABOVE_60.name(), WARN, LESS_THAN, chooseThreshold(0.8, 0.99, targetedMode));
-        setThreshold(TUMOR, SUMMARY_TABLE, COVERAGE_ABOVE_100.name(), WARN, LESS_THAN, chooseThreshold(0.1, 0.99, targetedMode));
-        setThreshold(TUMOR, SUMMARY_TABLE, COVERAGE_ABOVE_250.name(), WARN, LESS_THAN, chooseThreshold(THRESHOLD_NOT_SET, 0.99, targetedMode));
+        setThreshold(TUMOR, MEAN_COVERAGE.name(), WARN, LESS_THAN, 70);
+        setThreshold(TUMOR, COVERAGE_ABOVE_10.name(), WARN, LESS_THAN, chooseThreshold(0.9, 0.99, targetedMode));
+        setThreshold(TUMOR, COVERAGE_ABOVE_20.name(), WARN, LESS_THAN, chooseThreshold(0.9, 0.99, targetedMode));
+        setThreshold(TUMOR, COVERAGE_ABOVE_30.name(), WARN, LESS_THAN, chooseThreshold(0.9, 0.99, targetedMode));
+        setThreshold(TUMOR, COVERAGE_ABOVE_60.name(), WARN, LESS_THAN, chooseThreshold(0.8, 0.99, targetedMode));
+        setThreshold(TUMOR, COVERAGE_ABOVE_100.name(), WARN, LESS_THAN, chooseThreshold(0.1, 0.99, targetedMode));
+        setThreshold(TUMOR, COVERAGE_ABOVE_250.name(), WARN, LESS_THAN, chooseThreshold(THRESHOLD_NOT_SET, 0.99, targetedMode));
 
-        setThreshold(NORMAL, SUMMARY_TABLE, MEAN_COVERAGE.name(), WARN, LESS_THAN, 20);
-        setThreshold(NORMAL, SUMMARY_TABLE, COVERAGE_ABOVE_10.name(), WARN, LESS_THAN, 0.9);
-        setThreshold(NORMAL, SUMMARY_TABLE, COVERAGE_ABOVE_20.name(), WARN, LESS_THAN, 0.8);
-        setThreshold(NORMAL, SUMMARY_TABLE, COVERAGE_ABOVE_30.name(), WARN, LESS_THAN, 0.4);
-        setThreshold(NORMAL, SUMMARY_TABLE, COVERAGE_ABOVE_60.name(), WARN, LESS_THAN, THRESHOLD_NOT_SET);
-        setThreshold(NORMAL, SUMMARY_TABLE, COVERAGE_ABOVE_100.name(), WARN, LESS_THAN, THRESHOLD_NOT_SET);
-        setThreshold(NORMAL, SUMMARY_TABLE, COVERAGE_ABOVE_250.name(), WARN, LESS_THAN, THRESHOLD_NOT_SET);
+        setThreshold(NORMAL, MEAN_COVERAGE.name(), WARN, LESS_THAN, 20);
+        setThreshold(NORMAL, COVERAGE_ABOVE_10.name(), WARN, LESS_THAN, 0.9);
+        setThreshold(NORMAL, COVERAGE_ABOVE_20.name(), WARN, LESS_THAN, 0.8);
+        setThreshold(NORMAL, COVERAGE_ABOVE_30.name(), WARN, LESS_THAN, 0.4);
+        setThreshold(NORMAL, COVERAGE_ABOVE_60.name(), WARN, LESS_THAN, THRESHOLD_NOT_SET);
+        setThreshold(NORMAL, COVERAGE_ABOVE_100.name(), WARN, LESS_THAN, THRESHOLD_NOT_SET);
+        setThreshold(NORMAL, COVERAGE_ABOVE_250.name(), WARN, LESS_THAN, THRESHOLD_NOT_SET);
 
-        setCommonThreshold(SUMMARY_TABLE, LOW_COVERAGE_EXONS.name(), WARN, GREATER_THAN, 0.1);
+        setCommonThreshold(LOW_COVERAGE_EXONS.name(), WARN, GREATER_THAN, 0.1);
 
-        setThreshold(TUMOR, EXON_VARIANT_LOD, LOD_VAF, WARN, GREATER_THAN, chooseThreshold(0.1, 0.05, targetedMode));
-        setThreshold(NORMAL, EXON_VARIANT_LOD, LOD_VAF, WARN, GREATER_THAN, 0.3);
+        setThreshold(TUMOR, LOD_VAF, WARN, GREATER_THAN, chooseThreshold(0.1, 0.05, targetedMode));
+        setThreshold(NORMAL, LOD_VAF, WARN, GREATER_THAN, 0.3);
 
         return this;
     }
 
     private void setThreshold(
-            SampleType sampleType, FeatureType featureType, String featureName, QcStatusType qcStatusType,
+            SampleType sampleType, String featureName, QcStatusType qcStatusType,
             ComparisonOperator operator, double thresholdValue
     ){
-        QcThreshold threshold = new QcThreshold(sampleType, featureType, featureName, qcStatusType, operator, thresholdValue);
+        QcThreshold threshold = new QcThreshold(featureName, sampleType, qcStatusType, operator, thresholdValue);
         mThresholds.put(threshold.key(), threshold);
     }
 
     private void setCommonThreshold(
-            FeatureType featureType, String featureName, QcStatusType qcStatusType,
+            String featureName, QcStatusType qcStatusType,
             ComparisonOperator operator, double thresholdValue
     ){
-        setThreshold(TUMOR, featureType, featureName, qcStatusType, operator, thresholdValue);
-        setThreshold(NORMAL, featureType, featureName, qcStatusType, operator, thresholdValue);
+        setThreshold(TUMOR, featureName, qcStatusType, operator, thresholdValue);
+        setThreshold(NORMAL, featureName, qcStatusType, operator, thresholdValue);
     }
 
     private static double chooseThreshold(double wgs, double targeted, boolean targetedMode)
@@ -150,14 +147,14 @@ public final class ThresholdRegistry
         return getThreshold(key, true);
     }
 
-    public QcThreshold getThreshold(SampleType sampleType, FeatureType featureType, String featureName, QcStatusType qcStatusType)
+    public QcThreshold getThreshold(String featureName, SampleType sampleType, QcStatusType qcStatusType)
     {
-        return getThreshold(new ThresholdKey(sampleType, featureType, featureName, qcStatusType));
+        return getThreshold(new ThresholdKey(featureName, sampleType, qcStatusType));
     }
 
-    public QcThreshold getThreshold(SampleType sampleType, SummaryTableFeature summaryTableFeature, QcStatusType qcStatusType)
+    public QcThreshold getThreshold(SummaryTableFeature feature, SampleType sampleType, QcStatusType qcStatusType)
     {
-        return getThreshold(sampleType, SUMMARY_TABLE, summaryTableFeature.name(), qcStatusType);
+        return getThreshold(feature.name(), sampleType, qcStatusType);
     }
 
     public List<QcThreshold> getAll(){ return mThresholds.values().stream().toList(); }

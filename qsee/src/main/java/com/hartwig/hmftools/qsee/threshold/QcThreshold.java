@@ -1,21 +1,19 @@
 package com.hartwig.hmftools.qsee.threshold;
 
 import com.hartwig.hmftools.qsee.common.SampleType;
-import com.hartwig.hmftools.qsee.feature.FeatureType;
 import com.hartwig.hmftools.qsee.status.QcStatus;
 import com.hartwig.hmftools.qsee.status.QcStatusType;
 
 public record QcThreshold(
-        SampleType sampleType,
-        FeatureType featureType,
         String featureName,
+        SampleType sampleType,
         QcStatusType qcStatusType,
         ComparisonOperator operator,
         double threshold
 ){
     public ThresholdKey key()
     {
-        return new ThresholdKey(sampleType, featureType, featureName, qcStatusType);
+        return new ThresholdKey(featureName, sampleType, qcStatusType);
     }
 
     public QcStatus getSampleQcStatus(double sampleValue)

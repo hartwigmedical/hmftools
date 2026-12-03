@@ -64,19 +64,19 @@ public class SummaryTableBamMetricsPrep implements CategoryPrep
             return;
 
         putFeature(featuresMap, MEAN_COVERAGE, bamMetricSummary.meanCoverage(),
-                qcThresholds.getThreshold(sampleType, MEAN_COVERAGE, QcStatusType.WARN));
+                qcThresholds.getThreshold(MEAN_COVERAGE, sampleType, QcStatusType.WARN));
 
         putFeature(featuresMap, LOW_MAP_QUAL, bamMetricSummary.lowMapQualPercent(),
-                qcThresholds.getThreshold(sampleType, LOW_MAP_QUAL, QcStatusType.WARN));
+                qcThresholds.getThreshold(LOW_MAP_QUAL, sampleType, QcStatusType.WARN));
 
         putFeature(featuresMap, LOW_BASE_QUAL, bamMetricSummary.lowBaseQualPercent(),
-                qcThresholds.getThreshold(sampleType, LOW_BASE_QUAL, QcStatusType.WARN));
+                qcThresholds.getThreshold(LOW_BASE_QUAL, sampleType, QcStatusType.WARN));
 
         putFeature(featuresMap, DUPLICATE_READS, (double) bamMetricSummary.duplicateReads() / bamMetricSummary.totalReads(),
-                qcThresholds.getThreshold(sampleType, DUPLICATE_READS, QcStatusType.WARN));
+                qcThresholds.getThreshold(DUPLICATE_READS, sampleType, QcStatusType.WARN));
 
         putFeature(featuresMap, DUAL_STRAND_READS, (double) bamMetricSummary.dualStrandReads() / bamMetricSummary.totalReads(),
-                qcThresholds.getThreshold(sampleType, DUAL_STRAND_READS, QcStatusType.WARN));
+                qcThresholds.getThreshold(DUAL_STRAND_READS, sampleType, QcStatusType.WARN));
     }
 
     @VisibleForTesting
@@ -116,7 +116,7 @@ public class SummaryTableBamMetricsPrep implements CategoryPrep
 
             double propBasesAboveCoverage = (double) basesAboveCoverage / totalBases;
 
-            QcThreshold qcThreshold = qcThresholds.getThreshold(sampleType, coverageAboveXFeature, QcStatusType.WARN);
+            QcThreshold qcThreshold = qcThresholds.getThreshold(coverageAboveXFeature, sampleType, QcStatusType.WARN);
             QcStatus qcStatus = qcThreshold.getSampleQcStatus(propBasesAboveCoverage);
 
             putFeature(featuresMap, coverageAboveXFeature, propBasesAboveCoverage, qcStatus);
@@ -133,7 +133,7 @@ public class SummaryTableBamMetricsPrep implements CategoryPrep
             return;
 
         QcStatus qcStatus = qcThresholds
-                .getThreshold(sampleType, MAPPED_PROPORTION, QcStatusType.FAIL)
+                .getThreshold(MAPPED_PROPORTION, sampleType, QcStatusType.FAIL)
                 .getSampleQcStatus(bamFlagStats.mappedProportion());
 
         putFeature(featuresMap, MAPPED_PROPORTION, bamFlagStats.mappedProportion(), qcStatus);
@@ -149,7 +149,7 @@ public class SummaryTableBamMetricsPrep implements CategoryPrep
             return;
 
         putFeature(featuresMap, LOW_COVERAGE_EXONS, ExonCoverageQc.calcLowCoverageExonProportion(coverageQcPerExon),
-                qcThresholds.getThreshold(sampleType, LOW_COVERAGE_EXONS, QcStatusType.WARN));
+                qcThresholds.getThreshold(LOW_COVERAGE_EXONS, sampleType, QcStatusType.WARN));
     }
 
     @VisibleForTesting

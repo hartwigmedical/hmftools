@@ -1,7 +1,5 @@
 package com.hartwig.hmftools.qsee.coverage;
 
-import static com.hartwig.hmftools.qsee.feature.FeatureType.EXON_VARIANT_LOD;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +35,7 @@ public record ExonCoverageQc(
         if(exonExclusions.isExcluded(geneName, exonRank))
             return VariantDetectabilityStatus.EXCLUDED;
 
-        QcThreshold threshold = qcThresholds.getThreshold(sampleType, EXON_VARIANT_LOD, LOD_VAF, QcStatusType.WARN);
+        QcThreshold threshold = qcThresholds.getThreshold(LOD_VAF, sampleType, QcStatusType.WARN);
         QcStatusType lodVafStatus = threshold.getSampleQcStatus(lodVaf).type();
 
         if(lodVafStatus == QcStatusType.WARN)
