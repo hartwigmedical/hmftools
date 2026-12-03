@@ -1,4 +1,4 @@
-package com.hartwig.hmftools.qsee.status;
+package com.hartwig.hmftools.qsee.threshold;
 
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.OUTPUT_DIR;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.checkAddDirSeparator;

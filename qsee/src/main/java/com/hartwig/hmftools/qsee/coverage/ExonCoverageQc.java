@@ -10,8 +10,8 @@ import com.hartwig.hmftools.common.metrics.DepthRange;
 import com.hartwig.hmftools.common.metrics.ExonDepth;
 import com.hartwig.hmftools.qsee.common.SampleType;
 import com.hartwig.hmftools.qsee.status.QcStatusType;
-import com.hartwig.hmftools.qsee.status.QcThreshold;
-import com.hartwig.hmftools.qsee.status.ThresholdRegistry;
+import com.hartwig.hmftools.qsee.threshold.QcThreshold;
+import com.hartwig.hmftools.qsee.threshold.ThresholdRegistry;
 
 public record ExonCoverageQc(
         String sampleId,

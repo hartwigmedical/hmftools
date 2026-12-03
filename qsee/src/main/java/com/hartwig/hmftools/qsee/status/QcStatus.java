@@ -3,6 +3,7 @@ package com.hartwig.hmftools.qsee.status;
 import java.math.BigDecimal;
 
 import com.hartwig.hmftools.qsee.feature.NumberFormat;
+import com.hartwig.hmftools.qsee.threshold.ComparisonOperator;
 
 import org.jetbrains.annotations.Nullable;
 

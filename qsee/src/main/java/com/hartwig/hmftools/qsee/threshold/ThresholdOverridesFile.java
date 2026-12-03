@@ -1,4 +1,4 @@
-package com.hartwig.hmftools.qsee.status;
+package com.hartwig.hmftools.qsee.threshold;
 
 import static com.hartwig.hmftools.qsee.common.QseeConstants.QC_LOGGER;
 import static com.hartwig.hmftools.qsee.common.QseeFileCommon.COL_FEATURE_NAME;
@@ -12,6 +12,7 @@ import com.hartwig.hmftools.common.utils.file.DelimFileReader;
 import com.hartwig.hmftools.common.utils.file.DelimFileWriter;
 import com.hartwig.hmftools.qsee.common.SampleType;
 import com.hartwig.hmftools.qsee.feature.FeatureType;
+import com.hartwig.hmftools.qsee.status.QcStatusType;
 
 public class ThresholdOverridesFile
 {

@@ -1,4 +1,4 @@
-package com.hartwig.hmftools.qsee.status;
+package com.hartwig.hmftools.qsee.threshold;
 
 import static com.hartwig.hmftools.qsee.common.QseeConstants.QC_LOGGER;
 import static com.hartwig.hmftools.qsee.common.SampleType.NORMAL;
@@ -24,11 +24,11 @@ import static com.hartwig.hmftools.qsee.feature.category.table.SummaryTableFeatu
 import static com.hartwig.hmftools.qsee.feature.category.table.SummaryTableFeature.PURITY;
 import static com.hartwig.hmftools.qsee.feature.category.table.SummaryTableFeature.TINC;
 import static com.hartwig.hmftools.qsee.feature.category.table.SummaryTableFeature.UNSUPPORTED_CN_SEGMENTS;
-import static com.hartwig.hmftools.qsee.status.ComparisonOperator.GREATER_THAN;
-import static com.hartwig.hmftools.qsee.status.ComparisonOperator.GREATER_THAN_OR_EQUAL;
-import static com.hartwig.hmftools.qsee.status.ComparisonOperator.LESS_THAN;
 import static com.hartwig.hmftools.qsee.status.QcStatusType.FAIL;
 import static com.hartwig.hmftools.qsee.status.QcStatusType.WARN;
+import static com.hartwig.hmftools.qsee.threshold.ComparisonOperator.GREATER_THAN;
+import static com.hartwig.hmftools.qsee.threshold.ComparisonOperator.GREATER_THAN_OR_EQUAL;
+import static com.hartwig.hmftools.qsee.threshold.ComparisonOperator.LESS_THAN;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -41,6 +41,7 @@ import com.hartwig.hmftools.common.purple.PurpleQCStatus;
 import com.hartwig.hmftools.qsee.common.SampleType;
 import com.hartwig.hmftools.qsee.feature.FeatureType;
 import com.hartwig.hmftools.qsee.feature.category.table.SummaryTableFeature;
+import com.hartwig.hmftools.qsee.status.QcStatusType;
 
 public final class ThresholdRegistry
 {

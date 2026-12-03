@@ -32,7 +32,7 @@ import com.hartwig.hmftools.qsee.feature.category.table.BamMetricsData;
 import com.hartwig.hmftools.qsee.feature.category.table.SummaryTableFeature;
 import com.hartwig.hmftools.qsee.status.QcStatus;
 import com.hartwig.hmftools.qsee.status.QcStatusType;
-import com.hartwig.hmftools.qsee.status.ThresholdRegistry;
+import com.hartwig.hmftools.qsee.threshold.ThresholdRegistry;
 
 import org.junit.Assert;
 import org.junit.Test;

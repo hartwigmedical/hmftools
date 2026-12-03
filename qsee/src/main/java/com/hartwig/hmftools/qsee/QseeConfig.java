@@ -37,8 +37,8 @@ import static com.hartwig.hmftools.qsee.common.QseeConstants.QC_LOGGER;
 import static com.hartwig.hmftools.qsee.coverage.ExonExclusions.EXON_EXCLUSIONS_FILE_CFG;
 import static com.hartwig.hmftools.qsee.coverage.ExonExclusions.EXON_EXCLUSIONS_FILE_CFG_DESC;
 import static com.hartwig.hmftools.qsee.coverage.LimitOfDetectionCalcs.DEFAULT_LOD_MIN_ALT_READS;
-import static com.hartwig.hmftools.qsee.status.ThresholdOverridesFile.THRESHOLD_OVERRIDES_FILE_CFG;
-import static com.hartwig.hmftools.qsee.status.ThresholdOverridesFile.THRESHOLD_OVERRIDES_FILE_CFG_DESC;
+import static com.hartwig.hmftools.qsee.threshold.ThresholdOverridesFile.THRESHOLD_OVERRIDES_FILE_CFG;
+import static com.hartwig.hmftools.qsee.threshold.ThresholdOverridesFile.THRESHOLD_OVERRIDES_FILE_CFG_DESC;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -55,8 +55,8 @@ import com.hartwig.hmftools.qsee.common.SampleIdsLoader;
 import com.hartwig.hmftools.qsee.common.SampleType;
 import com.hartwig.hmftools.qsee.coverage.ExonExclusions;
 import com.hartwig.hmftools.qsee.feature.category.PrepCategory;
-import com.hartwig.hmftools.qsee.status.ThresholdOverridesFile;
-import com.hartwig.hmftools.qsee.status.ThresholdRegistry;
+import com.hartwig.hmftools.qsee.threshold.ThresholdOverridesFile;
+import com.hartwig.hmftools.qsee.threshold.ThresholdRegistry;
 
 public class QseeConfig
 {

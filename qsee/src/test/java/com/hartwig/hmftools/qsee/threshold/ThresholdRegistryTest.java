@@ -1,4 +1,4 @@
-package com.hartwig.hmftools.qsee.status;
+package com.hartwig.hmftools.qsee.threshold;
 
 import static com.hartwig.hmftools.qsee.common.QseeConstants.QC_LOGGER;
 
@@ -8,6 +8,7 @@ import com.google.common.io.Resources;
 import com.hartwig.hmftools.qsee.common.SampleType;
 import com.hartwig.hmftools.qsee.feature.FeatureType;
 import com.hartwig.hmftools.qsee.feature.category.table.SummaryTableFeature;
+import com.hartwig.hmftools.qsee.status.QcStatusType;
 
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.core.config.Configurator;

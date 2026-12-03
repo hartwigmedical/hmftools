@@ -1,9 +1,10 @@
-package com.hartwig.hmftools.qsee.status;
+package com.hartwig.hmftools.qsee.threshold;
 
 import java.util.Objects;
 
 import com.hartwig.hmftools.qsee.common.SampleType;
 import com.hartwig.hmftools.qsee.feature.FeatureType;
+import com.hartwig.hmftools.qsee.status.QcStatusType;
 
 import org.jetbrains.annotations.Nullable;
 

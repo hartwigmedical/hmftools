@@ -1,4 +1,4 @@
-package com.hartwig.hmftools.qsee.status;
+package com.hartwig.hmftools.qsee.threshold;
 
 public enum ComparisonOperator
 {
