@@ -2,6 +2,12 @@ package com.hartwig.hmftools.linx.visualiser;
 
 import static java.util.stream.Collectors.toList;
 
+import static com.hartwig.hmftools.common.linx.DriverEventType.DEL;
+import static com.hartwig.hmftools.common.linx.DriverEventType.GAIN;
+import static com.hartwig.hmftools.common.linx.DriverEventType.GAIN_ARM;
+import static com.hartwig.hmftools.common.linx.DriverEventType.GAIN_CHR;
+import static com.hartwig.hmftools.common.linx.DriverEventType.HOM_DEL_DISRUPTION;
+import static com.hartwig.hmftools.common.linx.DriverEventType.HOM_DUP_DISRUPTION;
 import static com.hartwig.hmftools.common.linx.LinxCommonTypes.generateVisCopyNumberFilename;
 import static com.hartwig.hmftools.common.linx.LinxCommonTypes.generateVisFusionFilename;
 import static com.hartwig.hmftools.common.linx.LinxCommonTypes.generateVisProteinFilename;
@@ -36,6 +42,7 @@ import com.hartwig.hmftools.common.driver.DriverCatalog;
 import com.hartwig.hmftools.common.driver.DriverCatalogFile;
 import com.hartwig.hmftools.common.driver.DriverType;
 import com.hartwig.hmftools.common.genome.chromosome.Chromosome;
+import com.hartwig.hmftools.common.linx.DriverEventType;
 import com.hartwig.hmftools.common.linx.LinxBreakend;
 import com.hartwig.hmftools.common.linx.LinxDriver;
 import com.hartwig.hmftools.common.linx.LinxSvAnnotation;
@@ -313,6 +320,9 @@ public class SampleData
             mConfig.ClusterIds.add(clusterId);
     }
 
+    private static final List<DriverEventType> REPORTABLE_DRIVER_SUBTYPES = List.of(
+            GAIN, GAIN_ARM, GAIN_CHR, DEL, HOM_DEL_DISRUPTION, HOM_DUP_DISRUPTION);
+
     public Set<Integer> findReportableClusters()
     {
         Set<Integer> clusterIds = Sets.newHashSet();
@@ -337,7 +347,11 @@ public class SampleData
                 }
 
                 List<LinxDriver> drivers = LinxDriver.read(LinxDriver.generateFilename(mConfig.SampleDataDir, mConfig.Sample));
-                drivers.stream().filter(x -> x.clusterId() >= 0).forEach(x -> clusterIds.add(x.clusterId()));
+
+                drivers.stream()
+                        .filter(x -> x.clusterId() >= 0)
+                        .filter(x -> REPORTABLE_DRIVER_SUBTYPES.contains(x.eventType()))
+                        .forEach(x -> clusterIds.add(x.clusterId()));
             }
             catch(Exception e)
             {

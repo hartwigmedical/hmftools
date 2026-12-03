@@ -1,12 +1,16 @@
 package com.hartwig.hmftools.linx.drivers;
 
+import static com.hartwig.hmftools.common.driver.DriverType.AMP;
+import static com.hartwig.hmftools.common.driver.DriverType.DEL;
 import static com.hartwig.hmftools.common.driver.DriverType.DRIVERS_PURPLE_SOMATIC;
+import static com.hartwig.hmftools.common.driver.DriverType.PARTIAL_AMP;
 import static com.hartwig.hmftools.common.driver.LikelihoodMethod.DISRUPTION;
 import static com.hartwig.hmftools.linx.LinxConfig.LNX_LOGGER;
 import static com.hartwig.hmftools.linx.cn.CnDataLoader.isMaleSample;
 import static com.hartwig.hmftools.linx.drivers.GeneCopyNumberRegion.calcGeneCopyNumberRegion;
 
 import java.io.IOException;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -76,6 +80,8 @@ public class DriverDataCache
         mGeneCopyNumberData.clear();
     }
 
+    public static final EnumSet<DriverType> PURPLE_DRIVER_SUBSET = EnumSet.of(AMP, PARTIAL_AMP, DEL);
+
     public void loadDataFromFile(final String purpleDataPath)
     {
         clearCache();
@@ -87,7 +93,7 @@ public class DriverDataCache
 
             mDriverCatalog.addAll(
                     DriverCatalogFile.read(DriverCatalogFile.generateSomaticFilename(purpleDataPath, mSampleId)).stream()
-                            .filter(x -> DRIVERS_PURPLE_SOMATIC.contains(x.driver()))
+                            .filter(x -> PURPLE_DRIVER_SUBSET.contains(x.driver()))
                             .filter(x -> x.reportedStatus() == ReportedStatus.REPORTED)
                             .collect(Collectors.toList()));
 
