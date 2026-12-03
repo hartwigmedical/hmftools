@@ -21,7 +21,7 @@ Metrics not meeting warn/fail QC thresholds are flagged.
   * [Generating cohort percentiles](#generating-cohort-percentiles)
   * [Generating the exon exclusions file](#generating-the-exon-exclusions-file)
   * [Input files in separate directories](#input-files-in-separate-directories)
-  * [Threshold overrides](#threshold-overrides)
+  * [Custom thresholds](#custom-thresholds)
 * [All arguments](#all-arguments)
 <!-- TOC -->
 
@@ -85,7 +85,7 @@ Some key optional arguments:
 - `-reference`: Can be omitted to run Qsee in tumor-only mode.
 - `-cohort_percentiles_file`: If omitted, cohort percentiles will not be plotted. This is useful for panels with too few samples to generate cohort percentiles.
 - `-targeted_mode`: Use default QC thresholds for targeted mode.
-- `-threshold_overrides_file`: If provided, overrides the default thresholds for each feature (see [Threshold overrides](#threshold-overrides)).
+- `-thresholds_file`: If provided, replaces the default thresholds (see [Custom thresholds](#custom-thresholds)).
 - `-allow_missing_input`: If provided, Qsee will not fail if input files are missing. This is useful if for example only some BamMetrics 
   output files are available due to running an older pipeline version
 
@@ -241,7 +241,7 @@ This is the inverse calculation of MVLH: find the `theoreticalSampleVaf` where M
 overly optimistic estimates - lower VAFs likely fall below the noise floor where variants are more likely artifacts (e.g. sequencing errors).
 
 Exons are marked in `VariantDetectabilityStatus` with:
-- `WARN` when `LodVaf` fails its threshold (`EXON_VARIANT_LOD` threshold `LOD_VAF`)
+- `WARN` when `LodVaf` fails its threshold
 - `PASS` otherwise
 - `EXCLUDED` when the exon is listed in the exon exclusions file (e.g. exons known to have systematically poor mappability due to repetitive
   sequences)
@@ -328,27 +328,25 @@ Qsee will for example expect the REDUX MS table files at:
 - `redux/TUMOR_1/TUMOR_1.redux.ms_table.tsv.gz`
 - `redux/REFERENCE_1/REFERENCE_1.redux.ms_table.tsv.gz`
 
-### Threshold overrides
+### Custom thresholds
 
-The threshold overrides file can be provided to arg `threshold_overrides_file` to override the default thresholds for each feature.
+Default thresholds are bundled with Qsee in [qsee.default_thresholds.tsv](src/main/resources/thresholds/qsee.default_thresholds.tsv),
+with one threshold value column per sequencing type and mode (e.g. `ILLUMINA_WGS`, `ILLUMINA_TARGETED`). The column is selected using
+args `-sequencing_type` and `-targeted_mode`.
 
-This file has the below format. `NaN` can be provided under column `Threshold` to set no threshold (i.e. always PASS).
+Custom thresholds can be provided to arg `-thresholds_file`, which replaces the default thresholds. This file has the below format.
+`NaN` can be provided under column `ThresholdValue` to set no threshold (i.e. always PASS).
 
 ```
-SampleType  FeatureType    FeatureName        QcStatusType    ComparisonOperator  Threshold
-TUMOR	    SUMMARY_TABLE  MAPPED_PROPORTION  FAIL            LESS_THAN           0.95
-TUMOR       SUMMARY_TABLE  MEAN_COVERAGE      WARN            LESS_THAN           NaN
+FeatureName        SampleType  QcStatusType  ComparisonOperator  ThresholdValue
+MEAN_COVERAGE      TUMOR       WARN          LESS_THAN           NaN
+MAPPED_PROPORTION  TUMOR       FAIL          LESS_THAN           0.95
 ...
 ```
 
-A default thresholds file with the above format can be written using the below command. This file shows all overridable thresholds
-and can be used as a template for customising thresholds.
-
-```
-java -cp qsee.jar com.hartwig.hmftools.qsee.status.DefaultThresholdsWriter \
--output_dir output/ \
-# -targeted_mode ## Add this arg to write default targeted mode thresholds
-```
+The file must contain every threshold in the default thresholds file, each with the same `ComparisonOperator`. Qsee will fail if 
+thresholds are missing, duplicated or unknown. The default thresholds file can be used as a template, keeping one threshold value 
+column renamed to `ThresholdValue`.
 
 ## All arguments
 
@@ -373,11 +371,12 @@ java -cp qsee.jar com.hartwig.hmftools.qsee.status.DefaultThresholdsWriter \
 - `-driver_gene_panel`: Path to driver gene panel
 - `-cohort_percentiles_file`: Path to cohort percentiles file (see [Generating cohort percentiles](#generating-cohort-percentiles))
 - `-exon_exclusions_file`: Path to exon exclusions file (see [Limit of detection of variants per exon](#limit-of-detection-of-variants-per-exon))
+- `-thresholds_file`: Path to custom thresholds file (see [Custom thresholds](#custom-thresholds))
 
 **Other options**
 - `-allow_missing_input`: If provided, Qsee will not fail if input files are missing
 - `-merge_plots`: In multi-sample mode produce a single PDF with all samples.
-- `-sequencing_type`: Can be `ILLUMINA`, `SBX` or `ULTIMA`. Only used to determine base qual bins in BaseQualRecalibrationPrep
+- `-sequencing_type`: Can be `ILLUMINA`, `SBX` or `ULTIMA`. Used to select default thresholds and determine base qual bins in BaseQualRecalibrationPrep
 - `-skip_categories`: A comma separated list of categories to skip prep for. Valid options: BASE_QUAL_RECALIBRATION, COVERAGE_DISTRIBUTION, DISCORDANT_FRAG_FREQ, DUPLICATE_FREQ, FRAG_LENGTH_DISTRIBUTION, GC_BIAS, MISSED_GENE_VARIANT, MS_INDEL_ERROR
 - `-skip_plot`: Write the output files (vis data, QC status) only, without plotting
 - `-lod_min_alt_reads`: Assumed min alt read support needed to detect a variant, used to model MVLH and LoD VAF (default: 3)
