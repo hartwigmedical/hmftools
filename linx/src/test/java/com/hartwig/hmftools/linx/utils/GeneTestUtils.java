@@ -175,7 +175,7 @@ public class GeneTestUtils
     }
 
     public static BreakendGeneData createGeneAnnotation(
-            int svId, boolean isStart, final String geneName, String geneId, byte strand,
+            int svId, boolean isStart, final String geneName, final String geneId, byte strand,
             final String chromosome, int position, int orientation)
     {
         GeneData geneData = new GeneData(geneId, geneName, chromosome, strand, 0, 0, "");
