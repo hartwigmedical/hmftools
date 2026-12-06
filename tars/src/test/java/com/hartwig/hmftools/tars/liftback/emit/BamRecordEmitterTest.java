@@ -7,6 +7,7 @@ import static com.hartwig.hmftools.common.utils.Arrays.reverseArray;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.EMPTY_REF_GENOME;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.TX_CONTIG;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.assertLifted;
+import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.bases;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.mappedRecord;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.primaryRecord;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.resolve;
@@ -19,13 +20,18 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import java.util.ArrayList;
 import java.util.List;
 
+import com.hartwig.hmftools.common.genome.refgenome.RefGenomeInterface;
 import com.hartwig.hmftools.common.genome.region.Orientation;
 import com.hartwig.hmftools.tars.liftback.EnsemblAnnotationIndex;
+import com.hartwig.hmftools.tars.liftback.GenomicAlignmentScorer;
 import com.hartwig.hmftools.tars.liftback.LiftedAlignment;
 import com.hartwig.hmftools.tars.liftback.LiftedRecord;
 import com.hartwig.hmftools.tars.liftback.TarsTestFixtures;
+import com.hartwig.hmftools.tars.liftback.TarsTestFixtures.TestGenome;
+import com.hartwig.hmftools.tars.liftback.merge.SpliceJunctions;
 import com.hartwig.hmftools.tars.liftback.select.AlignmentSelector;
 import com.hartwig.hmftools.tars.liftback.translate.LiftedRecordBuilder;
 
@@ -203,7 +209,7 @@ public class BamRecordEmitterTest
                 .alignments(List.of(
                         new LiftedAlignment(CHR_1, 5000, "100M", 0, false, false, null),
                         new LiftedAlignment(CHR_1, 150, "50M100N50M", 0, true, true, Orientation.FORWARD)))
-                .primaryIndex(1)
+                .chosenIndex(1)
                 .build();
         assertFalse("precondition: swap flips strand to forward", result.negativeStrand());
 
@@ -238,7 +244,7 @@ public class BamRecordEmitterTest
                 .alignments(List.of(
                         new LiftedAlignment(CHR_1, 5000, "100M", 0, false, false, null),
                         new LiftedAlignment(CHR_1, 150, "50M100N50M", 0, true, true, Orientation.FORWARD)))
-                .primaryIndex(1)
+                .chosenIndex(1)
                 .build();
 
         BamRecordEmitter.applyResultToRecord(record, result);
@@ -281,11 +287,17 @@ public class BamRecordEmitterTest
         SAMRecord record = newRecord(TX_CONTIG, 51, "100M");
         record.setAttribute("AS", 100);
         LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(List.of(threeExonContig()));
-        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(List.of(threeExonContig())));
+        EnsemblAnnotationIndex annotationIndex = EnsemblAnnotationIndex.fromContigEntries(List.of(threeExonContig()));
+        AlignmentSelector selector = new AlignmentSelector(annotationIndex);
+        RefGenomeInterface refGenome = new TestGenome().with(CHR_1, 400, 'A').asRefGenome();
+        LiftedRecord lifted = resolve(liftedRecordBuilder, selector, record, refGenome);
+        BamRecordEmitter emitter = new BamRecordEmitter(
+                new SpliceJunctions(annotationIndex, refGenome), new GenomicAlignmentScorer(refGenome), null);
 
-        BamRecordEmitter.applyResultToRecord(record, resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME));
+        List<SAMRecord> emitted = new ArrayList<>();
+        emitter.emit(List.of(record), List.of(lifted), List.of(), List.of(), emitted::add);
 
-        assertEquals(Integer.valueOf(100), record.getIntegerAttribute("AS"));
+        assertEquals(Integer.valueOf(100), emitted.get(0).getIntegerAttribute("AS"));
     }
 
     @Test
@@ -332,5 +344,32 @@ public class BamRecordEmitterTest
         SAMRecord dropped = supplementaryRecord(CHR_1, 250, "30M20S", "stale");
 
         assertNull(BamRecordEmitter.buildSaTag(List.of(primary, dropped), new boolean[] { true, false }, 0));
+    }
+
+    @Test
+    public void testExceedsMappingCap()
+    {
+        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(List.of(threeExonContig()));
+        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(List.of(threeExonContig())));
+
+        SAMRecord clean = mappedRecord("read", TX_CONTIG, 51, "100M");
+        assertFalse(BamRecordEmitter.exceedsMappingCap(clean, resolve(liftedRecordBuilder, selector, clean, EMPTY_REF_GENOME)));
+
+        SAMRecord overCap = mappedRecord("read", CHR_1, 1000, "100M");
+        overCap.setMappingQuality(0);
+        assertTrue(BamRecordEmitter.exceedsMappingCap(overCap, resolve(liftedRecordBuilder, selector, overCap, EMPTY_REF_GENOME)));
+
+        // Transcript hits may collapse to one genomic locus, so the genomic over-cap rule does not apply.
+        SAMRecord txOverCap = mappedRecord("read", TX_CONTIG, 51, "100M");
+        txOverCap.setMappingQuality(0);
+        LiftedRecord txOverCapLifted = resolve(liftedRecordBuilder, selector, txOverCap, EMPTY_REF_GENOME);
+        assertFalse(BamRecordEmitter.exceedsMappingCap(txOverCap, txOverCapLifted));
+
+        SAMRecord multimapper = mappedRecord("read", TX_CONTIG, 51, "100M");
+        multimapper.setMappingQuality(0);
+        multimapper.setAttribute("XA", CHR_1 + ",+5000,100M,0;");
+        multimapper.setReadBases(bases("A".repeat(100)));
+        RefGenomeInterface ref = new TestGenome().with(CHR_1, 5200, 'A').asRefGenome();
+        assertFalse(BamRecordEmitter.exceedsMappingCap(multimapper, resolve(liftedRecordBuilder, selector, multimapper, ref)));
     }
 }

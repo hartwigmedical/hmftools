@@ -5,7 +5,7 @@ import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.assertValidCig
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.junctionIndex;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.primaryRecord;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.secondMateRecord;
-import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.supplementaryConfig;
+import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.supplementaryMerger;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.supplementaryRecord;
 
 import static org.junit.Assert.assertEquals;
@@ -117,7 +117,7 @@ public final class LiftBackScenario
         EnsemblAnnotationIndex annotationIndex = junctionIndex(mAnnotatedIntrons);
 
         AlignmentSelector selector = new AlignmentSelector(mEnsemblAnnotationIndex != null ? mEnsemblAnnotationIndex : annotationIndex);
-        SupplementaryMerger supplementary = new SupplementaryMerger(annotationIndex, ref, supplementaryConfig());
+        SupplementaryMerger supplementary = supplementaryMerger(annotationIndex, ref);
         OverhangGate overhangGate = new OverhangGate(ref);
         GenomicAlignmentScorer alignmentScorer = new GenomicAlignmentScorer(ref);
 

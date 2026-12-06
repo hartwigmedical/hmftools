@@ -1,9 +1,7 @@
 package com.hartwig.hmftools.tars.liftback;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 
 import com.hartwig.hmftools.common.genome.region.Orientation;
 
@@ -11,86 +9,72 @@ import org.jetbrains.annotations.Nullable;
 
 // One record's lift-back result: its placements on the genome, which one is primary, and its MAPQ, see README Steps 0-3.
 public record LiftedRecord(
-        int updatedMapQuality,
-        int primaryIndex,
+        int mapQuality,
+        int chosenIndex,
         List<LiftedAlignment> liftedAlignments)
 {
-    private static final int NO_PRIMARY = -1;
+    private static final int INVALID_INDEX = -1;
+
+    public LiftedRecord
+    {
+        liftedAlignments = List.copyOf(liftedAlignments);
+    }
 
     public static LiftedRecord unmapped()
     {
-        return new LiftedRecord(0, NO_PRIMARY, List.of());
+        return new LiftedRecord(0, INVALID_INDEX, List.of());
     }
 
     public boolean hasPlacement()
     {
-        return primaryIndex >= 0;
+        return chosenIndex >= 0;
     }
 
-    public LiftedAlignment primaryAlignment()
+    public LiftedAlignment chosenAlignment()
     {
-        return liftedAlignments.get(primaryIndex);
+        return liftedAlignments.get(chosenIndex);
     }
 
     public String finalChromosome()
     {
-        return primaryAlignment().liftedPosition().Chromosome;
+        return chosenAlignment().liftedPosition().Chromosome;
     }
 
     public int finalPos()
     {
-        return primaryAlignment().liftedPosition().Position;
+        return chosenAlignment().liftedPosition().Position;
     }
 
     public String finalCigar()
     {
-        return primaryAlignment().liftedCigar();
+        return chosenAlignment().liftedCigar();
     }
 
     public boolean negativeStrand()
     {
-        return !primaryAlignment().forwardStrand();
+        return !chosenAlignment().forwardStrand();
     }
 
     public boolean hasNCigar()
     {
-        return primaryAlignment().cigarHasN();
+        return chosenAlignment().cigarHasN();
     }
 
     @Nullable
     public Orientation transcriptStrand()
     {
-        return primaryAlignment().transcriptStrand();
+        return chosenAlignment().transcriptStrand();
     }
 
     public LiftedRecord withLiftedAlignments(final List<LiftedAlignment> alignments)
     {
-        return new LiftedRecord(updatedMapQuality, primaryIndex, alignments);
+        return new LiftedRecord(mapQuality, chosenIndex, alignments);
     }
 
-    public LiftedRecord withPrimaryAlignment(final LiftedAlignment alignment)
+    public LiftedRecord withChosenAlignment(final LiftedAlignment alignment)
     {
         List<LiftedAlignment> revised = new ArrayList<>(liftedAlignments);
-        revised.set(primaryIndex, alignment);
+        revised.set(chosenIndex, alignment);
         return withLiftedAlignments(revised);
-    }
-
-    @Nullable
-    public String xaTag()
-    {
-        LiftedAlignment primary = primaryAlignment();
-        Set<String> altEntries = new LinkedHashSet<>();
-
-        for(int i = 0; i < liftedAlignments.size(); ++i)
-        {
-            LiftedAlignment alignment = liftedAlignments.get(i);
-            if(i == primaryIndex || alignment.overlaps(primary))
-            {
-                continue;
-            }
-            altEntries.add(alignment.toXaEntry());
-        }
-
-        return altEntries.isEmpty() ? null : String.join("", altEntries);
     }
 }

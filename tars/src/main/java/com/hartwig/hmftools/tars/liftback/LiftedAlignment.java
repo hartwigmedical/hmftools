@@ -30,7 +30,6 @@ public record LiftedAlignment(
         List<Integer> mergedSupplementaryIndices,
         List<ChrBaseRegion> mergedSupplementaryIntrons,
         int mergedSupplementaryMapQuality,
-        List<BaseRegion> alignedBlocks,
         @Nullable Integer genomicScore,
         boolean refAndTxAgree,
         Map<Integer, AlignmentSelector.Selection> supplementaryPicks)
@@ -48,8 +47,7 @@ public record LiftedAlignment(
     {
         this(
                 new BasePosition(liftedChromosome, liftedPos), liftedCigar, numMismatches, fromTxContig, forwardStrand,
-                transcriptStrand, Collections.emptyList(), Collections.emptyList(), -1,
-                alignedBlocks(liftedPos, liftedCigar), null, false, Map.of());
+                transcriptStrand, Collections.emptyList(), Collections.emptyList(), -1, null, false, Map.of());
     }
 
     public LiftedAlignment withLiftedCigar(final int liftedPos, final String liftedCigar)
@@ -58,13 +56,13 @@ public record LiftedAlignment(
                 new BasePosition(liftedPosition.Chromosome, liftedPos), liftedCigar, numMismatches,
                 fromTxContig, forwardStrand, transcriptStrand,
                 mergedSupplementaryIndices, mergedSupplementaryIntrons, mergedSupplementaryMapQuality,
-                alignedBlocks(liftedPos, liftedCigar), null, refAndTxAgree, supplementaryPicks);
+                null, refAndTxAgree, supplementaryPicks);
     }
 
-    private static List<BaseRegion> alignedBlocks(final int liftedPos, final String liftedCigar)
+    public List<BaseRegion> alignedBlocks()
     {
         List<BaseRegion> blocks = new ArrayList<>();
-        int referencePosition = liftedPos;
+        int referencePosition = liftedPosition.Position;
         int blockStart = -1;
         int blockEnd = -1;
 
@@ -107,7 +105,7 @@ public record LiftedAlignment(
                 new BasePosition(liftedPosition.Chromosome, liftedPos), liftedCigar, numMismatches,
                 fromTxContig, forwardStrand, mergedTranscriptStrand,
                 mergedSupplementaryIndices, mergedSupplementaryIntrons, mergedSupplementaryMapQuality,
-                alignedBlocks(liftedPos, liftedCigar), null, refAndTxAgree, supplementaryPicks);
+                null, refAndTxAgree, supplementaryPicks);
     }
 
     public LiftedAlignment withTranscriptStrand(final Orientation transcriptStrand)
@@ -115,7 +113,7 @@ public record LiftedAlignment(
         return new LiftedAlignment(
                 liftedPosition, liftedCigar, numMismatches, fromTxContig, forwardStrand, transcriptStrand,
                 mergedSupplementaryIndices, mergedSupplementaryIntrons, mergedSupplementaryMapQuality,
-                alignedBlocks, genomicScore, refAndTxAgree, supplementaryPicks);
+                genomicScore, refAndTxAgree, supplementaryPicks);
     }
 
     public LiftedAlignment withNumMismatches(final int newNumMismatches)
@@ -123,7 +121,7 @@ public record LiftedAlignment(
         return new LiftedAlignment(
                 liftedPosition, liftedCigar, newNumMismatches, fromTxContig, forwardStrand, transcriptStrand,
                 mergedSupplementaryIndices, mergedSupplementaryIntrons, mergedSupplementaryMapQuality,
-                alignedBlocks, genomicScore, refAndTxAgree, supplementaryPicks);
+                genomicScore, refAndTxAgree, supplementaryPicks);
     }
 
     public LiftedAlignment withGenomicScore(final int genomicScore)
@@ -131,7 +129,7 @@ public record LiftedAlignment(
         return new LiftedAlignment(
                 liftedPosition, liftedCigar, numMismatches, fromTxContig, forwardStrand, transcriptStrand,
                 mergedSupplementaryIndices, mergedSupplementaryIntrons, mergedSupplementaryMapQuality,
-                alignedBlocks, genomicScore, refAndTxAgree, supplementaryPicks);
+                genomicScore, refAndTxAgree, supplementaryPicks);
     }
 
     public LiftedAlignment withRefAndTxAgree()
@@ -139,7 +137,7 @@ public record LiftedAlignment(
         return new LiftedAlignment(
                 liftedPosition, liftedCigar, numMismatches, fromTxContig, forwardStrand, transcriptStrand,
                 mergedSupplementaryIndices, mergedSupplementaryIntrons, mergedSupplementaryMapQuality,
-                alignedBlocks, genomicScore, true, supplementaryPicks);
+                genomicScore, true, supplementaryPicks);
     }
 
     public LiftedAlignment withSupplementaryPicks(final Map<Integer, AlignmentSelector.Selection> supplementaryPicks)
@@ -147,7 +145,7 @@ public record LiftedAlignment(
         return new LiftedAlignment(
                 liftedPosition, liftedCigar, numMismatches, fromTxContig, forwardStrand, transcriptStrand,
                 mergedSupplementaryIndices, mergedSupplementaryIntrons, mergedSupplementaryMapQuality,
-                alignedBlocks, genomicScore, refAndTxAgree, supplementaryPicks);
+                genomicScore, refAndTxAgree, supplementaryPicks);
     }
 
     public boolean hasSupplementaryMerge()
@@ -178,10 +176,11 @@ public record LiftedAlignment(
             return Integer.MAX_VALUE;
         }
 
+        List<BaseRegion> otherBlocks = other.alignedBlocks();
         int closest = Integer.MAX_VALUE;
-        for(BaseRegion block : alignedBlocks)
+        for(BaseRegion block : alignedBlocks())
         {
-            for(BaseRegion otherBlock : other.alignedBlocks)
+            for(BaseRegion otherBlock : otherBlocks)
             {
                 int distance;
                 if(block.start() > otherBlock.end())

@@ -223,19 +223,10 @@ public final class ContigTranslator
                 splicedLength += result.remove(result.size() - 1).getLength();
             }
 
-            int afterDeletions = i + 1;
-            while(afterDeletions < elements.size() && isAbsorbableDeletion(elements.get(afterDeletions)))
+            if(i + 2 < elements.size() && isAbsorbableDeletion(elements.get(i + 1))
+                    && isMatchOrEqualOp(elements.get(i + 2).getOperator()))
             {
-                ++afterDeletions;
-            }
-
-            if(afterDeletions > i + 1 && afterDeletions < elements.size()
-                    && isMatchOrEqualOp(elements.get(afterDeletions).getOperator()))
-            {
-                while(i + 1 < afterDeletions)
-                {
-                    splicedLength += elements.get(++i).getLength();
-                }
+                splicedLength += elements.get(++i).getLength();
             }
 
             result.add(new CigarElement(splicedLength, CigarOperator.N));

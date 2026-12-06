@@ -3,8 +3,8 @@ package com.hartwig.hmftools.tars.liftback.merge;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.bases;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -15,19 +15,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import com.hartwig.hmftools.common.genome.region.Orientation;
-import com.hartwig.hmftools.common.region.BaseRegion;
 import com.hartwig.hmftools.common.region.ChrBaseRegion;
 import com.hartwig.hmftools.common.test.MockRefGenome;
-import com.hartwig.hmftools.tars.common.ContigEntry;
-import com.hartwig.hmftools.tars.liftback.EnsemblAnnotationIndex;
 import com.hartwig.hmftools.tars.liftback.LiftedAlignment;
+import com.hartwig.hmftools.tars.liftback.LiftedRecord;
 import com.hartwig.hmftools.tars.liftback.TarsTestFixtures;
 import com.hartwig.hmftools.tars.liftback.TarsTestFixtures.TestGenome;
-import com.hartwig.hmftools.tars.liftback.merge.SupplementaryMerger.Placement;
-import com.hartwig.hmftools.tars.liftback.merge.SupplementaryMerger.Result;
-import com.hartwig.hmftools.tars.liftback.merge.SupplementaryMerger.SupplementaryRecord;
 
+import org.jetbrains.annotations.Nullable;
 import org.junit.Test;
 
 public class SupplementaryMergerTest
@@ -51,13 +46,22 @@ public class SupplementaryMergerTest
         return new HashSet<>(Arrays.asList(introns));
     }
 
-    private static Placement placement(
+    private static LiftedRead placement(
             final String chrom, final boolean forward, final int readLen, final int primStart,
             final String primCigar, final SupplementaryRecord... supps)
     {
-        return new Placement(
-                chrom, forward, readLen, primStart, primCigar, groupByRecord(supps),
-                Arrays.hashCode(bases("A".repeat(readLen))));
+        List<LiftedRecord> liftedRecords = new ArrayList<>(List.of(new LiftedRecord(
+                0, 0, List.of(new LiftedAlignment(chrom, primStart, primCigar, 0, false, forward, null)))));
+
+        for(SupplementaryRecord supp : groupByRecord(supps))
+        {
+            while(liftedRecords.size() <= supp.recordIndex())
+            {
+                liftedRecords.add(LiftedRecord.unmapped());
+            }
+            liftedRecords.set(supp.recordIndex(), new LiftedRecord(supp.mapQuality(), 0, supp.alignments()));
+        }
+        return new LiftedRead(bases("A".repeat(readLen)), liftedRecords);
     }
 
     // alignments given with the same record index are one supplementary record's own alignment and XA alternates
@@ -89,13 +93,20 @@ public class SupplementaryMergerTest
 
     private SupplementaryMerger defaultMerger(final Set<ChrBaseRegion> annotated)
     {
-        return new SupplementaryMerger(
-                TarsTestFixtures.junctionIndex(annotated), mRefGenome, TarsTestFixtures.supplementaryConfig());
+        return TarsTestFixtures.supplementaryMerger(TarsTestFixtures.junctionIndex(annotated), mRefGenome);
     }
 
-    private static void assertNotMerged(final SupplementaryMerger merger, final Placement placement)
+    private static void assertNotMerged(final SupplementaryMerger merger, final LiftedRead placement)
     {
-        assertFalse(merger.mergeSupplementaries(placement).merged());
+        assertNull(merge(merger, placement));
+    }
+
+    @Nullable
+    private static LiftedAlignment merge(final SupplementaryMerger merger, final LiftedRead read)
+    {
+        List<LiftedAlignment> alignments = new SupplementaryAlignmentResolver(merger)
+                .addMergedAlignments(read.liftedRecords(), read.readBases()).liftedAlignments();
+        return alignments.size() > 1 ? alignments.get(1) : null;
     }
 
     @Test
@@ -105,7 +116,7 @@ public class SupplementaryMergerTest
                 defaultMerger(annotated()),
                 placement(
                         CHR1, true, 100, 1000, "40M10D2M58S",
-                        supp(0, CHR1, true, 2000, "38S62M", 60)));
+                        supp(1, CHR1, true, 2000, "38S62M", 60)));
     }
 
     @Test
@@ -117,32 +128,19 @@ public class SupplementaryMergerTest
         String suppCigar = "94S57M";
 
         ChrBaseRegion annotatedIntron = new ChrBaseRegion(CHR1, 31448462, 31448540);
-        SupplementaryRecord supp = supp(0, CHR1, true, suppStart, suppCigar, 60);
-        Placement cand = placement(CHR1, true, READ_LEN, primStart, primCigar, supp);
+        SupplementaryRecord supp = supp(1, CHR1, true, suppStart, suppCigar, 60);
+        LiftedRead cand = placement(CHR1, true, READ_LEN, primStart, primCigar, supp);
 
-        Result result = defaultMerger(annotated(annotatedIntron)).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(annotated(annotatedIntron)), cand);
 
-        assertTrue(result.merged());
-        assertEquals("94M79N57M", result.mergedCigar());
-        assertEquals(primStart, result.mergedStart());
-        assertEquals(1, result.absorbedSupplementaryIndices().size());
-        assertEquals(Integer.valueOf(0), result.absorbedSupplementaryIndices().get(0));
-        assertEquals(1, result.introducedIntrons().size());
-        assertEquals(annotatedIntron, result.introducedIntrons().get(0));
-        assertEquals(1, result.absorbedSupplementaryIndices().size());
-    }
-
-    @Test
-    public void testSpliceStrandComesFromTheAnnotation()
-    {
-        EnsemblAnnotationIndex annotation = EnsemblAnnotationIndex.fromContigEntries(List.of(
-                ContigEntry.annotationOnly(
-                        "g", "gn", "tn", CHR1, -1,
-                        List.of(new BaseRegion(100, 199), new BaseRegion(300, 399)))));
-        SupplementaryMerger annotatedMerger = new SupplementaryMerger(
-                annotation, mRefGenome, TarsTestFixtures.supplementaryConfig());
-
-        assertEquals(Orientation.REVERSE, annotatedMerger.spliceStrand(CHR1, 150, "50M100N50M"));
+        assertNotNull(merged);
+        assertEquals("94M79N57M", merged.liftedCigar());
+        assertEquals(primStart, merged.liftedPosition().Position);
+        assertEquals(1, merged.mergedSupplementaryIndices().size());
+        assertEquals(Integer.valueOf(1), merged.mergedSupplementaryIndices().get(0));
+        assertEquals(1, merged.mergedSupplementaryIntrons().size());
+        assertEquals(annotatedIntron, merged.mergedSupplementaryIntrons().get(0));
+        assertEquals(1, merged.mergedSupplementaryIndices().size());
     }
 
     @Test
@@ -154,15 +152,15 @@ public class SupplementaryMergerTest
         String suppCigar = "99S52M";
 
         ChrBaseRegion annotatedIntron = new ChrBaseRegion(CHR1, 1051370, 1051525);
-        SupplementaryRecord supp = supp(0, CHR1, true, suppStart, suppCigar, 60);
-        Placement cand = placement(CHR1, true, READ_LEN, primStart, primCigar, supp);
+        SupplementaryRecord supp = supp(1, CHR1, true, suppStart, suppCigar, 60);
+        LiftedRead cand = placement(CHR1, true, READ_LEN, primStart, primCigar, supp);
 
-        Result result = defaultMerger(annotated(annotatedIntron)).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(annotated(annotatedIntron)), cand);
 
-        assertTrue(result.merged());
-        assertEquals("100M156N51M", result.mergedCigar());
-        assertEquals(primStart, result.mergedStart());
-        assertEquals(annotatedIntron, result.introducedIntrons().get(0));
+        assertNotNull(merged);
+        assertEquals("100M156N51M", merged.liftedCigar());
+        assertEquals(primStart, merged.liftedPosition().Position);
+        assertEquals(annotatedIntron, merged.mergedSupplementaryIntrons().get(0));
     }
 
     @Test
@@ -174,14 +172,14 @@ public class SupplementaryMergerTest
         String primCigar = "57S94M";
 
         ChrBaseRegion intron = new ChrBaseRegion(CHR1, 31448425, 31448540);
-        SupplementaryRecord supp = supp(0, CHR1, true, suppStart, suppCigar, 60);
-        Placement cand = placement(CHR1, true, READ_LEN, primStart, primCigar, supp);
+        SupplementaryRecord supp = supp(1, CHR1, true, suppStart, suppCigar, 60);
+        LiftedRead cand = placement(CHR1, true, READ_LEN, primStart, primCigar, supp);
 
-        Result result = defaultMerger(annotated(intron)).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(annotated(intron)), cand);
 
-        assertTrue(result.merged());
-        assertEquals("57M116N94M", result.mergedCigar());
-        assertEquals(suppStart, result.mergedStart());
+        assertNotNull(merged);
+        assertEquals("57M116N94M", merged.liftedCigar());
+        assertEquals(suppStart, merged.liftedPosition().Position);
     }
 
     @Test
@@ -198,18 +196,18 @@ public class SupplementaryMergerTest
                 new ChrBaseRegion(CHR1, 1050, 1999),
                 new ChrBaseRegion(CHR1, 2060, 2999));
 
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, READ_LEN, primStart, primCigar,
-                supp(0, CHR1, true, suppMidStart, suppMidCigar, 60),
-                supp(1, CHR1, true, suppLastStart, suppLastCigar, 60));
+                supp(1, CHR1, true, suppMidStart, suppMidCigar, 60),
+                supp(2, CHR1, true, suppLastStart, suppLastCigar, 60));
 
-        Result result = defaultMerger(set).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(set), cand);
 
-        assertTrue(result.merged());
-        assertEquals("50M950N60M41S", result.mergedCigar());
-        assertEquals(primStart, result.mergedStart());
-        assertEquals(List.of(0), result.absorbedSupplementaryIndices());
-        assertEquals(List.of(new ChrBaseRegion(CHR1, 1050, 1999)), result.introducedIntrons());
+        assertNotNull(merged);
+        assertEquals("50M950N60M41S", merged.liftedCigar());
+        assertEquals(primStart, merged.liftedPosition().Position);
+        assertEquals(List.of(1), merged.mergedSupplementaryIndices());
+        assertEquals(List.of(new ChrBaseRegion(CHR1, 1050, 1999)), merged.mergedSupplementaryIntrons());
     }
 
     @Test
@@ -222,14 +220,14 @@ public class SupplementaryMergerTest
 
         Set<ChrBaseRegion> set = annotated(new ChrBaseRegion(CHR1, 1290, 1499));
 
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, READ_LEN, primStart, primCigar,
-                supp(0, CHR1, true, suppStart, suppCigar, 60));
+                supp(1, CHR1, true, suppStart, suppCigar, 60));
 
-        Result result = defaultMerger(set).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(set), cand);
 
-        assertTrue(result.merged());
-        assertEquals("50M200N40M210N61M", result.mergedCigar());
+        assertNotNull(merged);
+        assertEquals("50M200N40M210N61M", merged.liftedCigar());
     }
 
     @Test
@@ -241,7 +239,7 @@ public class SupplementaryMergerTest
                 merger,
                 placement(
                         CHR1, true, READ_LEN, 1000, "151M",
-                        supp(0, CHR1, true, 2000, "90S61M", 60)));
+                        supp(1, CHR1, true, 2000, "90S61M", 60)));
     }
 
     @Test
@@ -253,7 +251,7 @@ public class SupplementaryMergerTest
                 merger,
                 placement(
                         CHR1, true, READ_LEN, 1001, "94M57S",
-                        supp(0, CHR2, true, 1500, "90S61M", 60)));
+                        supp(1, CHR2, true, 1500, "90S61M", 60)));
     }
 
     @Test
@@ -265,7 +263,7 @@ public class SupplementaryMergerTest
                 merger,
                 placement(
                         CHR1, true, READ_LEN, 1001, "94M57S",
-                        supp(0, CHR1, false, 1500, "90S61M", 60)));
+                        supp(1, CHR1, false, 1500, "90S61M", 60)));
     }
 
     @Test
@@ -277,7 +275,7 @@ public class SupplementaryMergerTest
                 merger,
                 placement(
                         CHR1, true, READ_LEN, 1000, "94M57S",
-                        supp(0, CHR1, true, 1100, "94S57M", 60)));
+                        supp(1, CHR1, true, 1100, "94S57M", 60)));
     }
 
     @Test
@@ -289,50 +287,48 @@ public class SupplementaryMergerTest
                 merger,
                 placement(
                         CHR1, true, READ_LEN, 1000, "94M57S",
-                        supp(0, CHR1, true, 2_001_095, "94S57M", 60)));
+                        supp(1, CHR1, true, 2_001_095, "94S57M", 60)));
     }
 
     @Test
     public void testShortPrimaryAnchorNowMerges()
     {
         ChrBaseRegion intron = new ChrBaseRegion(CHR1, 1002, 1099);
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, READ_LEN, 1000, "2M149S",
-                supp(0, CHR1, true, 1100, "2S149M", 60));
+                supp(1, CHR1, true, 1100, "2S149M", 60));
 
-        Result result = defaultMerger(annotated(intron)).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(annotated(intron)), cand);
 
-        assertTrue(result.merged());
-        assertEquals("2M98N149M", result.mergedCigar());
+        assertNotNull(merged);
+        assertEquals("2M98N149M", merged.liftedCigar());
     }
 
     @Test
     public void testShortSuppAnchorNowMerges()
     {
         ChrBaseRegion intron = new ChrBaseRegion(CHR1, 1050, 1099);
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, 50, 1000, "49M1S",
-                supp(0, CHR1, true, 1100, "49S1M", 60));
+                supp(1, CHR1, true, 1100, "49S1M", 60));
 
-        Result result = defaultMerger(annotated(intron)).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(annotated(intron)), cand);
 
-        assertTrue(result.merged());
-        assertEquals("49M51N1M", result.mergedCigar());
+        assertNotNull(merged);
+        assertEquals("49M51N1M", merged.liftedCigar());
     }
 
     @Test
     public void testAcceptNovelJunction()
     {
-        SupplementaryConfig perm = new SupplementaryConfig(21, 1_000_000, 0);
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, READ_LEN, 1000, "94M57S",
-                supp(0, CHR1, true, 1200, "94S57M", 60));
+                supp(1, CHR1, true, 1200, "94S57M", 60));
 
-        Result result = new SupplementaryMerger(
-                TarsTestFixtures.junctionIndex(Collections.emptySet()), mRefGenome, perm).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(annotated()), cand);
 
-        assertTrue(result.merged());
-        assertEquals("94M106N57M", result.mergedCigar());
+        assertNotNull(merged);
+        assertEquals("94M106N57M", merged.liftedCigar());
     }
 
     @Test
@@ -347,7 +343,7 @@ public class SupplementaryMergerTest
                 merger,
                 placement(
                         CHR1, true, READ_LEN, 1000, "90M4I57S",
-                        supp(0, CHR1, true, 1200, "94S57M", 60)));
+                        supp(1, CHR1, true, 1200, "94S57M", 60)));
     }
 
     @Test
@@ -362,7 +358,7 @@ public class SupplementaryMergerTest
                 merger,
                 placement(
                         CHR1, true, READ_LEN, 1001, "94M57S",
-                        supp(0, CHR1, true, 1500, "80S71M", 60)));
+                        supp(1, CHR1, true, 1500, "80S71M", 60)));
     }
 
     @Test
@@ -377,7 +373,7 @@ public class SupplementaryMergerTest
                 merger,
                 placement(
                         CHR1, true, READ_LEN, 1001, "94M57S",
-                        supp(0, CHR1, true, 1500, "110S41M", 60)));
+                        supp(1, CHR1, true, 1500, "110S41M", 60)));
     }
 
     @Test
@@ -392,7 +388,7 @@ public class SupplementaryMergerTest
                 merger,
                 placement(
                         CHR1, true, READ_LEN, 1001, "94M57S",
-                        supp(0, CHR1, true, 1080, "94S57M", 60)));
+                        supp(1, CHR1, true, 1080, "94S57M", 60)));
     }
 
     @Test
@@ -407,79 +403,77 @@ public class SupplementaryMergerTest
                 merger,
                 placement(
                         CHR1, true, READ_LEN, 1000, "94M57S",
-                        supp(0, CHR1, true, 1200, "61M90S", 60)));
+                        supp(1, CHR1, true, 1200, "61M90S", 60)));
     }
 
     @Test
     public void testPrimaryBothSidesClippedRightExtendAccepted()
     {
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, READ_LEN, 1001, "5S90M56S",
-                supp(0, CHR1, true, 1500, "95S56M", 60));
+                supp(1, CHR1, true, 1500, "95S56M", 60));
 
-        Result result = defaultMerger(annotated()).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(annotated()), cand);
 
-        assertTrue(result.merged());
-        assertEquals("5S90M409N56M", result.mergedCigar());
-        assertEquals(1001, result.mergedStart());
+        assertNotNull(merged);
+        assertEquals("5S90M409N56M", merged.liftedCigar());
+        assertEquals(1001, merged.liftedPosition().Position);
     }
 
     @Test
     public void testPrimaryBothSidesClippedLeftExtendAccepted()
     {
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, READ_LEN, 1001, "5S90M56S",
-                supp(0, CHR1, true, 500, "5M146S", 60));
+                supp(1, CHR1, true, 500, "5M146S", 60));
 
-        Result result = defaultMerger(annotated()).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(annotated()), cand);
 
-        assertTrue(result.merged());
-        assertEquals("5M496N90M56S", result.mergedCigar());
-        assertEquals(500, result.mergedStart());
+        assertNotNull(merged);
+        assertEquals("5M496N90M56S", merged.liftedCigar());
+        assertEquals(500, merged.liftedPosition().Position);
     }
 
     @Test
     public void testPrimaryBothSidesClippedChainMergesBothSupps()
     {
-        SupplementaryRecord right = supp(0, CHR1, true, 1500, "95S56M", 60);
-        SupplementaryRecord left = supp(1, CHR1, true, 500, "5M146S", 60);
-        Placement cand = new Placement(
-                CHR1, true, READ_LEN, 1001, "5S90M56S",
-                Arrays.asList(right, left), Arrays.hashCode(bases("A".repeat(READ_LEN))));
+        SupplementaryRecord right = supp(1, CHR1, true, 1500, "95S56M", 60);
+        SupplementaryRecord left = supp(2, CHR1, true, 500, "5M146S", 60);
+        LiftedRead cand = placement(CHR1, true, READ_LEN, 1001, "5S90M56S", right, left);
 
-        Result result = defaultMerger(annotated()).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(annotated()), cand);
 
-        assertTrue(result.merged());
-        assertEquals("5M496N90M409N56M", result.mergedCigar());
-        assertEquals(500, result.mergedStart());
-        assertEquals(2, result.absorbedSupplementaryIndices().size());
+        assertNotNull(merged);
+        assertEquals("5M496N90M409N56M", merged.liftedCigar());
+        assertEquals(500, merged.liftedPosition().Position);
+        assertEquals(2, merged.mergedSupplementaryIndices().size());
     }
 
     @Test
     public void testMultipleSuppsInReachSkipsMerge()
     {
         ChrBaseRegion intron = new ChrBaseRegion(CHR1, 1095, 1499);
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, READ_LEN, 1001, "94M57S",
-                supp(0, CHR1, true, 1500, "94S57M", 60),
-                supp(1, CHR1, true, 1500, "94S57M", 60));
+                supp(1, CHR1, true, 1500, "94S57M", 60),
+                supp(2, CHR1, true, 1500, "94S57M", 60));
 
-        Result result = defaultMerger(annotated(intron)).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(annotated(intron)), cand);
 
-        assertFalse(result.merged());
+        assertNull(merged);
     }
 
     @Test
     public void testPrimaryMapQualityZeroStillMerges()
     {
         ChrBaseRegion intron = new ChrBaseRegion(CHR1, 31448462, 31448540);
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, READ_LEN, 31448368, "94M57S",
-                supp(0, CHR1, true, 31448541, "94S57M", 60));
+                supp(1, CHR1, true, 31448541, "94S57M", 60));
 
-        Result result = defaultMerger(annotated(intron)).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(annotated(intron)), cand);
 
-        assertTrue(result.merged());
+        assertNotNull(merged);
     }
 
     @Test
@@ -487,101 +481,101 @@ public class SupplementaryMergerTest
     {
         ChrBaseRegion intron1 = new ChrBaseRegion(CHR1, 1095, 1499);
         ChrBaseRegion intron2 = new ChrBaseRegion(CHR1, 1095, 1799);
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, READ_LEN, 1001, "94M57S",
-                supp(0, CHR1, true, 1500, "94S57M", 60),
-                supp(1, CHR1, true, 1800, "94S57M", 60));
+                supp(1, CHR1, true, 1500, "94S57M", 60),
+                supp(2, CHR1, true, 1800, "94S57M", 60));
 
-        Result result = defaultMerger(annotated(intron1, intron2)).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(annotated(intron1, intron2)), cand);
 
-        assertFalse(result.merged());
+        assertNull(merged);
     }
 
     @Test
     public void testDeletionPreferredOverCloserDuplication()
     {
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, READ_LEN, 1001, "94M57S",
-                supp(0, CHR1, true, 900, "94S57M", 0),
-                supp(0, CHR1, true, 1500, "94S57M", 0));
+                supp(1, CHR1, true, 900, "94S57M", 0),
+                supp(1, CHR1, true, 1500, "94S57M", 0));
 
-        Result result = defaultMerger(annotated()).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(annotated()), cand);
 
-        assertTrue(result.merged());
-        assertEquals("94M405N57M", result.mergedCigar());
-        assertEquals(List.of(0), result.absorbedSupplementaryIndices());
+        assertNotNull(merged);
+        assertEquals("94M405N57M", merged.liftedCigar());
+        assertEquals(List.of(1), merged.mergedSupplementaryIndices());
     }
 
     @Test
     public void testShortestDeletionWinsAcrossBothSides()
     {
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, READ_LEN, 1001, "5S90M56S",
-                supp(0, CHR1, true, 1500, "95S56M", 60),
-                supp(0, CHR1, true, 502, "5M146S", 60));
+                supp(1, CHR1, true, 1500, "95S56M", 60),
+                supp(1, CHR1, true, 502, "5M146S", 60));
 
-        Result result = defaultMerger(annotated()).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(annotated()), cand);
 
-        assertTrue(result.merged());
-        assertEquals("5S90M409N56M", result.mergedCigar());
+        assertNotNull(merged);
+        assertEquals("5S90M409N56M", merged.liftedCigar());
     }
 
     @Test
     public void testAlternativePlacementsOfAbsorbedSupplementaryCannotBeReused()
     {
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, READ_LEN, 1001, "5S90M56S",
-                supp(0, CHR1, true, 1500, "95S56M", 60),
-                supp(0, CHR1, true, 500, "5M146S", 60));
+                supp(1, CHR1, true, 1500, "95S56M", 60),
+                supp(1, CHR1, true, 500, "5M146S", 60));
 
-        Result result = defaultMerger(annotated()).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(annotated()), cand);
 
-        assertTrue(result.merged());
-        assertEquals("5S90M409N56M", result.mergedCigar());
-        assertEquals(1, result.absorbedSupplementaryIndices().size());
-        assertEquals(List.of(0), result.absorbedSupplementaryIndices());
+        assertNotNull(merged);
+        assertEquals("5S90M409N56M", merged.liftedCigar());
+        assertEquals(1, merged.mergedSupplementaryIndices().size());
+        assertEquals(List.of(1), merged.mergedSupplementaryIndices());
     }
 
     @Test
     public void testMergeWhenSuppMapQualityZero()
     {
         ChrBaseRegion intron = new ChrBaseRegion(CHR1, 1095, 1499);
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, READ_LEN, 1001, "94M57S",
-                supp(0, CHR1, true, 1500, "94S57M", 0));
+                supp(1, CHR1, true, 1500, "94S57M", 0));
 
-        Result result = defaultMerger(annotated(intron)).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(annotated(intron)), cand);
 
-        assertTrue(result.merged());
+        assertNotNull(merged);
     }
 
     @Test
     public void testShortReadLength()
     {
         ChrBaseRegion intron = new ChrBaseRegion(CHR1, 1031, 1130);
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, 50, 1001, "30M20S",
-                supp(0, CHR1, true, 1131, "30S20M", 60));
+                supp(1, CHR1, true, 1131, "30S20M", 60));
 
-        Result result = defaultMerger(annotated(intron)).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(annotated(intron)), cand);
 
-        assertTrue(result.merged());
-        assertEquals("30M100N20M", result.mergedCigar());
+        assertNotNull(merged);
+        assertEquals("30M100N20M", merged.liftedCigar());
     }
 
     @Test
     public void testComplementaryCigarsMergeAtExpectedJunction()
     {
         ChrBaseRegion annotatedIntron = new ChrBaseRegion(CHR1, 31448462, 31448539);
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, READ_LEN, 31448368, "94M57S",
-                supp(0, CHR1, true, 31448540, "94S57M", 60));
+                supp(1, CHR1, true, 31448540, "94S57M", 60));
 
-        Result result = defaultMerger(annotated(annotatedIntron)).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(annotated(annotatedIntron)), cand);
 
-        assertTrue(result.merged());
-        assertEquals("94M78N57M", result.mergedCigar());
-        assertEquals(31448368, result.mergedStart());
+        assertNotNull(merged);
+        assertEquals("94M78N57M", merged.liftedCigar());
+        assertEquals(31448368, merged.liftedPosition().Position);
     }
 
     @Test
@@ -589,45 +583,45 @@ public class SupplementaryMergerTest
     {
         String chr5 = "chr5";
         ChrBaseRegion annotatedIntron = new ChrBaseRegion(chr5, 34937692, 34938857);
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 chr5, true, READ_LEN, 34938856, "59S92M",
-                supp(0, chr5, true, 34937631, "61M90S", 60));
+                supp(1, chr5, true, 34937631, "61M90S", 60));
 
-        Result result = defaultMerger(annotated(annotatedIntron)).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(annotated(annotatedIntron)), cand);
 
-        assertTrue(result.merged());
-        assertEquals("61M1166N90M", result.mergedCigar());
-        assertEquals(34937631, result.mergedStart());
+        assertNotNull(merged);
+        assertEquals("61M1166N90M", merged.liftedCigar());
+        assertEquals(34937631, merged.liftedPosition().Position);
     }
 
     @Test
     public void testOverlapWithinTolerancePlacesJunctionOnAnnotated()
     {
         ChrBaseRegion annotated = new ChrBaseRegion(CHR1, 1095, 1503);
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, 151, 1001, "94M57S",
-                supp(0, CHR1, true, 1500, "90S61M", 60));
+                supp(1, CHR1, true, 1500, "90S61M", 60));
 
-        Result result = defaultMerger(annotated(annotated)).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(annotated(annotated)), cand);
 
-        assertTrue(result.merged());
-        assertEquals("94M409N57M", result.mergedCigar());
-        assertEquals(1001, result.mergedStart());
-        assertEquals(annotated, result.introducedIntrons().get(0));
+        assertNotNull(merged);
+        assertEquals("94M409N57M", merged.liftedCigar());
+        assertEquals(1001, merged.liftedPosition().Position);
+        assertEquals(annotated, merged.mergedSupplementaryIntrons().get(0));
     }
 
     @Test
     public void testOverlapWithinTolerancePlacesJunctionOnAnnotatedAtTrustSuppEnd()
     {
         ChrBaseRegion annotated = new ChrBaseRegion(CHR1, 1092, 1497);
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, 151, 1000, "94M57S",
-                supp(0, CHR1, true, 1498, "92S59M", 60));
+                supp(1, CHR1, true, 1498, "92S59M", 60));
 
-        Result result = defaultMerger(annotated(annotated)).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(annotated(annotated)), cand);
 
-        assertTrue(result.merged());
-        assertEquals("92M406N59M", result.mergedCigar());
+        assertNotNull(merged);
+        assertEquals("92M406N59M", merged.liftedCigar());
     }
 
     @Test
@@ -635,47 +629,46 @@ public class SupplementaryMergerTest
     {
         ChrBaseRegion trustPrimary = new ChrBaseRegion(CHR1, 1095, 1499);
         ChrBaseRegion trustSupp = new ChrBaseRegion(CHR1, 1093, 1497);
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, 151, 1001, "94M57S",
-                supp(0, CHR1, true, 1498, "92S59M", 60));
+                supp(1, CHR1, true, 1498, "92S59M", 60));
 
-        Result result = defaultMerger(annotated(trustPrimary, trustSupp)).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(annotated(trustPrimary, trustSupp)), cand);
 
-        assertTrue(result.merged());
-        assertEquals("94M405N57M", result.mergedCigar());
-        assertEquals(trustPrimary, result.introducedIntrons().get(0));
+        assertNotNull(merged);
+        assertEquals("94M405N57M", merged.liftedCigar());
+        assertEquals(trustPrimary, merged.mergedSupplementaryIntrons().get(0));
     }
 
     @Test
     public void testOverlapExceedsToleranceRejected()
     {
         ChrBaseRegion annotated = new ChrBaseRegion(CHR1, 1095, 1499);
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, 151, 1001, "94M57S",
-                supp(0, CHR1, true, 1500, "88S63M", 60));
+                supp(1, CHR1, true, 1500, "88S63M", 60));
 
-        Result result = defaultMerger(annotated(annotated)).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(annotated(annotated)), cand);
 
-        assertFalse(result.merged());
+        assertNull(merged);
     }
 
     @Test
     public void testNoAnnotatedPositionWithDefaultsFallsBackToMidpoint()
     {
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, 151, 1001, "94M57S",
-                supp(0, CHR1, true, 1500, "92S59M", 60));
+                supp(1, CHR1, true, 1500, "92S59M", 60));
 
-        Result result = defaultMerger(annotated()).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(annotated()), cand);
 
-        assertTrue(result.merged());
-        assertEquals("93M407N58M", result.mergedCigar());
+        assertNotNull(merged);
+        assertEquals("93M407N58M", merged.liftedCigar());
     }
 
     private static SupplementaryMerger mergerWithRef(final Set<ChrBaseRegion> annotated, final TestGenome genome)
     {
-        return new SupplementaryMerger(
-                TarsTestFixtures.junctionIndex(annotated), genome.asRefGenome(), TarsTestFixtures.supplementaryConfig());
+        return TarsTestFixtures.supplementaryMerger(TarsTestFixtures.junctionIndex(annotated), genome.asRefGenome());
     }
 
     private static TestGenome refWithCanonicalIntron(final int chromLen, final int intronStart, final int intronEnd)
@@ -687,16 +680,16 @@ public class SupplementaryMergerTest
     @Test
     public void testMotifScanPicksCanonicalGTagWhenUnannotated()
     {
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, 151, 1001, "94M57S",
-                supp(0, CHR1, true, 1500, "94S57M", 60));
+                supp(1, CHR1, true, 1500, "94S57M", 60));
 
-        Result result = mergerWithRef(
-                Collections.emptySet(), refWithCanonicalIntron(2000, 1095, 1499)).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(mergerWithRef(
+                Collections.emptySet(), refWithCanonicalIntron(2000, 1095, 1499)), cand);
 
-        assertTrue(result.merged());
-        assertEquals("94M405N57M", result.mergedCigar());
-        assertEquals(new ChrBaseRegion(CHR1, 1095, 1499), result.introducedIntrons().get(0));
+        assertNotNull(merged);
+        assertEquals("94M405N57M", merged.liftedCigar());
+        assertEquals(new ChrBaseRegion(CHR1, 1095, 1499), merged.mergedSupplementaryIntrons().get(0));
     }
 
     @Test
@@ -706,15 +699,15 @@ public class SupplementaryMergerTest
         TestGenome genome = new TestGenome().with(CHR1, 2000, 'N')
                 .set(CHR1, 1093, "GT").set(CHR1, 1496, "AG");
 
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, 151, 1001, "94M57S",
-                supp(0, CHR1, true, 1498, "92S59M", 60));
+                supp(1, CHR1, true, 1498, "92S59M", 60));
 
-        Result result = mergerWithRef(annotated(annotated), genome).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(mergerWithRef(annotated(annotated), genome), cand);
 
-        assertTrue(result.merged());
-        assertEquals("94M405N57M", result.mergedCigar());
-        assertEquals(annotated, result.introducedIntrons().get(0));
+        assertNotNull(merged);
+        assertEquals("94M405N57M", merged.liftedCigar());
+        assertEquals(annotated, merged.mergedSupplementaryIntrons().get(0));
     }
 
     @Test
@@ -724,15 +717,15 @@ public class SupplementaryMergerTest
                 .set(CHR1, 1095, "GC").set(CHR1, 1498, "AG")
                 .set(CHR1, 1093, "GT").set(CHR1, 1496, "AG");
 
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, 151, 1001, "94M57S",
-                supp(0, CHR1, true, 1498, "92S59M", 60));
+                supp(1, CHR1, true, 1498, "92S59M", 60));
 
-        Result result = mergerWithRef(Collections.emptySet(), genome).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(mergerWithRef(Collections.emptySet(), genome), cand);
 
-        assertTrue(result.merged());
-        assertEquals("92M405N59M", result.mergedCigar());
-        assertEquals(new ChrBaseRegion(CHR1, 1093, 1497), result.introducedIntrons().get(0));
+        assertNotNull(merged);
+        assertEquals("92M405N59M", merged.liftedCigar());
+        assertEquals(new ChrBaseRegion(CHR1, 1093, 1497), merged.mergedSupplementaryIntrons().get(0));
     }
 
     @Test
@@ -741,28 +734,28 @@ public class SupplementaryMergerTest
         TestGenome genome = new TestGenome().with(CHR1, 2000, 'N')
                 .set(CHR1, 1095, "CT").set(CHR1, 1498, "AC");
 
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, 151, 1001, "94M57S",
-                supp(0, CHR1, true, 1500, "94S57M", 60));
+                supp(1, CHR1, true, 1500, "94S57M", 60));
 
-        Result result = mergerWithRef(Collections.emptySet(), genome).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(mergerWithRef(Collections.emptySet(), genome), cand);
 
-        assertTrue(result.merged());
-        assertEquals("94M405N57M", result.mergedCigar());
+        assertNotNull(merged);
+        assertEquals("94M405N57M", merged.liftedCigar());
     }
 
     @Test
     public void testMotifScanIgnoredWhenNoMotifAndNoAnnotated()
     {
         TestGenome genome = new TestGenome().with(CHR1, 2000, 'N');
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, 151, 1001, "94M57S",
-                supp(0, CHR1, true, 1500, "94S57M", 60));
+                supp(1, CHR1, true, 1500, "94S57M", 60));
 
-        Result result = mergerWithRef(Collections.emptySet(), genome).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(mergerWithRef(Collections.emptySet(), genome), cand);
 
-        assertTrue(result.merged());
-        assertEquals("94M405N57M", result.mergedCigar());
+        assertNotNull(merged);
+        assertEquals("94M405N57M", merged.liftedCigar());
     }
 
     @Test
@@ -771,55 +764,150 @@ public class SupplementaryMergerTest
         TestGenome genome = new TestGenome().with(CHR1, 2000, 'N')
                 .set(CHR1, 1058, "GT").set(CHR1, 1498, "AG");
 
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, 151, 1500, "57S94M",
-                supp(0, CHR1, true, 1001, "57M94S", 60));
+                supp(1, CHR1, true, 1001, "57M94S", 60));
 
-        Result result = mergerWithRef(Collections.emptySet(), genome).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(mergerWithRef(Collections.emptySet(), genome), cand);
 
-        assertTrue(result.merged());
-        assertEquals("57M442N94M", result.mergedCigar());
+        assertNotNull(merged);
+        assertEquals("57M442N94M", merged.liftedCigar());
     }
 
     @Test
     public void testSuppWithInternalNBeforePrimaryClampedToItsFirstBlock()
     {
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, 151, 2000, "57S94M",
-                supp(0, CHR1, true, 1000, "57M943N94M", 60));
+                supp(1, CHR1, true, 1000, "57M943N94M", 60));
 
-        Result result = defaultMerger(annotated(new ChrBaseRegion(CHR1, 1057, 1999))).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(annotated(new ChrBaseRegion(CHR1, 1057, 1999))), cand);
 
-        assertTrue(result.merged());
-        assertEquals("57M943N94M", result.mergedCigar());
-        assertEquals(1000, result.mergedStart());
-        assertEquals(new ChrBaseRegion(CHR1, 1057, 1999), result.introducedIntrons().get(0));
+        assertNotNull(merged);
+        assertEquals("57M943N94M", merged.liftedCigar());
+        assertEquals(1000, merged.liftedPosition().Position);
+        assertEquals(new ChrBaseRegion(CHR1, 1057, 1999), merged.mergedSupplementaryIntrons().get(0));
     }
 
     @Test
     public void testSuppWithInternalNPastPrimaryClampedToItsLastBlock()
     {
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, 151, 1000, "94M57S",
-                supp(0, CHR1, true, 1000, "94M943N57M", 60));
+                supp(1, CHR1, true, 1000, "94M943N57M", 60));
 
-        Result result = defaultMerger(annotated(new ChrBaseRegion(CHR1, 1094, 2036))).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(annotated(new ChrBaseRegion(CHR1, 1094, 2036))), cand);
 
-        assertTrue(result.merged());
-        assertEquals("94M943N57M", result.mergedCigar());
-        assertEquals(1000, result.mergedStart());
-        assertEquals(new ChrBaseRegion(CHR1, 1094, 2036), result.introducedIntrons().get(0));
+        assertNotNull(merged);
+        assertEquals("94M943N57M", merged.liftedCigar());
+        assertEquals(1000, merged.liftedPosition().Position);
+        assertEquals(new ChrBaseRegion(CHR1, 1094, 2036), merged.mergedSupplementaryIntrons().get(0));
     }
 
     @Test
     public void testSuppWithInternalNInsidePrimarySpanNotClamped()
     {
-        Placement cand = placement(
+        LiftedRead cand = placement(
                 CHR1, true, 151, 900, "151M",
-                supp(0, CHR1, true, 1000, "57M20N94M", 60));
+                supp(1, CHR1, true, 1000, "57M20N94M", 60));
 
-        Result result = defaultMerger(annotated()).mergeSupplementaries(cand);
+        LiftedAlignment merged = merge(defaultMerger(annotated()), cand);
 
-        assertFalse(result.merged());
+        assertNull(merged);
+    }
+
+    @Test
+    public void testSupplementaryAlignmentSelectionOrder()
+    {
+        LiftedAlignment deletion = alignment(CHR1, true, 1800);
+        LiftedAlignment duplication = alignment(CHR1, true, 900);
+        LiftedAlignment inversion = alignment(CHR1, false, 1200);
+        LiftedAlignment translocation = alignment(CHR2, true, 1010);
+
+        assertEquals(
+                List.of(deletion),
+                pickedFor(true, record(1, 0, translocation, inversion, duplication, deletion)));
+    }
+
+    @Test
+    public void testShortestSupplementaryAlignmentWithinType()
+    {
+        LiftedAlignment longDuplication = alignment(CHR1, true, 500);
+        LiftedAlignment shortDuplication = alignment(CHR1, true, 900);
+        LiftedAlignment longInversion = alignment(CHR1, false, 1800);
+        LiftedAlignment shortInversion = alignment(CHR1, false, 1200);
+
+        assertEquals(
+                List.of(shortDuplication, shortInversion),
+                pickedFor(true, record(1, 0, longDuplication, shortDuplication), record(2, 0, longInversion, shortInversion)));
+    }
+
+    @Test
+    public void testPositiveMapQualityKeepsSupplementaryMainAlignment()
+    {
+        LiftedAlignment main = alignment(CHR2, true, 1010);
+        LiftedAlignment deletion = alignment(CHR1, true, 1800);
+
+        assertEquals(List.of(main), pickedFor(true, record(1, 20, main, deletion)));
+    }
+
+    @Test
+    public void testSupplementaryPreferenceStopsPastOneMegabase()
+    {
+        LiftedAlignment distantDeletion = alignment(CHR1, true, 1_001_200);
+        LiftedAlignment localInversion = alignment(CHR1, false, 1200);
+
+        assertEquals(List.of(localInversion), pickedFor(true, record(1, 0, distantDeletion, localInversion)));
+    }
+
+    @Test
+    public void testSupplementaryPreferenceIncludesOneMegabaseBoundary()
+    {
+        LiftedAlignment boundaryDeletion = alignment(CHR1, true, 1_001_094);
+        LiftedAlignment localInversion = alignment(CHR1, false, 1200);
+
+        assertEquals(List.of(boundaryDeletion), pickedFor(true, record(1, 0, localInversion, boundaryDeletion)));
+    }
+
+    @Test
+    public void testMinusStrandSupplementaryDownstreamIsDeletion()
+    {
+        LiftedAlignment downstream = new LiftedAlignment(CHR1, 1200, "94S57M", 0, false, false, null);
+        LiftedAlignment upstream = new LiftedAlignment(CHR1, 800, "94S57M", 0, false, false, null);
+
+        assertEquals(List.of(downstream), pickedFor(false, record(1, 0, upstream, downstream)));
+    }
+
+    // the alignment covers the primary's 57 clipped bases; on the reverse strand they sit at the CIGAR's right end
+    private static LiftedAlignment alignment(final String chromosome, final boolean forwardStrand, final int position)
+    {
+        return new LiftedAlignment(chromosome, position, forwardStrand ? "94S57M" : "57M94S", 0, false, forwardStrand, null);
+    }
+
+    private static SupplementaryRecord record(final int recordIndex, final int mapQuality, final LiftedAlignment... alignments)
+    {
+        return new SupplementaryRecord(recordIndex, mapQuality, List.of(alignments));
+    }
+
+    private List<LiftedAlignment> pickedFor(final boolean forward, final SupplementaryRecord... records)
+    {
+        LiftedRead read = placement(CHR1, forward, READ_LEN, 1001, "94M57S", records);
+        LiftedAlignment placement = new SupplementaryAlignmentResolver(defaultMerger(annotated()))
+                .addMergedAlignments(read.liftedRecords(), read.readBases()).liftedAlignments().get(0);
+
+        List<LiftedAlignment> picked = new ArrayList<>();
+        for(int recordIndex = 1; recordIndex < read.liftedRecords().size(); ++recordIndex)
+        {
+            picked.add(placement.supplementaryPicks().get(recordIndex).alignment());
+        }
+        return picked;
+    }
+
+    private record LiftedRead(byte[] readBases, List<LiftedRecord> liftedRecords)
+    {
+    }
+
+    private record SupplementaryRecord(int recordIndex, int mapQuality, List<LiftedAlignment> alignments)
+    {
     }
 }

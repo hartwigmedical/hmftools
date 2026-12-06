@@ -1,12 +1,13 @@
 package com.hartwig.hmftools.tars.liftback;
 
 import static com.hartwig.hmftools.common.test.GeneTestUtils.CHR_1;
+import static com.hartwig.hmftools.tars.common.TarsConstants.MAX_IMPLIED_INTRON_LENGTH;
+import static com.hartwig.hmftools.tars.common.TarsConstants.MIN_IMPLIED_INTRON_LENGTH;
 import static com.hartwig.hmftools.tars.liftback.LiftBackScenario.ReadRole.MATE;
 import static com.hartwig.hmftools.tars.liftback.LiftBackScenario.ReadRole.PRIMARY;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.TX_CONTIG;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.nameGroupedHeader;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.pairedRecord;
-import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.supplementaryConfig;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.supplementaryRecord;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.threeExonContig;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.writeBam;
@@ -256,7 +257,7 @@ public class LiftBackPipelineTest
         EnsemblAnnotationIndex annotationIndex = EnsemblAnnotationIndex.fromContigEntries(List.of(threeExonContig()));
         LiftBackResources resources = new LiftBackResources(
                 new LiftedRecordBuilder(List.of(threeExonContig())), new AlignmentSelector(annotationIndex), annotationIndex,
-                reference.getAbsolutePath(), supplementaryConfig(), null);
+                reference.getAbsolutePath(), MIN_IMPLIED_INTRON_LENGTH, MAX_IMPLIED_INTRON_LENGTH, null);
         BlockingQueue<List<SAMRecord>> queue = new LinkedBlockingQueue<>(2);
         List<LiftBackWorker> workers = new ArrayList<>();
         List<File> shards = new ArrayList<>();

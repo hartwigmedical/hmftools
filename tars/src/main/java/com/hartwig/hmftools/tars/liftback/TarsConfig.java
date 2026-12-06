@@ -19,7 +19,6 @@ import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.parseOutput
 import static com.hartwig.hmftools.tars.common.TarsConstants.FILE_ID;
 import static com.hartwig.hmftools.tars.common.TarsConstants.MAX_IMPLIED_INTRON_LENGTH;
 import static com.hartwig.hmftools.tars.common.TarsConstants.MIN_IMPLIED_INTRON_LENGTH;
-import static com.hartwig.hmftools.tars.common.TarsConstants.SUPP_MERGE_MAX_OVERLAP_BASES;
 
 import java.util.Arrays;
 import java.util.List;
@@ -27,7 +26,6 @@ import java.util.stream.Collectors;
 
 import com.hartwig.hmftools.common.bamops.BamToolName;
 import com.hartwig.hmftools.common.utils.config.ConfigBuilder;
-import com.hartwig.hmftools.tars.liftback.merge.SupplementaryConfig;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -51,7 +49,8 @@ public class TarsConfig
     public final List<String> InputBams;
     public final String RefGenomeFile;
     public final String ContigSidecarFile;
-    public final SupplementaryConfig Supplementary;
+    public final int SuppImpliedMinIntronLength;
+    public final int SuppImpliedMaxIntronLength;
     public final String RnaUnmapRegionsFile;
     public final String OutputDir;
     public final String OutputId;
@@ -65,10 +64,8 @@ public class TarsConfig
                 .collect(Collectors.toList());
         RefGenomeFile = configBuilder.getValue(REF_GENOME);
         ContigSidecarFile = configBuilder.getValue(CONTIG_SIDECAR);
-        Supplementary = new SupplementaryConfig(
-                configBuilder.getInteger(SUPP_IMPLIED_MIN_INTRON_LENGTH),
-                configBuilder.getInteger(SUPP_IMPLIED_MAX_INTRON_LENGTH),
-                SUPP_MERGE_MAX_OVERLAP_BASES);
+        SuppImpliedMinIntronLength = configBuilder.getInteger(SUPP_IMPLIED_MIN_INTRON_LENGTH);
+        SuppImpliedMaxIntronLength = configBuilder.getInteger(SUPP_IMPLIED_MAX_INTRON_LENGTH);
         RnaUnmapRegionsFile = configBuilder.getValue(RNA_UNMAP_REGIONS);
         OutputDir = parseOutputDir(configBuilder);
         OutputId = configBuilder.getValue(OUTPUT_ID);

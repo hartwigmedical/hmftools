@@ -2,8 +2,7 @@ package com.hartwig.hmftools.tars.liftback.merge;
 
 import static com.hartwig.hmftools.common.bam.CigarUtils.indelAdjacentToTerminalSoftClip;
 import static com.hartwig.hmftools.common.bam.CigarUtils.terminalMatchedRun;
-import static com.hartwig.hmftools.common.sv.StartEndIterator.SE_END;
-import static com.hartwig.hmftools.common.sv.StartEndIterator.SE_START;
+import static com.hartwig.hmftools.tars.common.TarsConstants.SUPP_MERGE_MAX_OVERLAP_BASES;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -15,6 +14,7 @@ import com.hartwig.hmftools.common.genome.region.Orientation;
 import com.hartwig.hmftools.common.region.ChrBaseRegion;
 import com.hartwig.hmftools.tars.liftback.EnsemblAnnotationIndex;
 import com.hartwig.hmftools.tars.liftback.LiftedAlignment;
+import com.hartwig.hmftools.tars.liftback.LiftedRecord;
 import com.hartwig.hmftools.tars.liftback.select.AlignmentSelector;
 
 import org.jetbrains.annotations.Nullable;
@@ -29,122 +29,101 @@ import htsjdk.samtools.CigarOperator;
 public class SupplementaryMerger
 {
     private final SpliceJunctions mSpliceJunctions;
-    private final SupplementaryConfig mConfig;
+    private final int mMinIntronLength;
+    private final int mMaxIntronLength;
 
     public SupplementaryMerger(
             final EnsemblAnnotationIndex annotationIndex, final RefGenomeInterface refGenome,
-            final SupplementaryConfig config)
+            final int minIntronLength, final int maxIntronLength)
     {
         mSpliceJunctions = new SpliceJunctions(annotationIndex, refGenome);
-        mConfig = config;
+        mMinIntronLength = minIntronLength;
+        mMaxIntronLength = maxIntronLength;
     }
+
+    public SpliceJunctions spliceJunctions() { return mSpliceJunctions; }
 
     @Nullable
-    public Orientation spliceStrand(final String chromosome, final int start, final String cigar)
+    public LiftedAlignment mergeAtSoftClip(
+            final LiftedAlignment placement, final LiftedAlignment merged, final List<LiftedRecord> liftedRecords,
+            final int readLength, final int readBasesHash, final boolean leading)
     {
-        return mSpliceJunctions.spliceStrand(chromosome, start, cigar);
-    }
+        String chromosome = placement.liftedPosition().Chromosome;
+        int primaryStart = merged.liftedPosition().Position;
+        Side primarySide = Side.of(primaryStart, CigarUtils.cigarElementsFromStr(merged.liftedCigar()));
 
-    public Result mergeSupplementaries(final Placement placement)
-    {
-        // 2.1: pick one alignment per supplementary record
-        List<SupplementaryAlignment> mainAlignments = SupplementaryAlignmentSelector.pickMainAlignments(placement);
-
-        int mergedStart = placement.primaryStart();
-        List<CigarElement> mergedCigar = CigarUtils.cigarElementsFromStr(placement.primaryCigar());
-        List<Integer> absorbed = new ArrayList<>();
-        List<ChrBaseRegion> introns = new ArrayList<>();
-        for(int se = SE_START; se <= SE_END; ++se)
+        LiftedAlignment softClipMerge = null;
+        boolean picked = false;
+        for(Map.Entry<Integer, AlignmentSelector.Selection> pick : placement.supplementaryPicks().entrySet())
         {
             // 2.2a: the one pick that continues this soft clip
-            SupplementaryJoin join = findSupplementaryCoveringSoftClip(
-                    placement, mergedStart, mergedCigar, mainAlignments, se == SE_START);
-            if(join == null)
+            LiftedAlignment supp = pick.getValue().alignment();
+            if(!chromosome.equals(supp.liftedPosition().Chromosome) || placement.forwardStrand() != supp.forwardStrand())
             {
                 continue;
             }
 
-            // 2.2b: junction inside the overlap: annotated, motif, then midpoint
-            Merge merge = mergeAtJunction(placement, join);
-            if(merge != null)
+            // a spliced supplementary that overlaps the primary is cut at its intron; only the part outside the primary joins
+            List<CigarElement> suppCigar = CigarUtils.cigarElementsFromStr(supp.liftedCigar());
+            int suppStart = supp.liftedPosition().Position;
+            ClampedSupp clamped = clampSuppToPrimaryBoundary(suppCigar, suppStart, primaryStart, primarySide.referenceEnd());
+            if(clamped != null)
             {
-                mergedStart = merge.start();
-                mergedCigar = merge.cigar();
-                absorbed.add(join.supp().record().recordIndex());
-                introns.add(merge.intron());
+                suppCigar = clamped.cigar();
+                suppStart = clamped.start();
             }
-        }
 
-        return new Result(
-                CigarUtils.cigarElementsToStr(mergedCigar), mergedStart, absorbed, introns, mergedSpliceStrand(introns),
-                SupplementaryAlignmentSelector.supplementaryPicks(mainAlignments));
-    }
+            Side suppSide = Side.of(suppStart, suppCigar);
+            Side up = leading ? suppSide : primarySide;
+            Side down = leading ? primarySide : suppSide;
+            if(up.trailingSoftClip() == 0 || down.leadingSoftClip() == 0)
+            {
+                continue;
+            }
 
-    @Nullable
-    private SupplementaryJoin findSupplementaryCoveringSoftClip(
-            final Placement placement, final int primaryStart, final List<CigarElement> primaryCigar,
-            final List<SupplementaryAlignment> mainAlignments, final boolean leading)
-    {
-        SupplementaryJoin coveringJoin = null;
-        for(SupplementaryAlignment mainAlignment : mainAlignments)
-        {
-            SupplementaryJoin join = joinAtSoftClip(placement, primaryStart, primaryCigar, mainAlignment, leading);
-            if(join == null)
+            int upMatchedRead = readLength - up.trailingSoftClip();
+            int overlap = upMatchedRead - down.leadingSoftClip();
+            int intronLength = (down.start() - 1 - up.referenceEnd()) + overlap;
+            if(!canJoin(up, down, overlap, intronLength))
             {
                 continue;
             }
 
             // two picks continue the same soft clip; ambiguous, neither merges
-            if(coveringJoin != null)
+            if(picked)
             {
                 return null;
             }
-            coveringJoin = join;
-        }
-        return coveringJoin;
-    }
+            picked = true;
 
-    @Nullable
-    private SupplementaryJoin joinAtSoftClip(
-            final Placement placement, final int primaryStart, final List<CigarElement> primaryCigar,
-            final SupplementaryAlignment supp, final boolean leading)
-    {
-        LiftedAlignment alignment = supp.alignment();
-        if(!placement.chromosome().equals(alignment.liftedPosition().Chromosome)
-                || placement.forwardStrand() != alignment.forwardStrand())
-        {
-            return null;
-        }
+            // 2.2b: junction inside the overlap: annotated, motif, then midpoint
+            Integer junctionReadPosition = findAnnotatedOrMotifJunction(chromosome, up, down, upMatchedRead, !leading, readBasesHash);
+            if(junctionReadPosition == null)
+            {
+                junctionReadPosition = (upMatchedRead + down.leadingSoftClip()) / 2;
 
-        List<CigarElement> suppCigar = CigarUtils.cigarElementsFromStr(alignment.liftedCigar());
+                // the midpoint empties an anchor block; no merge
+                if(up.trailingMatch() <= upMatchedRead - junctionReadPosition
+                        || down.leadingMatch() <= junctionReadPosition - down.leadingSoftClip())
+                {
+                    continue;
+                }
+            }
 
-        // a spliced supplementary that overlaps the primary is cut at its intron; only the part outside the primary joins
-        Side primarySide = Side.of(primaryStart, primaryCigar);
-        int suppStart = alignment.liftedPosition().Position;
-        ClampedSupp clamped = clampSuppToPrimaryBoundary(
-                suppCigar, suppStart, primaryStart, primarySide.referenceEnd());
-        if(clamped != null)
-        {
-            suppCigar = clamped.cigar();
-            suppStart = clamped.start();
-        }
+            int upLoss = upMatchedRead - junctionReadPosition;
+            int downLoss = junctionReadPosition - down.leadingSoftClip();
+            List<CigarElement> mergedCigar = buildMergedCigar(up.cigar(), down.cigar(), upLoss, downLoss, intronLength);
 
-        Side suppSide = Side.of(suppStart, suppCigar);
-        Side up = leading ? suppSide : primarySide;
-        Side down = leading ? primarySide : suppSide;
-        if(up.trailingSoftClip() == 0 || down.leadingSoftClip() == 0)
-        {
-            return null;
-        }
+            List<Integer> absorbed = new ArrayList<>(merged.mergedSupplementaryIndices());
+            absorbed.add(pick.getKey());
+            List<ChrBaseRegion> introns = new ArrayList<>(merged.mergedSupplementaryIntrons());
+            introns.add(intronAt(chromosome, up, down, upMatchedRead, junctionReadPosition));
+            int mapQuality = Math.max(merged.mergedSupplementaryMapQuality(), liftedRecords.get(pick.getKey()).mapQuality());
 
-        int upMatchedRead = placement.readLength() - up.trailingSoftClip();
-        int overlap = upMatchedRead - down.leadingSoftClip();
-        int intronLength = (down.start() - 1 - up.referenceEnd()) + overlap;
-        if(!canJoin(up, down, overlap, intronLength))
-        {
-            return null;
+            softClipMerge = placement.withSupplementaryMerge(
+                    up.start(), CigarUtils.cigarElementsToStr(mergedCigar), absorbed, introns, mapQuality, mergedSpliceStrand(introns));
         }
-        return new SupplementaryJoin(up, down, !leading, upMatchedRead, intronLength, supp);
+        return softClipMerge;
     }
 
     @Nullable
@@ -240,44 +219,16 @@ public class SupplementaryMerger
         return !indelAdjacentToTerminalSoftClip(up.cigar(), false)
                 && !indelAdjacentToTerminalSoftClip(down.cigar(), true)
                 && overlap >= 0
-                && overlap <= mConfig.MaxSuppReadOverlap
+                && overlap <= SUPP_MERGE_MAX_OVERLAP_BASES
                 && down.start() > up.referenceEnd()
-                && intronLength >= mConfig.MinIntronLength
-                && intronLength <= mConfig.MaxIntronLength;
-    }
-
-    @Nullable
-    private Merge mergeAtJunction(final Placement placement, final SupplementaryJoin join)
-    {
-        Side up = join.up();
-        Side down = join.down();
-        int upMatchedRead = join.upMatchedRead();
-
-        Integer junctionReadPosition = findAnnotatedOrMotifJunction(placement, up, down, upMatchedRead, join.primaryIsUpstream());
-
-        if(junctionReadPosition == null)
-        {
-            junctionReadPosition = (upMatchedRead + down.leadingSoftClip()) / 2;
-
-            // the midpoint empties an anchor block; no merge
-            if(up.trailingMatch() <= upMatchedRead - junctionReadPosition
-                    || down.leadingMatch() <= junctionReadPosition - down.leadingSoftClip())
-            {
-                return null;
-            }
-        }
-
-        int upLoss = upMatchedRead - junctionReadPosition;
-        int downLoss = junctionReadPosition - down.leadingSoftClip();
-        List<CigarElement> merged = buildMergedCigar(up.cigar(), down.cigar(), upLoss, downLoss, join.intronLength());
-        ChrBaseRegion intron = intronAt(placement, up, down, upMatchedRead, junctionReadPosition);
-        return new Merge(up.start(), merged, intron);
+                && intronLength >= mMinIntronLength
+                && intronLength <= mMaxIntronLength;
     }
 
     @Nullable
     private Integer findAnnotatedOrMotifJunction(
-            final Placement placement, final Side up, final Side down,
-            final int upMatchedRead, final boolean primaryIsUpstream)
+            final String chromosome, final Side up, final Side down,
+            final int upMatchedRead, final boolean primaryIsUpstream, final int readBasesHash)
     {
         SpliceJunctions.Tier bestTier = SpliceJunctions.Tier.NONE;
         List<Integer> bestPositions = new ArrayList<>();
@@ -293,7 +244,7 @@ public class SupplementaryMerger
                     || down.leadingMatch() <= readPosition - down.leadingSoftClip())
                 continue;
 
-            SpliceJunctions.Tier tier = mSpliceJunctions.tier(intronAt(placement, up, down, upMatchedRead, readPosition));
+            SpliceJunctions.Tier tier = mSpliceJunctions.tier(intronAt(chromosome, up, down, upMatchedRead, readPosition));
             if(tier == SpliceJunctions.Tier.NONE)
                 continue;
 
@@ -314,23 +265,17 @@ public class SupplementaryMerger
             return null;
         }
 
-        int index = bestPositions.size() == 1 ? 0 : Math.floorMod(tieBreakSeed(placement, up), bestPositions.size());
+        int index = bestPositions.size() == 1 ? 0 : Math.floorMod(31 * readBasesHash + up.referenceEnd(), bestPositions.size());
         return bestPositions.get(index);
     }
 
     private static ChrBaseRegion intronAt(
-            final Placement placement, final Side up, final Side down,
+            final String chromosome, final Side up, final Side down,
             final int upMatchedRead, final int readPosition)
     {
         int upLoss = upMatchedRead - readPosition;
         int downLoss = readPosition - down.leadingSoftClip();
-        return new ChrBaseRegion(
-                placement.chromosome(), up.referenceEnd() - upLoss + 1, down.start() + downLoss - 1);
-    }
-
-    private static int tieBreakSeed(final Placement placement, final Side up)
-    {
-        return 31 * placement.readBasesHash() + up.referenceEnd();
+        return new ChrBaseRegion(chromosome, up.referenceEnd() - upLoss + 1, down.start() + downLoss - 1);
     }
 
     private static List<CigarElement> buildMergedCigar(
@@ -385,39 +330,6 @@ public class SupplementaryMerger
         return mergedStrand;
     }
 
-    public record Placement(
-            String chromosome, boolean forwardStrand, int readLength, int primaryStart, String primaryCigar,
-            List<SupplementaryRecord> supplementaries, int readBasesHash)
-    {
-    }
-
-    public record SupplementaryRecord(int recordIndex, int mapQuality, List<LiftedAlignment> alignments)
-    {
-        public SupplementaryRecord
-        {
-            alignments = List.copyOf(alignments);
-        }
-    }
-
-    public record SupplementaryAlignment(SupplementaryRecord record, int alignmentIndex, boolean randomTie)
-    {
-        public LiftedAlignment alignment()
-        {
-            return record.alignments().get(alignmentIndex);
-        }
-    }
-
-    public record Result(
-            String mergedCigar, int mergedStart, List<Integer> absorbedSupplementaryIndices,
-            List<ChrBaseRegion> introducedIntrons, @Nullable Orientation spliceStrand,
-            Map<Integer, AlignmentSelector.Selection> supplementaryPicks)
-    {
-        public boolean merged()
-        {
-            return !absorbedSupplementaryIndices.isEmpty();
-        }
-    }
-
     private record ClampedSupp(int start, List<CigarElement> cigar)
     {
     }
@@ -435,14 +347,5 @@ public class SupplementaryMerger
                     terminalMatchedRun(cigar, false), terminalMatchedRun(cigar, true),
                     start + CigarUtils.cigarAlignedLength(cigar) - 1);
         }
-    }
-
-    private record SupplementaryJoin(
-            Side up, Side down, boolean primaryIsUpstream, int upMatchedRead, int intronLength, SupplementaryAlignment supp)
-    {
-    }
-
-    private record Merge(int start, List<CigarElement> cigar, ChrBaseRegion intron)
-    {
     }
 }

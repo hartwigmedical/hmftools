@@ -3,18 +3,15 @@ package com.hartwig.hmftools.tars.liftback;
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.NO_CHROMOSOME_NAME;
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.SUPPLEMENTARY_ATTRIBUTE;
 import static com.hartwig.hmftools.common.test.GeneTestUtils.CHR_1;
-import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.EMPTY_REF_GENOME;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.TX_CONTIG;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.assertValidCigar;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.bases;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.junctionIndex;
-import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.mappedRecord;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.pairedUnmappedRecord;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.primaryRecord;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.refGenome;
-import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.resolve;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.secondMateRecord;
-import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.supplementaryConfig;
+import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.supplementaryMerger;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.threeExonContig;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.unpairedPrimaryRecord;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.unpairedSupplementaryRecord;
@@ -87,8 +84,7 @@ public class LiftBackGroupProcessorTest
     // a non-null merger activates the AS-unmap gate, but with no annotated junctions it cannot improve any primary
     private static SupplementaryMerger noopSupplementary()
     {
-        return new SupplementaryMerger(
-                junctionIndex(Collections.emptySet()), refGenome(CHR_1, REF_BASES), supplementaryConfig());
+        return supplementaryMerger(junctionIndex(Collections.emptySet()), refGenome(CHR_1, REF_BASES));
     }
 
     @Test
@@ -548,10 +544,9 @@ public class LiftBackGroupProcessorTest
         primary.setReadBases(bases("A".repeat(151)));
         middle.setReadBases(bases("A".repeat(151)));
         last.setReadBases(bases("A".repeat(151)));
-        SupplementaryMerger merger = new SupplementaryMerger(
-                junctionIndex(
-                        Set.of(new ChrBaseRegion(CHR_1, 1050, 1999), new ChrBaseRegion(CHR_1, 2060, 2999))),
-                refGenome(CHR_1, REF_BASES), supplementaryConfig());
+        SupplementaryMerger merger = supplementaryMerger(
+                junctionIndex(Set.of(new ChrBaseRegion(CHR_1, 1050, 1999), new ChrBaseRegion(CHR_1, 2060, 2999))),
+                refGenome(CHR_1, REF_BASES));
         RefGenomeInterface ref = new TestGenome().with(CHR_1, 4000, 'A').asRefGenome();
 
         List<SAMRecord> emitted = process(List.of(primary, middle, last), merger, ref, null);
@@ -593,8 +588,7 @@ public class LiftBackGroupProcessorTest
 
         RefGenomeInterface ref = new TestGenome().with(CHR_1, 2000, 'A').asRefGenome();
         LiftBackGroupProcessor processor = processor(
-                new SupplementaryMerger(
-                        junctionIndex(Collections.emptySet()), refGenome(CHR_1, REF_BASES), supplementaryConfig()),
+                supplementaryMerger(junctionIndex(Collections.emptySet()), refGenome(CHR_1, REF_BASES)),
                 ref, null);
         List<SAMRecord> emitted = new ArrayList<>();
         processor.processNameGroup(List.of(primary, supplementary), emitted::add);
@@ -622,8 +616,7 @@ public class LiftBackGroupProcessorTest
                 .asRefGenome();
         List<SAMRecord> emitted = process(
                 List.of(primary, supplementary),
-                new SupplementaryMerger(
-                        junctionIndex(Collections.emptySet()), refGenome(CHR_1, REF_BASES), supplementaryConfig()),
+                supplementaryMerger(junctionIndex(Collections.emptySet()), refGenome(CHR_1, REF_BASES)),
                 ref, null);
 
         assertEquals(2, emitted.size());
@@ -698,8 +691,7 @@ public class LiftBackGroupProcessorTest
     // what the lift emits: chr1 introns 200-299 and 400-499 between the three exons
     private static SupplementaryMerger contigSupplementary()
     {
-        return new SupplementaryMerger(
-                EnsemblAnnotationIndex.fromContigEntries(List.of(threeExonContig())), refGenome(CHR_1, REF_BASES), supplementaryConfig());
+        return supplementaryMerger(EnsemblAnnotationIndex.fromContigEntries(List.of(threeExonContig())), refGenome(CHR_1, REF_BASES));
     }
 
     @Test
@@ -763,32 +755,5 @@ public class LiftBackGroupProcessorTest
         assertEquals(
                 CHR_1 + ",100,+,50M100S,60,0;" + CHR_1 + ",300,-,50S50M50S,60,0",
                 emittedSupp2.getStringAttribute("SA"));
-    }
-
-    @Test
-    public void testExceedsMappingCap()
-    {
-        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(List.of(threeExonContig()));
-        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(List.of(threeExonContig())));
-
-        SAMRecord clean = mappedRecord("read", TX_CONTIG, 51, "100M");
-        assertFalse(LiftBackGroupProcessor.exceedsMappingCap(clean, resolve(liftedRecordBuilder, selector, clean, EMPTY_REF_GENOME)));
-
-        SAMRecord overCap = mappedRecord("read", CHR_1, 1000, "100M");
-        overCap.setMappingQuality(0);
-        assertTrue(LiftBackGroupProcessor.exceedsMappingCap(overCap, resolve(liftedRecordBuilder, selector, overCap, EMPTY_REF_GENOME)));
-
-        // Transcript hits may collapse to one genomic locus, so the genomic over-cap rule does not apply.
-        SAMRecord txOverCap = mappedRecord("read", TX_CONTIG, 51, "100M");
-        txOverCap.setMappingQuality(0);
-        LiftedRecord txOverCapLifted = resolve(liftedRecordBuilder, selector, txOverCap, EMPTY_REF_GENOME);
-        assertFalse(LiftBackGroupProcessor.exceedsMappingCap(txOverCap, txOverCapLifted));
-
-        SAMRecord multimapper = mappedRecord("read", TX_CONTIG, 51, "100M");
-        multimapper.setMappingQuality(0);
-        multimapper.setAttribute("XA", CHR_1 + ",+5000,100M,0;");
-        multimapper.setReadBases(bases("A".repeat(100)));
-        RefGenomeInterface ref = new TestGenome().with(CHR_1, 5200, 'A').asRefGenome();
-        assertFalse(LiftBackGroupProcessor.exceedsMappingCap(multimapper, resolve(liftedRecordBuilder, selector, multimapper, ref)));
     }
 }

@@ -13,9 +13,9 @@ import org.junit.Test;
 
 public class LiftedRecordTest
 {
-    private static LiftedRecord resolved(final int primaryIndex, final List<LiftedAlignment> alignments)
+    private static LiftedRecord resolved(final int chosenIndex, final List<LiftedAlignment> alignments)
     {
-        return new LiftedRecord(60, primaryIndex, alignments);
+        return new LiftedRecord(60, chosenIndex, alignments);
     }
 
     @Test

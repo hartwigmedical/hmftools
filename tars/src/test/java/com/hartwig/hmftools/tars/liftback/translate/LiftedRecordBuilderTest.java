@@ -30,6 +30,6 @@ public class LiftedRecordBuilderTest
                 .build(record, new OverhangGate(new TestGenome().with(CHR_1, 5000, 'A').asRefGenome()));
 
         assertEquals(1, lifted.liftedAlignments().size());
-        assertEquals("32M", lifted.primaryAlignment().liftedCigar());
+        assertEquals("32M", lifted.chosenAlignment().liftedCigar());
     }
 }

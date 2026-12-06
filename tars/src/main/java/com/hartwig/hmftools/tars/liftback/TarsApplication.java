@@ -110,7 +110,7 @@ public class TarsApplication
 
         return new LiftBackResources(
                 liftedRecordBuilder, alignmentSelector, annotationIndex, mConfig.RefGenomeFile,
-                mConfig.Supplementary, excludedRegions);
+                mConfig.SuppImpliedMinIntronLength, mConfig.SuppImpliedMaxIntronLength, excludedRegions);
     }
 
     private void validateSequenceDictionaries(final SAMFileHeader inputHeader)

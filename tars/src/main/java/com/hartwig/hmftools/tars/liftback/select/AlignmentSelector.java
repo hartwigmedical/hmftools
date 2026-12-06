@@ -39,6 +39,71 @@ public final class AlignmentSelector
         mEnsemblAnnotationIndex = annotationIndex;
     }
 
+    public PairSelection chooseMatePair(
+            final List<SAMRecord> firstRecords, final List<LiftedRecord> firstLifted,
+            final List<SAMRecord> secondRecords, final List<LiftedRecord> secondLifted)
+    {
+        boolean firstPlaced = !firstLifted.isEmpty() && firstLifted.get(0).hasPlacement();
+        boolean secondPlaced = !secondLifted.isEmpty() && secondLifted.get(0).hasPlacement();
+
+        // choose both mates' primaries together when both are placed, else each mate's on its own
+        if(firstPlaced && secondPlaced)
+        {
+            return choosePair(
+                    firstRecords.get(0).getMappingQuality(), firstLifted.get(0).liftedAlignments(),
+                    secondRecords.get(0).getMappingQuality(), secondLifted.get(0).liftedAlignments(),
+                    randomSeed(firstRecords.get(0).getReadName()));
+        }
+
+        Selection firstSelection = null;
+        Selection secondSelection = null;
+        if(firstPlaced)
+        {
+            firstSelection = choosePrimaryAlignment(firstRecords.get(0), firstLifted.get(0).liftedAlignments());
+        }
+        if(secondPlaced)
+        {
+            secondSelection = choosePrimaryAlignment(secondRecords.get(0), secondLifted.get(0).liftedAlignments());
+        }
+        return new PairSelection(firstSelection, secondSelection);
+    }
+
+    public List<LiftedRecord> selectAlignments(
+            final List<SAMRecord> records, final List<LiftedRecord> liftedRecords, @Nullable final Selection primarySelection)
+    {
+        if(primarySelection == null)
+        {
+            return liftedRecords;
+        }
+
+        // primary: the chosen alignment; supplementary: the chosen alignment's Step 2.1 pick
+        Map<Integer, Selection> selections = new HashMap<>(primarySelection.alignment().supplementaryPicks());
+        selections.put(0, primarySelection);
+        Set<Integer> absorbed = Set.copyOf(primarySelection.alignment().mergedSupplementaryIndices());
+
+        List<LiftedRecord> selected = new ArrayList<>(liftedRecords.size());
+        for(int i = 0; i < records.size(); ++i)
+        {
+            // merged into the chosen alignment; dropped
+            if(absorbed.contains(i))
+            {
+                selected.add(LiftedRecord.unmapped());
+                continue;
+            }
+
+            Selection selection = selections.get(i);
+            if(selection != null)
+            {
+                selected.add(selectAlignment(records.get(i), liftedRecords.get(i).liftedAlignments(), selection));
+            }
+            else
+            {
+                selected.add(liftedRecords.get(i));
+            }
+        }
+        return List.copyOf(selected);
+    }
+
     public static boolean usesGenomicScore(final List<LiftedAlignment> alignments, final int inputMapQuality)
     {
         return !refAndTxAgree(alignments) && (inputMapQuality == 0 || hasSupplementaryMerge(alignments));
@@ -47,15 +112,6 @@ public final class AlignmentSelector
     public Selection choosePrimaryAlignment(final SAMRecord record, final List<LiftedAlignment> alignments)
     {
         return choose(record.getMappingQuality(), alignments, randomSeed(record.getReadName()));
-    }
-
-    public PairSelection chooseMatePair(
-            final SAMRecord first, final List<LiftedAlignment> firstAlignments,
-            final SAMRecord second, final List<LiftedAlignment> secondAlignments)
-    {
-        return choosePair(
-                first.getMappingQuality(), firstAlignments, second.getMappingQuality(), secondAlignments,
-                randomSeed(first.getReadName()));
     }
 
     public LiftedRecord selectAlignment(
@@ -82,7 +138,7 @@ public final class AlignmentSelector
 
     static Selection choose(final int mapQuality, final List<LiftedAlignment> alignments, final int seed)
     {
-        if(refAndTxAgree(alignments) || (mapQuality > 0 && !hasSupplementaryMerge(alignments)))
+        if(!usesGenomicScore(alignments, mapQuality))
         {
             return new Selection(alignments.get(0), false);
         }
@@ -176,7 +232,7 @@ public final class AlignmentSelector
         return null;
     }
 
-    static int randomSeed(final String readName)
+    private static int randomSeed(final String readName)
     {
         int hash = readName.hashCode();
         return hash ^ (hash >>> 16);
@@ -302,12 +358,12 @@ public final class AlignmentSelector
         return top;
     }
 
-    private static List<LiftedAlignment> dropOtherMerges(final List<LiftedAlignment> alignments, final LiftedAlignment primary)
+    private static List<LiftedAlignment> dropOtherMerges(final List<LiftedAlignment> alignments, final LiftedAlignment chosen)
     {
         List<LiftedAlignment> kept = new ArrayList<>(alignments.size());
         for(LiftedAlignment alignment : alignments)
         {
-            if(alignment == primary || !alignment.hasSupplementaryMerge())
+            if(alignment == chosen || !alignment.hasSupplementaryMerge())
             {
                 kept.add(alignment);
             }
@@ -315,15 +371,15 @@ public final class AlignmentSelector
         return kept;
     }
 
-    static int countDistinctLoci(final List<LiftedAlignment> alignments, final LiftedAlignment primary)
+    static int countDistinctLoci(final List<LiftedAlignment> alignments, final LiftedAlignment chosen)
     {
         Map<String, List<int[]>> distinctSpans = new HashMap<>();
-        distinctSpans.computeIfAbsent(primary.liftedPosition().Chromosome, k -> new ArrayList<>())
-                .add(new int[] { primary.liftedPosition().Position, primary.alignedEnd() });
+        distinctSpans.computeIfAbsent(chosen.liftedPosition().Chromosome, k -> new ArrayList<>())
+                .add(new int[] { chosen.liftedPosition().Position, chosen.alignedEnd() });
 
         for(LiftedAlignment alignment : alignments)
         {
-            if(alignment.overlaps(primary))
+            if(alignment.overlaps(chosen))
             {
                 continue;
             }
@@ -373,7 +429,7 @@ public final class AlignmentSelector
     {
     }
 
-    public record PairSelection(Selection first, Selection second)
+    public record PairSelection(@Nullable Selection first, @Nullable Selection second)
     {
     }
 

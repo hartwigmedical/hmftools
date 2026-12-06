@@ -124,10 +124,10 @@ public record LiftedMatePair(@Nullable LiftedRecord firstInPair, @Nullable Lifte
         record.setInferredInsertSize(computeInferredInsertSize(record, mate));
     }
 
-    static int computeInferredInsertSize(final SAMRecord record, final LiftedRecord mate)
+    private static int computeInferredInsertSize(final SAMRecord record, final LiftedRecord mate)
     {
         int readFivePrime = record.getReadNegativeStrandFlag() ? record.getAlignmentEnd() : record.getAlignmentStart();
-        int mateFivePrime = mate.negativeStrand() ? mate.primaryAlignment().alignedEnd() : mate.finalPos();
+        int mateFivePrime = mate.negativeStrand() ? mate.chosenAlignment().alignedEnd() : mate.finalPos();
 
         int adjustment = mateFivePrime >= readFivePrime ? 1 : -1;
         return mateFivePrime - readFivePrime + adjustment;

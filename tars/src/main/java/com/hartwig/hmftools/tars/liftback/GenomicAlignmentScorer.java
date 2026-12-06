@@ -194,8 +194,8 @@ public class GenomicAlignmentScorer
 
     public static boolean requiresRescore(final SAMRecord record, final LiftedRecord lifted)
     {
-        return lifted.primaryIndex() != 0 || lifted.primaryAlignment().fromTxContig()
-                || requiresRescore(record, lifted.primaryAlignment());
+        return lifted.chosenIndex() != 0 || lifted.chosenAlignment().fromTxContig()
+                || requiresRescore(record, lifted.chosenAlignment());
     }
 
     public static boolean requiresRescore(final SAMRecord record, final LiftedAlignment alignment)

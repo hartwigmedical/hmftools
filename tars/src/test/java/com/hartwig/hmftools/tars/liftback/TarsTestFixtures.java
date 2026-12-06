@@ -7,7 +7,6 @@ import static com.hartwig.hmftools.common.genome.refgenome.RefGenomeVersion.V38;
 import static com.hartwig.hmftools.common.test.GeneTestUtils.CHR_1;
 import static com.hartwig.hmftools.tars.common.TarsConstants.MAX_IMPLIED_INTRON_LENGTH;
 import static com.hartwig.hmftools.tars.common.TarsConstants.MIN_IMPLIED_INTRON_LENGTH;
-import static com.hartwig.hmftools.tars.common.TarsConstants.SUPP_MERGE_MAX_OVERLAP_BASES;
 
 import static org.junit.Assert.assertEquals;
 
@@ -26,7 +25,7 @@ import com.hartwig.hmftools.common.region.BaseRegion;
 import com.hartwig.hmftools.common.region.ChrBaseRegion;
 import com.hartwig.hmftools.common.test.MockRefGenome;
 import com.hartwig.hmftools.tars.common.ContigEntry;
-import com.hartwig.hmftools.tars.liftback.merge.SupplementaryConfig;
+import com.hartwig.hmftools.tars.liftback.merge.SupplementaryMerger;
 import com.hartwig.hmftools.tars.liftback.overhang.OverhangGate;
 import com.hartwig.hmftools.tars.liftback.select.AlignmentSelector;
 import com.hartwig.hmftools.tars.liftback.translate.LiftedRecordBuilder;
@@ -52,10 +51,10 @@ public final class TarsTestFixtures
 
     private TarsTestFixtures() { }
 
-    public static SupplementaryConfig supplementaryConfig()
+    public static SupplementaryMerger supplementaryMerger(
+            final EnsemblAnnotationIndex annotationIndex, final RefGenomeInterface refGenome)
     {
-        return new SupplementaryConfig(
-                MIN_IMPLIED_INTRON_LENGTH, MAX_IMPLIED_INTRON_LENGTH, SUPP_MERGE_MAX_OVERLAP_BASES);
+        return new SupplementaryMerger(annotationIndex, refGenome, MIN_IMPLIED_INTRON_LENGTH, MAX_IMPLIED_INTRON_LENGTH);
     }
 
     public static SAMFileHeader nameGroupedHeader(final SAMSequenceRecord... sequences)
@@ -351,7 +350,7 @@ public final class TarsTestFixtures
         if(record.getSupplementaryAlignmentFlag())
         {
             return selector.selectAlignment(
-                    record, lifted.liftedAlignments(), new AlignmentSelector.Selection(lifted.primaryAlignment(), false));
+                    record, lifted.liftedAlignments(), new AlignmentSelector.Selection(lifted.chosenAlignment(), false));
         }
 
         if(AlignmentSelector.usesGenomicScore(lifted.liftedAlignments(), record.getMappingQuality()))
@@ -369,22 +368,22 @@ public final class TarsTestFixtures
         return new RecordBuilder();
     }
 
-    // Builds a LiftedRecord defaulting to a clean single-locus primary; placement comes from the supplied alignments at primaryIndex.
+    // Builds a LiftedRecord defaulting to a clean single-locus primary; placement comes from the supplied alignments at chosenIndex.
     public static final class RecordBuilder
     {
-        private int mUpdatedMapQuality = 60;
-        private int mPrimaryIndex = 0;
+        private int mMapQuality = 60;
+        private int mChosenIndex = 0;
         private List<LiftedAlignment> mAlignments = List.of();
 
-        public RecordBuilder updatedMapQuality(final int value)
+        public RecordBuilder mapQuality(final int value)
         {
-            mUpdatedMapQuality = value;
+            mMapQuality = value;
             return this;
         }
 
-        public RecordBuilder primaryIndex(final int value)
+        public RecordBuilder chosenIndex(final int value)
         {
-            mPrimaryIndex = value;
+            mChosenIndex = value;
             return this;
         }
 
@@ -396,7 +395,7 @@ public final class TarsTestFixtures
 
         public LiftedRecord build()
         {
-            return new LiftedRecord(mUpdatedMapQuality, mPrimaryIndex, mAlignments);
+            return new LiftedRecord(mMapQuality, mChosenIndex, mAlignments);
         }
     }
 }

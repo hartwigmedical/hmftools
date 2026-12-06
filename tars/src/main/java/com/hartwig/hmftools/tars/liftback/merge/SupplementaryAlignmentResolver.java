@@ -1,18 +1,19 @@
 package com.hartwig.hmftools.tars.liftback.merge;
 
+import static com.hartwig.hmftools.common.sv.StartEndIterator.SE_END;
+import static com.hartwig.hmftools.common.sv.StartEndIterator.SE_START;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
-import com.hartwig.hmftools.common.genome.region.Orientation;
 import com.hartwig.hmftools.tars.liftback.AlignmentKey;
 import com.hartwig.hmftools.tars.liftback.LiftedAlignment;
 import com.hartwig.hmftools.tars.liftback.LiftedRecord;
-import com.hartwig.hmftools.tars.liftback.merge.SupplementaryMerger.SupplementaryRecord;
-
-import htsjdk.samtools.SAMRecord;
+import com.hartwig.hmftools.tars.liftback.select.AlignmentSelector;
 
 // Merges supplementaries into the primary's placements, see README Step 2.
 public final class SupplementaryAlignmentResolver
@@ -24,49 +25,40 @@ public final class SupplementaryAlignmentResolver
         mMerger = merger;
     }
 
-    public LiftedRecord addMergedAlignments(final List<SAMRecord> records, final List<LiftedRecord> liftedRecords)
+    public LiftedRecord addMergedAlignments(final List<LiftedRecord> liftedRecords, final byte[] readBases)
     {
         LiftedRecord liftedPrimary = liftedRecords.get(0);
-        if(!liftedPrimary.hasPlacement())
+        if(!liftedPrimary.hasPlacement() || liftedRecords.size() == 1)
         {
             return liftedPrimary;
         }
 
-        List<SupplementaryRecord> supplementaries = SupplementaryAlignmentSelector.supplementaryRecords(records, liftedRecords);
-        if(supplementaries.isEmpty())
-        {
-            return liftedPrimary;
-        }
-
-        SAMRecord primary = records.get(0);
-        int readBasesHash = Arrays.hashCode(primary.getReadBases());
+        int readBasesHash = Arrays.hashCode(readBases);
         List<LiftedAlignment> alignments = new ArrayList<>();
         List<LiftedAlignment> mergedAlignments = new ArrayList<>();
         Set<MergedAlignmentKey> mergedKeys = new HashSet<>();
 
         for(LiftedAlignment placement : liftedPrimary.liftedAlignments())
         {
-            SupplementaryMerger.Result result = mMerger.mergeSupplementaries(new SupplementaryMerger.Placement(
-                    placement.liftedPosition().Chromosome, placement.forwardStrand(), primary.getReadLength(),
-                    placement.liftedPosition().Position, placement.liftedCigar(), supplementaries,
-                    readBasesHash));
-            LiftedAlignment placementWithPicks = placement.withSupplementaryPicks(result.supplementaryPicks());
+            // 2.1: pick one alignment per supplementary record
+            Map<Integer, AlignmentSelector.Selection> picks = SupplementaryAlignmentSelector.pickMainAlignments(
+                    placement, liftedRecords, readBasesHash);
+            LiftedAlignment placementWithPicks = placement.withSupplementaryPicks(picks);
             alignments.add(placementWithPicks);
-            if(!result.merged())
+
+            LiftedAlignment merged = placementWithPicks;
+            for(int se = SE_START; se <= SE_END; ++se)
             {
-                continue;
+                LiftedAlignment softClipMerge = mMerger.mergeAtSoftClip(
+                        placementWithPicks, merged, liftedRecords, readBases.length, readBasesHash, se == SE_START);
+                if(softClipMerge != null)
+                {
+                    merged = softClipMerge;
+                }
             }
 
-            int supplementaryMapQuality = 0;
-            for(Integer recordIndex : result.absorbedSupplementaryIndices())
-            {
-                supplementaryMapQuality = Math.max(supplementaryMapQuality, records.get(recordIndex).getMappingQuality());
-            }
-
-            LiftedAlignment merged = placementWithPicks.withSupplementaryMerge(
-                    result.mergedStart(), result.mergedCigar(), result.absorbedSupplementaryIndices(),
-                    result.introducedIntrons(), supplementaryMapQuality, result.spliceStrand());
-            if(mergedKeys.add(new MergedAlignmentKey(merged.key(), result.absorbedSupplementaryIndices())))
+            if(merged.hasSupplementaryMerge()
+                    && mergedKeys.add(new MergedAlignmentKey(merged.key(), merged.mergedSupplementaryIndices())))
             {
                 mergedAlignments.add(merged);
             }
@@ -75,17 +67,6 @@ public final class SupplementaryAlignmentResolver
         // merges follow all placements; a random tie pick depends on this order
         alignments.addAll(mergedAlignments);
         return liftedPrimary.withLiftedAlignments(List.copyOf(alignments));
-    }
-
-    public LiftedRecord annotateSpliceStrand(final LiftedRecord lifted)
-    {
-        if(!lifted.hasPlacement() || !lifted.hasNCigar() || lifted.transcriptStrand() != null)
-        {
-            return lifted;
-        }
-
-        Orientation strand = mMerger.spliceStrand(lifted.finalChromosome(), lifted.finalPos(), lifted.finalCigar());
-        return strand != null ? lifted.withPrimaryAlignment(lifted.primaryAlignment().withTranscriptStrand(strand)) : lifted;
     }
 
     private record MergedAlignmentKey(AlignmentKey alignment, List<Integer> absorbedSupplementaries)
