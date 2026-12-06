@@ -7,7 +7,7 @@ public enum ComparisonOperator
     GREATER_THAN_OR_EQUAL(">="),
     GREATER_THAN(">");
 
-    public final String mOperatorString;
+    private final String mOperatorString;
 
     ComparisonOperator(String operatorString)
     {
@@ -18,17 +18,11 @@ public enum ComparisonOperator
 
     public static ComparisonOperator fromString(String string)
     {
-        if(string.equals(LESS_THAN.toString()) || string.equals(LESS_THAN.operatorString()))
-            return LESS_THAN;
-
-        if(string.equals(LESS_THAN_OR_EQUAL.toString()) || string.equals(LESS_THAN_OR_EQUAL.operatorString()))
-            return LESS_THAN_OR_EQUAL;
-
-        if(string.equals(GREATER_THAN_OR_EQUAL.toString()) || string.equals(GREATER_THAN_OR_EQUAL.operatorString()))
-            return GREATER_THAN_OR_EQUAL;
-
-        if(string.equals(GREATER_THAN.toString()) || string.equals(GREATER_THAN.operatorString()))
-            return GREATER_THAN;
+        for(ComparisonOperator operator : values())
+        {
+            if(string.equals(operator.name()) || string.equals(operator.operatorString()))
+                return operator;
+        }
 
         throw new IllegalArgumentException("Unknown comparison operator: " + string);
     }
