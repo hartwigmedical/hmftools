@@ -29,7 +29,7 @@ import com.hartwig.hmftools.common.perf.TaskQueue;
 public class PhaseGroupBuilder
 {
     private final AssemblyConfig mConfig;
-    private final Map<String, List<JunctionGroup>> mJunctionGroupMap;
+    private final Map<String,List<JunctionGroup>> mJunctionGroupMap;
     private final List<PhaseGroup> mPhaseGroups;
 
     private final PhaseGroupBuildWriter mWriter;
@@ -101,6 +101,8 @@ public class PhaseGroupBuilder
 
         junctionGroupQueue.addAll(allJunctionGroups);
 
+        taskCount = 1; // force to a single thread to ensure determinism
+
         taskQueue = new TaskQueue(junctionGroupQueue, "junction groups to remote phase groups", PHASE_BUILD_LOG_COUNT);
 
         SV_LOGGER.info("building remote phase groups, current group count({})", mPhaseGroups.size());
@@ -127,8 +129,6 @@ public class PhaseGroupBuilder
         SV_LOGGER.info("phase group building complete, final group count({})", mPhaseGroups.size());
 
         mergePerfCounters(perfCounters, remoteBuilderTasks.stream().collect(Collectors.toList()));
-
-        remoteBuilderTasks.forEach(x -> x.logStats());
 
         // add unphased assemblies to their own phase group
         for(JunctionGroup junctionGroup : allJunctionGroups)

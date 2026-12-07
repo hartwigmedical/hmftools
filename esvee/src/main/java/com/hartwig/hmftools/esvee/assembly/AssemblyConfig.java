@@ -118,8 +118,6 @@ public class AssemblyConfig
     public final SpecificRegions SpecificChrRegions;
     public final List<Junction> SpecificJunctions;
 
-    private final List<String> mLogReadIds;
-
     public final int AssemblyRefBaseWriteMax;
     public final boolean AssemblyDetailedTsv;
 
@@ -129,8 +127,6 @@ public class AssemblyConfig
     public static boolean DevDebug = false;
     public static boolean PerfDebug;
     public static double PerfLogTime;
-
-    public final boolean ApplyRemotePhasingReadCheckThreshold;
 
     private static final String RUN_ASSEMBLY_VIS = "run_assembly_vis";
     public static boolean CLEAR_CACHED_READ = true;
@@ -149,8 +145,6 @@ public class AssemblyConfig
     private static final String DISC_ONLY_DISABLED = "disc_only_disabled";
     private static final String WRITE_CANDIDATE_READS = "write_candidate_reads";
     private static final String ASSEMBLY_TSV_DETAILED = "assembly_detailed_tsv";
-
-    private static final String REMOTE_PHASING_READ_CHECK_THRESHOLD = "remote_phase_read_check_threshold";
 
     public static final Logger SV_LOGGER = LogManager.getLogger(AssemblyConfig.class);
 
@@ -330,8 +324,6 @@ public class AssemblyConfig
 
         AssemblyDetailedTsv = configBuilder.hasFlag(ASSEMBLY_TSV_DETAILED) || hasFilters;
 
-        mLogReadIds = parseLogReadIds(configBuilder);
-
         DiscordantOnlyDisabled = configBuilder.hasFlag(DISC_ONLY_DISABLED);
         DiscordantRateIncrement = configBuilder.getDecimal(DISC_RATE_INCREMENT);
 
@@ -347,8 +339,6 @@ public class AssemblyConfig
         AssemblyRefBaseWriteMax = hasFilters ? 0 : configBuilder.getInteger(ASSEMBLY_REF_BASE_WRITE_MAX);
 
         Threads = parseThreads(configBuilder);
-
-        ApplyRemotePhasingReadCheckThreshold = configBuilder.hasFlag(REMOTE_PHASING_READ_CHECK_THRESHOLD);
 
         READ_ID_TRIMMER = new ReadIdTrimmer(!hasFilters && TumorBams.size() == 1);
     }
@@ -416,7 +406,6 @@ public class AssemblyConfig
                 ASSEMBLY_MAP_QUAL_THRESHOLD, "Realign and test assemblies with average map-qual below this threshold",
                 DEFAULT_ASSEMBLY_MAP_QUAL_THRESHOLD);
 
-        configBuilder.addFlag(REMOTE_PHASING_READ_CHECK_THRESHOLD, "Apply remote phase building max read check threshold");
         configBuilder.addFlag(WRITE_CANDIDATE_READS, "Write assembly candidate reads regardless of whether used");
 
         configBuilder.addFlag(ASSEMBLY_BUILD_DEBUG, "Log assembly building working");
@@ -471,7 +460,6 @@ public class AssemblyConfig
         PerfDebug = false;
         PerfLogTime = 0;
         AssemblyDetailedTsv = false;
-        mLogReadIds = Collections.emptyList();
 
         AssemblyMapQualThreshold = -1;
         AssemblyRefBaseWriteMax = 0;
@@ -480,7 +468,6 @@ public class AssemblyConfig
         Threads = 0;
         DiscordantRateIncrement = DEFAULT_DISC_RATE_INCREMENT;
 
-        ApplyRemotePhasingReadCheckThreshold = false;
         AssemblyBuildDebug = false;
         WriteCandidateReads = false;
 

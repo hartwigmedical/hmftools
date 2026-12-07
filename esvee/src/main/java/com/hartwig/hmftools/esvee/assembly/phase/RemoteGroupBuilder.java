@@ -1,9 +1,7 @@
 package com.hartwig.hmftools.esvee.assembly.phase;
 
-import static java.lang.Math.round;
 import static java.lang.String.format;
 
-import static com.hartwig.hmftools.common.region.BaseRegion.positionWithin;
 import static com.hartwig.hmftools.esvee.assembly.AssemblyConfig.SV_LOGGER;
 import static com.hartwig.hmftools.esvee.assembly.AssemblyConstants.REMOTE_PHASING_MIN_READS;
 import static com.hartwig.hmftools.esvee.assembly.phase.PhaseGroupBuilder.linkToPhaseGroups;
@@ -23,7 +21,6 @@ import com.hartwig.hmftools.esvee.assembly.types.SupportRead;
 import com.hartwig.hmftools.esvee.assembly.types.JunctionAssembly;
 import com.hartwig.hmftools.esvee.assembly.types.JunctionGroup;
 import com.hartwig.hmftools.esvee.assembly.types.PhaseGroup;
-import com.hartwig.hmftools.esvee.assembly.types.RefSideSoftClip;
 import com.hartwig.hmftools.esvee.assembly.types.RemoteRegion;
 import com.hartwig.hmftools.esvee.assembly.types.ThreadTask;
 import com.hartwig.hmftools.esvee.assembly.output.PhaseGroupBuildWriter;
@@ -34,12 +31,10 @@ public class RemoteGroupBuilder extends ThreadTask
     private final AssemblyConfig mConfig;
     private final PhaseGroupBuildWriter mWriter;
     private final TaskQueue mJunctionGroups;
-    private final Map<String, List<JunctionGroup>> mJunctionGroupMap;
+    private final Map<String,List<JunctionGroup>> mJunctionGroupMap;
 
     private final Set<PhaseGroup> mPhaseGroupsSets;
     private final List<PhaseGroup> mRemovedPhaseGroups;
-
-    private final RemoteBuildStats mBuildStats;
 
     public RemoteGroupBuilder(
             final AssemblyConfig config, final TaskQueue junctionGroups,
@@ -54,7 +49,6 @@ public class RemoteGroupBuilder extends ThreadTask
 
         mPhaseGroupsSets = Sets.newHashSet();
         mRemovedPhaseGroups = Lists.newArrayList();
-        mBuildStats = new RemoteBuildStats();
     }
 
     public Set<PhaseGroup> phaseGroups()
@@ -62,15 +56,6 @@ public class RemoteGroupBuilder extends ThreadTask
         return mPhaseGroupsSets;
     }
     public List<PhaseGroup> removedPhaseGroups() { return mRemovedPhaseGroups; }
-
-    public void logStats()
-    {
-        if(AssemblyConfig.PerfDebug || AssemblyConfig.PerfLogTime > 0)
-        {
-            // now appears inconsequential
-            // SV_LOGGER.debug("remote phase group building stats: {}", mBuildStats);
-        }
-    }
 
     @Override
     public void run()
@@ -105,7 +90,7 @@ public class RemoteGroupBuilder extends ThreadTask
 
     private void findRemotePhasedAssemblies(final JunctionGroup junctionGroup, final JunctionAssembly assembly)
     {
-        // for the given assembly, looks in all overlapping other junction groups (based on remote regions, ref-side soft-clips, and
+        // for the given assembly, looks in all overlapping other junction groups (based on remote regions and ref-side soft-clips
         if(assembly.remoteRegions().isEmpty())
             return;
 
@@ -133,8 +118,6 @@ public class RemoteGroupBuilder extends ThreadTask
 
                 if(doCheckAssemblyPhasing(assembly, otherAssembly, false, null, null, null))
                 {
-                    ++mBuildStats.AssemblyChecks;
-                    ++mBuildStats.AssemblyPreLinked;
                     return;
                 }
 
@@ -148,8 +131,6 @@ public class RemoteGroupBuilder extends ThreadTask
 
     private boolean canPhaseAssemblies(final JunctionAssembly assembly, final JunctionAssembly otherAssembly)
     {
-        ++mBuildStats.AssemblyChecks;
-
         RemoteRegion overlappingRegion = assembly.remoteRegions().stream()
                 .filter(x -> x.overlapsAssembly(otherAssembly)).findFirst().orElse(null);
 
@@ -158,14 +139,11 @@ public class RemoteGroupBuilder extends ThreadTask
 
         if(hasPairedReads())
         {
-            if(!assembliesShareReads(overlappingRegion, otherAssembly, REMOTE_PHASING_MIN_READS, mConfig.ApplyRemotePhasingReadCheckThreshold))
+            if(!assembliesShareReads(overlappingRegion, otherAssembly, REMOTE_PHASING_MIN_READS))
             {
-                ++mBuildStats.AssemblyNonMatches;
                 return false;
             }
         }
-
-        ++mBuildStats.AssemblyMatches;
 
         return true;
     }
@@ -196,8 +174,7 @@ public class RemoteGroupBuilder extends ThreadTask
         return first.phaseGroup() != null && first.phaseGroup() == second.phaseGroup();
     }
 
-    private boolean assembliesShareReads(
-            final RemoteRegion firstRegion, final JunctionAssembly second, int minSharedReads, boolean applyMatchThreshold)
+    private boolean assembliesShareReads(final RemoteRegion firstRegion, final JunctionAssembly second, int minSharedReads)
     {
         // tests matching reads in both the junction reads and any extension reads (ie discordant)
 
@@ -207,18 +184,13 @@ public class RemoteGroupBuilder extends ThreadTask
         if(firstReadCount < minSharedReads || secondReadCount < minSharedReads)
             return false;
 
-        int maxMatchChecks = applyMatchThreshold ?
-                calculateMaxFragmentCheckThreshold(firstReadCount, secondReadCount) : NO_FRAG_CHECK_THRESHOLD;
-
-        int currentChecks = 0;
         int matchedCount = 0;
 
         for(String readId : firstRegion.readIds())
         {
-            if(hasMatchingSupportRead(second.support(), readId, mBuildStats))
+            if(hasMatchingSupportRead(second.support(), readId))
             {
                 ++matchedCount;
-                ++mBuildStats.ReadMatches;
 
                 if(matchedCount >= minSharedReads)
                     return true;
@@ -226,96 +198,44 @@ public class RemoteGroupBuilder extends ThreadTask
                 continue;
             }
 
-            currentChecks += second.supportCount();
-
-            if(maxMatchChecks != NO_FRAG_CHECK_THRESHOLD && currentChecks > maxMatchChecks)
-            {
-                ++mBuildStats.ReadCheckLimited;
-                return false;
-            }
-
-            if(hasMatchingRead(second.candidateSupport(), readId, mBuildStats))
+            if(hasMatchingRead(second.candidateSupport(), readId))
             {
                 ++matchedCount;
-                ++mBuildStats.ReadMatches;
 
                 if(matchedCount >= minSharedReads)
                     return true;
 
                 continue;
-            }
-
-            currentChecks += second.candidateSupport().size();
-
-            if(maxMatchChecks != NO_FRAG_CHECK_THRESHOLD && currentChecks > maxMatchChecks)
-            {
-                ++mBuildStats.ReadCheckLimited;
-                return false;
             }
         }
 
         return false;
     }
 
-    private static boolean hasMatchingSupportRead(final List<SupportRead> support, final String readId, final RemoteBuildStats stats)
+    private static boolean hasMatchingSupportRead(final List<SupportRead> support, final String readId)
     {
         for(SupportRead supportRead : support)
         {
-            ++stats.ReadChecks;
-
             if(supportRead.id().equals(readId))
             {
-                ++stats.ReadMatches;
                 return true;
             }
         }
 
-        stats.ReadNonMatches += support.size();
         return false;
     }
 
-    private static boolean hasMatchingRead(final List<Read> support, final String readId, final RemoteBuildStats stats)
+    private static boolean hasMatchingRead(final List<Read> support, final String readId)
     {
         for(Read supportRead : support)
         {
-            ++stats.ReadChecks;
-
             if(supportRead.id().equals(readId))
             {
-                ++stats.ReadMatches;
                 return true;
             }
         }
 
-        stats.ReadNonMatches += support.size();
         return false;
-    }
-
-    private static final int NO_FRAG_CHECK_THRESHOLD = -1;
-
-    private static int calculateMaxFragmentCheckThreshold(int firstReadCount, int secondReadCount)
-    {
-        long maxChecks = firstReadCount * secondReadCount;
-
-        if(maxChecks < 500)
-            return NO_FRAG_CHECK_THRESHOLD;
-
-        if(maxChecks <= 1000)
-            return (int)round(0.6 * maxChecks);
-
-        if(maxChecks <= 2000)
-            return (int)round(0.5 * maxChecks);
-
-        if(maxChecks <= 5000)
-            return (int)round(0.4 * maxChecks);
-
-        if(maxChecks <= 10000)
-            return (int)round(0.3 * maxChecks);
-
-        if(maxChecks <= 250000)
-            return (int)round(0.1 * maxChecks);
-
-        return 50000;
     }
 
     private List<JunctionGroup> findOverlappingJunctionGroups(final JunctionGroup assemblyJunctionGroup, final RemoteRegion region)
@@ -375,36 +295,5 @@ public class RemoteGroupBuilder extends ThreadTask
             return false;
 
         return mConfig.SpecificChrRegions.Regions.stream().noneMatch(x -> x.overlaps(region));
-    }
-
-    private static class RemoteBuildStats
-    {
-        public long AssemblyChecks;
-        public long AssemblyPreLinked;
-        public long AssemblyMatches;
-        public long AssemblyNonMatches;
-        public long ReadChecks;
-        public long ReadMatches;
-        public long ReadNonMatches;
-        public long ReadCheckLimited;
-
-        public RemoteBuildStats()
-        {
-            AssemblyChecks = 0;
-            AssemblyPreLinked = 0;
-            AssemblyMatches = 0;
-            AssemblyNonMatches = 0;
-            ReadChecks = 0;
-            ReadMatches = 0;
-            ReadNonMatches = 0;
-            ReadCheckLimited = 0;
-        }
-
-        public String toString()
-        {
-            return format("assembly(check=%d preLinked=%d matched=%d nonMatch=%d) reads(%d matched=%d nonMatch=%d limited=%d)",
-                    AssemblyChecks, AssemblyPreLinked, AssemblyMatches, AssemblyNonMatches,
-                    ReadChecks, ReadMatches, ReadNonMatches, ReadCheckLimited);
-        }
     }
 }
