@@ -1,4 +1,4 @@
-package com.hartwig.hmftools.qsee.plot;
+package com.hartwig.hmftools.qsee.vis;
 
 import static com.hartwig.hmftools.common.utils.file.FileDelimiters.TSV_DELIM;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.createBufferedWriter;
