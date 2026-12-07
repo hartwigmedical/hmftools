@@ -344,9 +344,9 @@ MAPPED_PROPORTION  TUMOR       FAIL          LESS_THAN           0.95
 ...
 ```
 
-The file must contain every threshold in the default thresholds file, each with the same `ComparisonOperator`. Qsee will fail if 
-thresholds are missing, duplicated or unknown. The default thresholds file can be used as a template, keeping one threshold value 
-column renamed to `ThresholdValue`.
+The file must contain every threshold in the default thresholds file, each with a `ComparisonOperator` in the same direction 
+(e.g. `LESS_THAN` may be replaced by `LESS_THAN_OR_EQUAL`). Qsee will fail if thresholds are missing, duplicated or unknown. The default
+thresholds file can be used as a template, keeping one threshold value column renamed to `ThresholdValue`.
 
 ## All arguments
 

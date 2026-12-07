@@ -19,8 +19,8 @@ import static com.hartwig.hmftools.qsee.feature.category.table.SummaryTableFeatu
 import static com.hartwig.hmftools.qsee.feature.category.table.SummaryTableFeature.MEAN_COVERAGE;
 import static com.hartwig.hmftools.qsee.status.QcStatusType.FAIL;
 import static com.hartwig.hmftools.qsee.status.QcStatusType.WARN;
-import static com.hartwig.hmftools.qsee.threshold.ComparisonOperator.GREATER_THAN;
-import static com.hartwig.hmftools.qsee.threshold.ComparisonOperator.LESS_THAN;
+import static com.hartwig.hmftools.qsee.threshold.ComparisonOperator.Direction.GREATER;
+import static com.hartwig.hmftools.qsee.threshold.ComparisonOperator.Direction.LESS;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -39,35 +39,35 @@ import com.hartwig.hmftools.qsee.status.QcStatusType;
 public class ThresholdRegistry
 {
     private static final List<ThresholdDefinition> REQUIRED_DEFINITIONS = List.of(
-            new ThresholdDefinition(MEAN_COVERAGE.name(), TUMOR, WARN, LESS_THAN),
-            new ThresholdDefinition(MEAN_COVERAGE.name(), NORMAL, WARN, LESS_THAN),
-            new ThresholdDefinition(MAPPED_PROPORTION.name(), TUMOR, FAIL, LESS_THAN),
-            new ThresholdDefinition(MAPPED_PROPORTION.name(), NORMAL, FAIL, LESS_THAN),
-            new ThresholdDefinition(COVERAGE_ABOVE_10.name(), TUMOR, WARN, LESS_THAN),
-            new ThresholdDefinition(COVERAGE_ABOVE_10.name(), NORMAL, WARN, LESS_THAN),
-            new ThresholdDefinition(COVERAGE_ABOVE_20.name(), TUMOR, WARN, LESS_THAN),
-            new ThresholdDefinition(COVERAGE_ABOVE_20.name(), NORMAL, WARN, LESS_THAN),
-            new ThresholdDefinition(COVERAGE_ABOVE_30.name(), TUMOR, WARN, LESS_THAN),
-            new ThresholdDefinition(COVERAGE_ABOVE_30.name(), NORMAL, WARN, LESS_THAN),
-            new ThresholdDefinition(COVERAGE_ABOVE_60.name(), TUMOR, WARN, LESS_THAN),
-            new ThresholdDefinition(COVERAGE_ABOVE_60.name(), NORMAL, WARN, LESS_THAN),
-            new ThresholdDefinition(COVERAGE_ABOVE_100.name(), TUMOR, WARN, LESS_THAN),
-            new ThresholdDefinition(COVERAGE_ABOVE_100.name(), NORMAL, WARN, LESS_THAN),
-            new ThresholdDefinition(COVERAGE_ABOVE_250.name(), TUMOR, WARN, LESS_THAN),
-            new ThresholdDefinition(COVERAGE_ABOVE_250.name(), NORMAL, WARN, LESS_THAN),
-            new ThresholdDefinition(LOW_BASE_QUAL.name(), TUMOR, WARN, GREATER_THAN),
-            new ThresholdDefinition(LOW_BASE_QUAL.name(), NORMAL, WARN, GREATER_THAN),
-            new ThresholdDefinition(LOW_MAP_QUAL.name(), TUMOR, WARN, GREATER_THAN),
-            new ThresholdDefinition(LOW_MAP_QUAL.name(), NORMAL, WARN, GREATER_THAN),
-            new ThresholdDefinition(DUPLICATE_READS.name(), TUMOR, WARN, GREATER_THAN),
-            new ThresholdDefinition(DUPLICATE_READS.name(), NORMAL, WARN, GREATER_THAN),
-            new ThresholdDefinition(DUAL_STRAND_READS.name(), TUMOR, WARN, GREATER_THAN),
-            new ThresholdDefinition(DUAL_STRAND_READS.name(), NORMAL, WARN, GREATER_THAN),
-            new ThresholdDefinition(LOW_COVERAGE_EXONS.name(), TUMOR, WARN, GREATER_THAN),
-            new ThresholdDefinition(LOW_COVERAGE_EXONS.name(), NORMAL, WARN, GREATER_THAN),
+            new ThresholdDefinition(MEAN_COVERAGE.name(), TUMOR, WARN, LESS),
+            new ThresholdDefinition(MEAN_COVERAGE.name(), NORMAL, WARN, LESS),
+            new ThresholdDefinition(MAPPED_PROPORTION.name(), TUMOR, FAIL, LESS),
+            new ThresholdDefinition(MAPPED_PROPORTION.name(), NORMAL, FAIL, LESS),
+            new ThresholdDefinition(COVERAGE_ABOVE_10.name(), TUMOR, WARN, LESS),
+            new ThresholdDefinition(COVERAGE_ABOVE_10.name(), NORMAL, WARN, LESS),
+            new ThresholdDefinition(COVERAGE_ABOVE_20.name(), TUMOR, WARN, LESS),
+            new ThresholdDefinition(COVERAGE_ABOVE_20.name(), NORMAL, WARN, LESS),
+            new ThresholdDefinition(COVERAGE_ABOVE_30.name(), TUMOR, WARN, LESS),
+            new ThresholdDefinition(COVERAGE_ABOVE_30.name(), NORMAL, WARN, LESS),
+            new ThresholdDefinition(COVERAGE_ABOVE_60.name(), TUMOR, WARN, LESS),
+            new ThresholdDefinition(COVERAGE_ABOVE_60.name(), NORMAL, WARN, LESS),
+            new ThresholdDefinition(COVERAGE_ABOVE_100.name(), TUMOR, WARN, LESS),
+            new ThresholdDefinition(COVERAGE_ABOVE_100.name(), NORMAL, WARN, LESS),
+            new ThresholdDefinition(COVERAGE_ABOVE_250.name(), TUMOR, WARN, LESS),
+            new ThresholdDefinition(COVERAGE_ABOVE_250.name(), NORMAL, WARN, LESS),
+            new ThresholdDefinition(LOW_BASE_QUAL.name(), TUMOR, WARN, GREATER),
+            new ThresholdDefinition(LOW_BASE_QUAL.name(), NORMAL, WARN, GREATER),
+            new ThresholdDefinition(LOW_MAP_QUAL.name(), TUMOR, WARN, GREATER),
+            new ThresholdDefinition(LOW_MAP_QUAL.name(), NORMAL, WARN, GREATER),
+            new ThresholdDefinition(DUPLICATE_READS.name(), TUMOR, WARN, GREATER),
+            new ThresholdDefinition(DUPLICATE_READS.name(), NORMAL, WARN, GREATER),
+            new ThresholdDefinition(DUAL_STRAND_READS.name(), TUMOR, WARN, GREATER),
+            new ThresholdDefinition(DUAL_STRAND_READS.name(), NORMAL, WARN, GREATER),
+            new ThresholdDefinition(LOW_COVERAGE_EXONS.name(), TUMOR, WARN, GREATER),
+            new ThresholdDefinition(LOW_COVERAGE_EXONS.name(), NORMAL, WARN, GREATER),
 
-            new ThresholdDefinition(LOD_VAF, TUMOR, WARN, GREATER_THAN),
-            new ThresholdDefinition(LOD_VAF, NORMAL, WARN, GREATER_THAN)
+            new ThresholdDefinition(LOD_VAF, TUMOR, WARN, GREATER),
+            new ThresholdDefinition(LOD_VAF, NORMAL, WARN, GREATER)
     );
 
     private final Map<ThresholdKey, QcThreshold> mThresholds;
