@@ -3,6 +3,7 @@ package com.hartwig.hmftools.qsee.status;
 import java.math.BigDecimal;
 
 import com.hartwig.hmftools.qsee.feature.NumberFormat;
+import com.hartwig.hmftools.qsee.threshold.ComparisonOperator;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -29,6 +30,11 @@ public class QcStatus
     public static QcStatus createEmpty()
     {
         return new QcStatus(QcStatusType.NONE, null, Double.NaN);
+    }
+
+    public static QcStatus createWithoutThreshold(QcStatusType type)
+    {
+        return new QcStatus(type, null, Double.NaN);
     }
 
     public static QcStatus createPass(QcStatus qcStatus)

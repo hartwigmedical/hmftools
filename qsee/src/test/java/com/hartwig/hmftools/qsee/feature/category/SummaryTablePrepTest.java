@@ -32,7 +32,8 @@ import com.hartwig.hmftools.qsee.feature.category.table.BamMetricsData;
 import com.hartwig.hmftools.qsee.feature.category.table.SummaryTableFeature;
 import com.hartwig.hmftools.qsee.status.QcStatus;
 import com.hartwig.hmftools.qsee.status.QcStatusType;
-import com.hartwig.hmftools.qsee.status.ThresholdRegistry;
+import com.hartwig.hmftools.qsee.threshold.ThresholdRegistry;
+import com.hartwig.hmftools.qsee.threshold.ThresholdsFile;
 
 import org.junit.Assert;
 import org.junit.Test;
@@ -44,7 +45,7 @@ public class SummaryTablePrepTest
     {
         EnumMap<SummaryTableFeature, Feature> featuresMap = new EnumMap<>(SummaryTableFeature.class);
         BamMetricCoverage bamMetricCoverage = createTestBamMetricCoverage();
-        ThresholdRegistry qcThresholds = ThresholdRegistry.createWithoutThresholds();
+        ThresholdRegistry qcThresholds = ThresholdsFile.readDefault("ILLUMINA_WGS");
         SummaryTableBamMetricsPrep.putFeatures(featuresMap, bamMetricCoverage, SampleType.TUMOR, qcThresholds);
 
         assertEquals(0.9, featuresMap.get(SummaryTableFeature.COVERAGE_ABOVE_10).value(), 0.01);
@@ -54,19 +55,23 @@ public class SummaryTablePrepTest
     }
 
     @Test
-    public void highestTincStatusSelected()
+    public void highestFailOrWarnStatusSelected()
     {
         PurityContext purityContext = createTestPurityContext(List.of(
                 PurpleQCStatus.WARN_LOW_PURITY,
                 PurpleQCStatus.WARN_TINC,
-                PurpleQCStatus.FAIL_TINC
+                PurpleQCStatus.FAIL_TINC,
+                PurpleQCStatus.WARN_CONTAMINATION
         ));
 
-        ThresholdRegistry qcThresholds = ThresholdRegistry.createWithoutThresholds();
-        EnumMap<PurpleQCStatus, QcStatus> qcStatusMappings = SummaryTablePurplePrep.createQcStatusMappings(purityContext.qc().status(), qcThresholds);
-        QcStatus tincStatus = SummaryTablePurplePrep.getTincQcStatus(qcStatusMappings);
+        EnumMap<PurpleQCStatus, QcStatus> qcStatusMappings = SummaryTablePurplePrep.createQcStatusMappings(purityContext.qc().status());
 
+        QcStatus tincStatus = SummaryTablePurplePrep.getFailOrWarnQcStatus(qcStatusMappings, PurpleQCStatus.FAIL_TINC, PurpleQCStatus.WARN_TINC);
         assertEquals(QcStatusType.FAIL, tincStatus.type());
+
+        QcStatus contaminationStatus = SummaryTablePurplePrep.getFailOrWarnQcStatus(
+                qcStatusMappings, PurpleQCStatus.FAIL_CONTAMINATION, PurpleQCStatus.WARN_CONTAMINATION);
+        assertEquals(QcStatusType.WARN, contaminationStatus.type());
     }
 
     @Test
@@ -74,8 +79,7 @@ public class SummaryTablePrepTest
     {
         PurityContext purityContext = createTestPurityContext(List.of(PurpleQCStatus.PASS));
 
-        ThresholdRegistry qcThresholds = ThresholdRegistry.createWithoutThresholds();
-        List<Feature> features = SummaryTablePurplePrep.createFeatures(purityContext, qcThresholds);
+        List<Feature> features = SummaryTablePurplePrep.createFeatures(purityContext);
 
         List<SummaryTableFeature> expectedFeatures = Stream.of(SummaryTableFeature.values())
                 .filter(f -> f.sourceTool() == SourceTool.PURPLE)
@@ -95,7 +99,7 @@ public class SummaryTablePrepTest
                 List.of()
         );
 
-        ThresholdRegistry qcThresholds = ThresholdRegistry.createWithoutThresholds();
+        ThresholdRegistry qcThresholds = ThresholdsFile.readDefault("ILLUMINA_WGS");
         List<Feature> features = SummaryTableBamMetricsPrep.createFeatures(bamMetricsData, List.of(), SampleType.TUMOR, qcThresholds);
 
         List<SummaryTableFeature> expectedFeatures = Stream.of(SummaryTableFeature.values())

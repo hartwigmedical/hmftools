@@ -15,7 +15,7 @@ import com.hartwig.hmftools.qsee.feature.FeatureType;
 import com.hartwig.hmftools.qsee.feature.NumberFormat;
 import com.hartwig.hmftools.qsee.feature.SourceTool;
 import com.hartwig.hmftools.qsee.status.QcStatus;
-import com.hartwig.hmftools.qsee.status.QcThreshold;
+import com.hartwig.hmftools.qsee.threshold.QcThreshold;
 
 public enum SummaryTableFeature
 {
