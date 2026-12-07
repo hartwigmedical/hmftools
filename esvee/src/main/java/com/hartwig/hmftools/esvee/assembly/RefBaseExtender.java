@@ -341,13 +341,36 @@ public class RefBaseExtender
                     .filter(x -> !x.isRightClipped()).filter(x -> x.alignmentEnd() > candidateRefSideSoftClip.Position).count();
         }
 
+        int newRefSideSoftClipSupport = (int)candidateSupport.stream()
+                .filter(x -> candidateRefSideSoftClip.readIds().contains(x.id())).count();
+
         // select the ref position with the most support
         int primaryRefPosition, primaryRefPositionSupport, secondRefPositionSupport;
         boolean usesSoftClippedPosition = false;
 
         boolean majorityJuncReadsSoftClipped = junctionSoftClipped > junctionNonSoftClipped;
 
-        if(allowBranching && (majorityJuncReadsSoftClipped || nonSoftClipSupport <= candidateRefSideSoftClip.readCount()))
+        boolean applySoftClipRefPositionCap = !allowBranching
+                && (majorityJuncReadsSoftClipped || (newRefSideSoftClipSupport > 0 && nonSoftClipSupport < newRefSideSoftClipSupport));
+
+        if(!allowBranching && applySoftClipRefPositionCap)
+        {
+            int rsscLength = abs(candidateRefSideSoftClip.Position - assembly.junction().Position);
+            int existingRefBaseLength = assembly.refBaseLength();
+
+            if(rsscLength < existingRefBaseLength)
+            {
+                applySoftClipRefPositionCap = false;
+
+                int existingNonJuncReads = (int)assembly.support().stream().filter(x -> !x.type().isSplitSupport()).count();
+
+                SV_LOGGER.debug("assembly({}) attempting second ref-side SC trim: majJuncReadsSC({}) nonSCSupport({} pos={}) rsSC({} newSupport={} dist={}) existingNonJuncReads({})",
+                        assembly, majorityJuncReadsSoftClipped, nonSoftClipSupport, nonSoftClipRefPosition, candidateRefSideSoftClip,
+                        newRefSideSoftClipSupport, rsscLength, existingNonJuncReads);
+            }
+        }
+
+        if(applySoftClipRefPositionCap)
         {
             primaryRefPosition = candidateRefSideSoftClip.Position;
             primaryRefPositionSupport = candidateRefSideSoftClip.readCount();
