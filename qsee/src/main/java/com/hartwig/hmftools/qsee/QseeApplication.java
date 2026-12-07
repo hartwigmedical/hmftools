@@ -15,9 +15,9 @@ import com.hartwig.hmftools.qsee.coverage.ExonCoverageQcFileBuilder;
 import com.hartwig.hmftools.qsee.feature.Feature;
 import com.hartwig.hmftools.qsee.feature.FeaturePrep;
 import com.hartwig.hmftools.qsee.feature.SampleFeatures;
-import com.hartwig.hmftools.qsee.plot.QseePlot;
-import com.hartwig.hmftools.qsee.plot.QseePlotConfig;
-import com.hartwig.hmftools.qsee.plot.VisDataFile;
+import com.hartwig.hmftools.qsee.vis.QseePlot;
+import com.hartwig.hmftools.qsee.vis.QseePlotConfig;
+import com.hartwig.hmftools.qsee.vis.VisDataFile;
 import com.hartwig.hmftools.qsee.status.QcStatusFile;
 
 public class QseeApplication
