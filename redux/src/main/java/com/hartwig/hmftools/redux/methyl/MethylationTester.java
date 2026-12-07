@@ -1,6 +1,7 @@
 package com.hartwig.hmftools.redux.methyl;
 
 import static java.lang.String.format;
+import static java.lang.String.valueOf;
 
 import static com.hartwig.hmftools.common.genome.refgenome.RefGenomeSource.REF_GENOME;
 import static com.hartwig.hmftools.common.genome.refgenome.RefGenomeSource.addRefGenomeFile;
@@ -8,13 +9,12 @@ import static com.hartwig.hmftools.common.perf.PerformanceCounter.runTimeMinsStr
 import static com.hartwig.hmftools.common.perf.TaskExecutor.addThreadOptions;
 import static com.hartwig.hmftools.common.perf.TaskExecutor.parseThreads;
 import static com.hartwig.hmftools.common.region.PartitionUtils.partitionChromosome;
-import static com.hartwig.hmftools.common.region.SpecificRegions.SPECIFIC_CHROMOSOMES;
-import static com.hartwig.hmftools.common.region.SpecificRegions.SPECIFIC_REGIONS;
 import static com.hartwig.hmftools.common.region.SpecificRegions.addSpecificChromosomesRegionsConfig;
 import static com.hartwig.hmftools.common.utils.config.CommonConfig.LOG_READ_IDS;
 import static com.hartwig.hmftools.common.utils.config.CommonConfig.LOG_READ_IDS_DESC;
 import static com.hartwig.hmftools.common.utils.file.CommonFields.FLD_CHROMOSOME;
 import static com.hartwig.hmftools.common.utils.file.CommonFields.FLD_POSITION;
+import static com.hartwig.hmftools.common.utils.file.FileDelimiters.ITEM_DELIM;
 import static com.hartwig.hmftools.common.utils.file.FileDelimiters.TSV_DELIM;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.addOutputOptions;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.closeBufferedWriter;
@@ -24,11 +24,9 @@ import static com.hartwig.hmftools.redux.ReduxConfig.APP_NAME;
 import static com.hartwig.hmftools.redux.ReduxConfig.RD_LOGGER;
 import static com.hartwig.hmftools.redux.ReduxConstants.BQR_CHR_END_BUFFER;
 import static com.hartwig.hmftools.redux.ReduxConstants.BQR_SAMPLE_SIZE;
-import static com.hartwig.hmftools.redux.methyl.CpGSite.MUTATION_TYPES;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
-import java.util.Collections;
 import java.util.List;
 import java.util.StringJoiner;
 import java.util.concurrent.Callable;
@@ -148,21 +146,19 @@ public class MethylationTester
             sj.add(FLD_CHROMOSOME);
             sj.add(FLD_POSITION);
 
-            sj.add("Depth").add("RefCount");
+            sj.add("TotalFwdCount").add("TotalRevCount").add("RefFwdCount").add("RefRevCount");
 
             sj.add("CtoTFwd_Count");
             sj.add("CtoTFwd_AvgBaseQual");
             sj.add("GtoARev_Count");
             sj.add("GtoARev_AvgBaseQual");
 
+            sj.add("CtoNonTFwd_Count");
+            sj.add("CtoNonTFwd_AvgBaseQual");
+            sj.add("GtoNonARev_Count");
+            sj.add("GtoNonARev_AvgBaseQual");
+
             sj.add("OtherMutations");
-            /*
-            for(String mutType : MUTATION_TYPES)
-            {
-                sj.add(format("%s_Count", mutType));
-                sj.add(format("%s_AvgBaseQual", mutType));
-            }
-            */
 
             writer.write(sj.toString());
             writer.newLine();
@@ -174,6 +170,58 @@ public class MethylationTester
         }
 
         return writer;
+    }
+
+    public synchronized static void writeSiteResults(final BufferedWriter writer, final List<CpGSite> sites)
+    {
+        try
+        {
+            for(CpGSite site : sites)
+            {
+                StringJoiner sj = new StringJoiner(TSV_DELIM);
+                sj.add(site.chromosome());
+                sj.add(valueOf(site.position()));
+                sj.add(valueOf(site.totalForwardCount()));
+                sj.add(valueOf(site.totalReverseCount()));
+                sj.add(valueOf(site.refForwardCount()));
+                sj.add(valueOf(site.refReverseCount()));
+
+                sj.add(valueOf(site.mutationCtoT().Count));
+                sj.add(valueOf(site.mutationCtoT().averageBaseQual()));
+                sj.add(valueOf(site.mutationGtoA().Count));
+                sj.add(valueOf(site.mutationGtoA().averageBaseQual()));
+
+                List<MutationData> otherMutations = site.otherMutations();
+
+                MutationData cToNonT = site.mutationCtoNonT();
+                MutationData gToNonA = site.mutationGtoNonA();
+
+                sj.add(valueOf(cToNonT != null ? cToNonT.Count : 0));
+                sj.add(valueOf(cToNonT != null ? cToNonT.averageBaseQual() : 0));
+
+                sj.add(valueOf(gToNonA != null ? gToNonA.Count : 0));
+                sj.add(valueOf(gToNonA != null ? gToNonA.averageBaseQual() : 0));
+
+                StringJoiner otherMuts = new StringJoiner(ITEM_DELIM);
+
+                for(MutationData mutation : otherMutations)
+                {
+                    otherMuts.add(format("%s%s=%d abq=%d",
+                            mutation.Alt,
+                            mutation.Orient == null ? "Inv" : (mutation.Orient.isForward() ? "Fwd" : "Rev"),
+                            mutation.Count, mutation.averageBaseQual()));
+                }
+
+                sj.add(otherMuts.toString());
+
+                writer.write(sj.toString());
+                writer.newLine();
+            }
+        }
+        catch(IOException e)
+        {
+            RD_LOGGER.error("failed to write site data: {}", e.toString());
+        }
     }
 
     private static final String BAM_FILE = "bam_file";

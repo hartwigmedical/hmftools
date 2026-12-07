@@ -1,19 +1,13 @@
 package com.hartwig.hmftools.redux.methyl;
 
-import static java.lang.String.format;
-import static java.lang.String.valueOf;
-
 import static com.hartwig.hmftools.common.codon.Nucleotides.DNA_C_BYTE;
 import static com.hartwig.hmftools.common.codon.Nucleotides.DNA_G_BYTE;
-import static com.hartwig.hmftools.common.utils.file.FileDelimiters.ITEM_DELIM;
-import static com.hartwig.hmftools.common.utils.file.FileDelimiters.TSV_DELIM;
 import static com.hartwig.hmftools.redux.ReduxConfig.RD_LOGGER;
+import static com.hartwig.hmftools.redux.methyl.MethylationTester.writeSiteResults;
 
 import java.io.BufferedWriter;
 import java.io.File;
-import java.io.IOException;
 import java.util.List;
-import java.util.StringJoiner;
 import java.util.concurrent.Callable;
 
 import com.google.common.collect.Lists;
@@ -162,44 +156,5 @@ public class SiteBamProcessor implements Callable<Void>
         }
 
         RD_LOGGER.debug("region({}) found {} CpG sites", mCurrentRegion, mSites.size());
-    }
-
-    public synchronized static void writeSiteResults(final BufferedWriter writer, final List<CpGSite> sites)
-    {
-        try
-        {
-            for(CpGSite site : sites)
-            {
-                StringJoiner sj = new StringJoiner(TSV_DELIM);
-                sj.add(site.chromosome());
-                sj.add(valueOf(site.position()));
-                sj.add(valueOf(site.totalReads()));
-                sj.add(valueOf(site.refCount()));
-
-                sj.add(valueOf(site.mutationCtoT().Count));
-                sj.add(valueOf(site.mutationCtoT().averageBaseQual()));
-                sj.add(valueOf(site.mutationGtoA().Count));
-                sj.add(valueOf(site.mutationGtoA().averageBaseQual()));
-
-                StringJoiner otherMuts = new StringJoiner(ITEM_DELIM);
-
-                for(MutationData mutation : site.otherMutations())
-                {
-                    otherMuts.add(format("%s%s=%d abq=%d",
-                            mutation.Alt,
-                            mutation.Orient == null ? "Inv" : (mutation.Orient.isForward() ? "Fwd" : "Rev"),
-                            mutation.Count, mutation.averageBaseQual()));
-                }
-
-                sj.add(otherMuts.toString());
-
-                writer.write(sj.toString());
-                writer.newLine();
-            }
-        }
-        catch(IOException e)
-        {
-            RD_LOGGER.error("failed to write site data: {}", e.toString());
-        }
     }
 }

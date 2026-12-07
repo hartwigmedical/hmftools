@@ -21,12 +21,12 @@ public class CpGSite
     private final String mChromosome;
     private final int mPosition;
 
-    private int mTotalReads;
-    private int mRefCount;
+    private int mTotalForwardCount;
+    private int mTotalReverseCount;
+    private int mRefForwardCount;
+    private int mRefReverseCount;
     private final MutationData mCtoTForward;
-    private final MutationData mOtherForward;
     private final MutationData mGtoAReverse;
-    private final MutationData mOtherReverse;
 
     private final List<MutationData> mAllCombinations;
 
@@ -36,36 +36,42 @@ public class CpGSite
     protected static final String MUT_G_TO_A = "G>A";
     protected static final String MUT_G_TO_NON_A = "G>nonA";
 
-    protected static final List<String> MUTATION_TYPES = List.of(MUT_C_TO_T, MUT_C_TO_NON_T, MUT_G_TO_A, MUT_G_TO_NON_A);
-
     public CpGSite(final String chromosome, final int position)
     {
         mChromosome = chromosome;
         mPosition = position;
-        mRefCount = 0;
-        mTotalReads = 0;
+        mTotalForwardCount = 0;
+        mTotalReverseCount = 0;
+        mRefForwardCount = 0;
+        mRefReverseCount = 0;
 
         mAllCombinations = Lists.newArrayList();
 
         mCtoTForward = new MutationData(MUT_C_TO_T, Orientation.FORWARD);
-        mOtherForward = new MutationData(MUT_C_TO_NON_T, Orientation.FORWARD);
         mGtoAReverse = new MutationData(MUT_G_TO_A, Orientation.REVERSE);
-        mOtherReverse = new MutationData(MUT_G_TO_NON_A, Orientation.REVERSE);
     }
 
     public String chromosome() { return mChromosome; }
     public int position() { return mPosition; }
 
-    public int totalReads() { return mTotalReads; }
-    public int refCount() { return mRefCount; }
+    public int totalForwardCount() { return mTotalForwardCount; }
+    public int totalReverseCount() { return mTotalReverseCount; }
+    public int refForwardCount() { return mRefForwardCount; }
+    public int refReverseCount() { return mRefReverseCount; }
 
     public MutationData mutationCtoT() { return mCtoTForward; }
-    public MutationData mutationCtoNonT() { return mOtherForward; }
     public MutationData mutationGtoA() { return mGtoAReverse; }
-    public MutationData mutationGtoNonA() { return mOtherReverse; }
     public List<MutationData> otherMutations() { return mAllCombinations; }
 
-    // public List<MutationData> mutations() { return List.of(mCtoTForward, mOtherForward, mGtoAReverse, mOtherReverse); }
+    public MutationData mutationCtoNonT()
+    {
+        return mAllCombinations.stream().filter(x -> x.Orient.isForward() && x.Alt.endsWith("G")).findFirst().orElse(null);
+    }
+
+    public MutationData mutationGtoNonA()
+    {
+        return mAllCombinations.stream().filter(x -> x.Orient.isReverse() && x.Alt.startsWith("C")).findFirst().orElse(null);
+    }
 
     public void processRead(final SAMRecord record)
     {
@@ -74,7 +80,12 @@ public class CpGSite
         if(readIndex < 0 || readIndex >= record.getReadBases().length - 1)
             return;
 
-        ++mTotalReads;
+        Orientation fragmentOrientation = fragmentOrientation(record);
+
+        if(fragmentOrientation.isForward())
+            ++mTotalForwardCount;
+        else
+            ++mTotalReverseCount;
 
         byte cBase = record.getReadBases()[readIndex];
         byte gBase = record.getReadBases()[readIndex + 1];
@@ -87,7 +98,11 @@ public class CpGSite
 
         if(cIsRef && gIsRef)
         {
-            ++mRefCount;
+            if(fragmentOrientation.isForward())
+                ++mRefForwardCount;
+            else
+                ++mRefReverseCount;
+
             return;
         }
 
@@ -105,12 +120,12 @@ public class CpGSite
             mutationQual = !cIsRef ? cBaseQual : gBaseQual;
         }
 
+        /*
         if(record.getReadNegativeStrandFlag() == record.getMateNegativeStrandFlag())
         {
             addAnyMutationCount(cBase, gBase, null, mutationQual);
         }
-
-        Orientation fragmentOrientation = fragmentOrientation(record);
+        */
 
         if(RD_LOGGER.isTraceEnabled())
         {
@@ -128,10 +143,6 @@ public class CpGSite
                 mCtoTForward.addCount(cBaseQual);
                 return;
             }
-            else
-            {
-                // mOtherForward.addCount(mutationQual);
-            }
         }
         else
         {
@@ -139,10 +150,6 @@ public class CpGSite
             {
                 mGtoAReverse.addCount(gBaseQual);
                 return;
-            }
-            else
-            {
-                // mOtherReverse.addCount(mutationQual);
             }
         }
 
@@ -181,7 +188,7 @@ public class CpGSite
     public String toString()
     {
         return format("%s:%d depth(%d ref=%d) C>T(%d) G>A(%d) other(%d)",
-                mChromosome, mPosition, mTotalReads, mRefCount, mCtoTForward.Count, mGtoAReverse.Count,
+                mChromosome, mPosition, mTotalForwardCount, mRefForwardCount, mCtoTForward.Count, mGtoAReverse.Count,
                 mAllCombinations.stream().mapToInt(x -> x.Count).sum());
     }
 
