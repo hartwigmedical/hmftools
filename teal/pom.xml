@@ -13,6 +13,10 @@
     <version>${teal.version}</version>
     <name>HMF Tools - TEAL</name>
 
+    <properties>
+        <htsjdk.version>4.2.0</htsjdk.version>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>org.jetbrains.kotlin</groupId>
