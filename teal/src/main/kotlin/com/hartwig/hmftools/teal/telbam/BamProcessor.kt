@@ -169,8 +169,12 @@ class BamProcessor(val config: TelbamParams)
         }
 
         val partitionList = ArrayList<BamPartition>()
-        // add unmapped read first cause it is slower to process
-        partitionList.add(BamPartition.ofUnmapped())
+        // the unmapped reads are slow to scan, so only rescan them when a read group still needs a mate from there
+        if (incompleteReadGroups.values.any { it.isMissingUnmappedMate() })
+        {
+            // add unmapped read first cause it is slower to process
+            partitionList.add(BamPartition.ofUnmapped())
+        }
         partitionList.addAll(missingReadRegions.map { o -> BamPartition.ofRegion(o) })
         return partitionList
     }
