@@ -5,15 +5,14 @@ import tarfile
 from collections.abc import Sequence
 from pathlib import Path
 
-from hmftools_release import docker
-from hmftools_release.java_build import JarWithDependencies
+from hmftools_release import docker, java_build
 from hmftools_release.release import Module
 
-__all__ = ["build", "external_name", "jar_path"]
+### Call by module name ###
 
 
 def build(
-    repo: Path, module: Module, version: str, jar: JarWithDependencies, tags: Sequence[str], work_dir: Path
+    repo: Path, module: Module, version: str, jar: java_build.JarWithDependencies, tags: Sequence[str], work_dir: Path
 ) -> None:
     """Builds an app's image from its Dockerfile. The JAR and the run script are the whole build context."""
     _build_base_images(repo, work_dir / "empty")
@@ -34,8 +33,8 @@ def jar_path(module: Module, version: str) -> str:
     return f"/usr/share/java/{module}_v{version}.jar"
 
 
-def external_name(module: Module, version: str) -> str:
-    return f"hartwigmedicalfoundation/{module}:{version}"
+def name(image_repo: str, module: Module, version: str) -> str:
+    return f"{image_repo}/{module}:{version}"
 
 
 _BASE_STAGES = ("conda", "alpine")
@@ -58,11 +57,11 @@ def _render_run_script(template: str, jar_in_image: str) -> str:
 
 
 def _sha256_in_image(image: str, path: str) -> str:
-    container = docker.run("create", f"--platform={docker.PLATFORM}", image).decode().strip()
+    container = docker.output("create", f"--platform={docker.PLATFORM}", image).decode().strip()
     try:
-        archive = docker.run("cp", "--follow-link", f"{container}:{path}", "-")
+        archive = docker.output("cp", "--follow-link", f"{container}:{path}", "-")
     finally:
-        docker.run("rm", container)
+        docker.output("rm", container)
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
         match tar.getmembers():
             case [member] if member.isfile():

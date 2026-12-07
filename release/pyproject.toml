@@ -2,7 +2,10 @@
 name = "hmftools-release"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "pyjwt[crypto]~=2.10",
+    "requests~=2.32",
+]
 
 [project.scripts]
 hmftools-release = "hmftools_release.cli:main"

@@ -6,7 +6,7 @@ from pathlib import Path
 from hmftools_release import docker
 from hmftools_release.release import Module, Release, dependency_version
 
-__all__ = ["BuildTarget", "JarWithDependencies", "JavaBuildOutput", "LocalBuild", "run", "version_text"]
+### Call by module name ###
 
 
 @dataclass(frozen=True)
@@ -50,6 +50,12 @@ def run(repo: Path, target: BuildTarget, dependencies: Collection[Module], out_d
     return JavaBuildOutput(staging_repo, jar)
 
 
+def build_env_image(repo: Path) -> str:
+    """Builds the pinned build environment as a local image and returns its name."""
+    docker.build_image(repo / "release" / "build.Dockerfile", repo, {}, [_BUILD_ENV_IMAGE], target="env")
+    return _BUILD_ENV_IMAGE
+
+
 def version_text(target: BuildTarget) -> str:
     """Returns the version of the module's own artifacts."""
     match target:
@@ -59,6 +65,9 @@ def version_text(target: BuildTarget) -> str:
             return target.pom_version
         case _:
             raise AssertionError(target)
+
+
+_BUILD_ENV_IMAGE = "hmftools-build-env"
 
 
 def _release_build_args(target: BuildTarget, dependencies: Collection[Module]) -> Mapping[str, str]:

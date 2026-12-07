@@ -18,12 +18,16 @@ def export(dockerfile: Path, context: Path, build_args: Mapping[str, str], targe
     _build(dockerfile, context, build_args, target, [f"--output=type=local,dest={output_dir}"])
 
 
-def run(*args: str) -> bytes:
+def run(*args: str) -> None:
+    subprocess.run(["docker", *args], check=True)
+
+
+def output(*args: str) -> bytes:
     return subprocess.run(["docker", *args], check=True, stdout=subprocess.PIPE).stdout
 
 
 def is_emulated() -> bool:
-    server_arch = run("version", "--format", "{{.Server.Arch}}").decode().strip()
+    server_arch = output("version", "--format", "{{.Server.Arch}}").decode().strip()
     return f"linux/{server_arch}" != PLATFORM
 
 

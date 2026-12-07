@@ -1,7 +1,9 @@
 # Release build environment, matching the Alpine, JDK and Maven versions of the old jdk-mvn-python:1.7.8-beta.1 image
-FROM alpine:3.18.11@sha256:dd60c75fba961ecc5e918961c713f3c42dd5665171c58f9b2ef5aafe081ad5a0 AS build
+FROM alpine:3.18.11@sha256:dd60c75fba961ecc5e918961c713f3c42dd5665171c58f9b2ef5aafe081ad5a0 AS env
 RUN apk add --no-cache openjdk17=17.0.12_p7-r0 maven=3.9.2-r0
 WORKDIR /src
+
+FROM env AS build
 COPY . .
 ARG MODULE
 ARG RELEASE_VERSIONS=
