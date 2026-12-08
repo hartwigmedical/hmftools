@@ -8,10 +8,8 @@ import static com.hartwig.hmftools.tars.common.TarsConstants.MIN_ALIGNMENT_SCORE
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import com.hartwig.hmftools.common.genome.region.Orientation;
@@ -351,18 +349,18 @@ public final class AlignmentSelector
         SAMRecord record = lifted.record();
         LiftedAlignment chosen = selection.alignment();
         List<LiftedAlignment> alignments = dropOtherMerges(lifted.liftedAlignments(), chosen);
-        int loci = countDistinctLoci(alignments, chosen);
+        boolean singleLocus = isSingleLocus(alignments, chosen);
 
         int inputMapQuality = record.getMappingQuality();
         boolean xsEqualsAs = inputMapQuality == 0 && xsEqualsAs(record);
         boolean inAnnotatedExon = mEnsemblAnnotationIndex.containsExon(
                 chosen.liftedPosition().Chromosome, chosen.liftedPosition().Position);
         int mapQuality = updatedMapQuality(
-                inputMapQuality, loci, xsEqualsAs, chosen.fromTxContig(), inAnnotatedExon, selection.randomTie());
+                inputMapQuality, singleLocus, xsEqualsAs, chosen.fromTxContig(), inAnnotatedExon, selection.randomTie());
 
         if(chosen.hasSupplementaryMerge())
         {
-            mapQuality = loci == 1 ? DEFAULT_CONFIDENT_MAP_QUALITY : Math.max(mapQuality, chosen.mergedSupplementaryMapQuality());
+            mapQuality = singleLocus ? DEFAULT_CONFIDENT_MAP_QUALITY : Math.max(mapQuality, chosen.mergedSupplementaryMapQuality());
         }
 
         return new LiftedRecord(record, mapQuality, alignments.indexOf(chosen), alignments);
@@ -381,41 +379,16 @@ public final class AlignmentSelector
         return kept;
     }
 
-    static int countDistinctLoci(final List<LiftedAlignment> alignments, final LiftedAlignment chosen)
+    static boolean isSingleLocus(final List<LiftedAlignment> alignments, final LiftedAlignment chosen)
     {
-        Map<String, List<int[]>> distinctSpans = new HashMap<>();
-        distinctSpans.computeIfAbsent(chosen.liftedPosition().Chromosome, k -> new ArrayList<>())
-                .add(new int[] { chosen.liftedPosition().Position, chosen.alignedEnd() });
-
         for(LiftedAlignment alignment : alignments)
         {
-            if(alignment.overlaps(chosen))
+            if(!alignment.overlaps(chosen))
             {
-                continue;
-            }
-            distinctSpans.computeIfAbsent(alignment.liftedPosition().Chromosome, k -> new ArrayList<>())
-                    .add(new int[] { alignment.liftedPosition().Position, alignment.alignedEnd() });
-        }
-
-        int loci = 0;
-        for(List<int[]> spans : distinctSpans.values())
-        {
-            spans.sort(Comparator.comparingInt(s -> s[0]));
-            int clusterEnd = -1;
-            for(int[] span : spans)
-            {
-                if(span[0] > clusterEnd)
-                {
-                    ++loci;
-                    clusterEnd = span[1];
-                }
-                else
-                {
-                    clusterEnd = Math.max(clusterEnd, span[1]);
-                }
+                return false;
             }
         }
-        return loci;
+        return true;
     }
 
     private static boolean xsEqualsAs(final SAMRecord record)
@@ -426,10 +399,10 @@ public final class AlignmentSelector
     }
 
     static int updatedMapQuality(
-            final int inputMapQuality, final int loci, final boolean xsEqualsAs,
+            final int inputMapQuality, final boolean singleLocus, final boolean xsEqualsAs,
             final boolean fromTxContig, final boolean inAnnotatedExon, final boolean randomTie)
     {
-        boolean confident = inputMapQuality == 0 && !randomTie && loci == 1
+        boolean confident = inputMapQuality == 0 && !randomTie && singleLocus
                 && (!xsEqualsAs || fromTxContig || inAnnotatedExon);
 
         return confident ? DEFAULT_CONFIDENT_MAP_QUALITY : inputMapQuality;

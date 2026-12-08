@@ -319,7 +319,7 @@ svg {
 <text class="label" x="44" y="1120">pairs</text>
 <text class="rowtext" x="140" y="1120">PTEN 151 + 151 = 302 beats PTENP1 141 + 151 = 292</text>
 <text class="label" x="44" y="1139">MAPQ</text>
-<text class="rowtext" x="140" y="1139">0 for R1 and R2: each keeps a PTENP1 placement, so <tspan class="code">countDistinctLoci</tspan> gives 2 and MAPQ is not raised to 60</text>
+<text class="rowtext" x="140" y="1139">0 for R1 and R2: each keeps a PTENP1 placement, so <tspan class="code">isSingleLocus</tspan> is false and MAPQ is not raised to 60</text>
 <line class="rule" x1="44" y1="1157" x2="856" y2="1157"/>
 <text x="44" y="1181"><tspan class="step">Step 4: Emit records</tspan><tspan class="code" dx="12">BamRecordEmitter.emit</tspan></text>
 <text class="sentence" x="44" y="1196">the chosen placements are written back to the records; placements that do not overlap the chosen one go to XA, and a</text>

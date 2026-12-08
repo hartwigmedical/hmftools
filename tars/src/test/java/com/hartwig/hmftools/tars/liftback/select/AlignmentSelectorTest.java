@@ -9,7 +9,7 @@ import static com.hartwig.hmftools.common.test.GeneTestUtils.CHR_2;
 import static com.hartwig.hmftools.common.test.SamRecordTestUtils.createSamRecordUnpaired;
 import static com.hartwig.hmftools.tars.liftback.select.AlignmentSelector.choosePair;
 import static com.hartwig.hmftools.tars.liftback.select.AlignmentSelector.choosePrimaryAlignment;
-import static com.hartwig.hmftools.tars.liftback.select.AlignmentSelector.countDistinctLoci;
+import static com.hartwig.hmftools.tars.liftback.select.AlignmentSelector.isSingleLocus;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -200,26 +200,22 @@ public class AlignmentSelectorTest
     }
 
     @Test
-    public void testCountDistinctLoci()
+    public void testSingleLocus()
     {
         LiftedAlignment spliced = new LiftedAlignment(CHR_1, 150, "50M100N50M", 0, true, true, FORWARD);
-        assertEquals(1, countDistinctLoci(List.of(spliced), spliced));
+        assertTrue(isSingleLocus(List.of(spliced), spliced));
 
         LiftedAlignment nested = new LiftedAlignment(CHR_1, 300, "50S50M", 0, true, true, FORWARD);
-        assertEquals(1, countDistinctLoci(List.of(spliced, nested), spliced));
+        assertTrue(isSingleLocus(List.of(spliced, nested), spliced));
 
         LiftedAlignment otherChromosome = new LiftedAlignment(CHR_2, 5000, "100M", 0, false, true, null);
-        assertEquals(2, countDistinctLoci(List.of(spliced, otherChromosome), spliced));
-
-        LiftedAlignment first = new LiftedAlignment(CHR_1, 1000, "150M", 0, false, true, null);
-        LiftedAlignment second = new LiftedAlignment(CHR_1, 2000, "150M", 0, false, true, null);
-        LiftedAlignment third = new LiftedAlignment(CHR_1, 3000, "150M", 0, false, true, null);
-        assertEquals(3, countDistinctLoci(List.of(first, second, third), first));
+        assertFalse(isSingleLocus(List.of(spliced, otherChromosome), spliced));
 
         LiftedAlignment chosen = new LiftedAlignment(CHR_1, 1000, "100M", 0, false, true, null);
         LiftedAlignment overlapping = new LiftedAlignment(CHR_1, 1080, "100M", 0, false, true, null);
         LiftedAlignment overlappingOnlyTheOverlapping = new LiftedAlignment(CHR_1, 1160, "100M", 0, false, true, null);
-        assertEquals(2, countDistinctLoci(List.of(chosen, overlapping, overlappingOnlyTheOverlapping), chosen));
+        assertTrue(isSingleLocus(List.of(chosen, overlapping), chosen));
+        assertFalse(isSingleLocus(List.of(chosen, overlapping, overlappingOnlyTheOverlapping), chosen));
     }
 
     @Test
