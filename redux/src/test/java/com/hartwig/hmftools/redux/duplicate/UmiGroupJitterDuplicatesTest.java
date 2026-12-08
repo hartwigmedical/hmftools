@@ -37,12 +37,11 @@ import com.hartwig.hmftools.redux.TestBamWriter;
 import com.hartwig.hmftools.redux.common.ReadInfo;
 
 import org.apache.commons.lang3.tuple.Pair;
-import org.junit.Ignore;
 import org.junit.Test;
 
 import htsjdk.samtools.SAMRecord;
 
-public class UmiGroupJitterTest
+public class UmiGroupJitterDuplicatesTest
 {
     @Test
     public void testIlluminaJitterUmiGroupCollapse()
@@ -366,68 +365,6 @@ public class UmiGroupJitterTest
         assertEquals(chr1UmiGroupsSet, chr2UmiGroupsSet);
     }
 
-    @Ignore
-    @Test
-    public void testIlluminaJitterUmiGroupCollapseReadCacheInconsistentPops()
-    {
-        MockRefGenome refGenome = new MockRefGenome(true);
-        refGenome.RefGenomeMap.put(CHR_1, "A".repeat(2_000));
-        refGenome.ChromosomeLengths.put(CHR_1, 2_000);
-
-        ReduxConfig config = new ReduxConfig(refGenome, true, true, false, READ_UNMAPPER_DISABLED);
-        TestBamWriter writer = new TestBamWriter(config);
-        PartitionReader partitionReader = createPartitionRead(config, writer);
-
-        partitionReader.setupRegion(new ChrBaseRegion(CHR_1, 1, 2_000));
-
-        String umiId1 = "CATGATC";
-        String umiId2 = "TCCTATC";
-
-        record Fragment(String readName, int lowerPos, int upperPos)
-        {
-            private Collection<SAMRecord> samRecords()
-            {
-                SAMRecord lowerRead = SamRecordTestUtils.createSamRecord(readName, CHR_1, lowerPos, TEST_READ_BASES, TEST_READ_CIGAR, CHR_1,
-                        upperPos - TEST_READ_BASES.length() + 1, false, false, null,
-                        true, TEST_READ_CIGAR);
-
-                SAMRecord upperRead = SamRecordTestUtils.createSamRecord(readName, CHR_1, upperPos - TEST_READ_BASES.length() + 1,
-                        TEST_READ_BASES, TEST_READ_CIGAR, CHR_1, lowerPos, true, false, null,
-                        false, TEST_READ_CIGAR);
-
-                flipFirstInPair(upperRead);
-
-                return List.of(lowerRead, upperRead);
-            }
-
-            public static Collection<SAMRecord> createSamRecords(final String readName, int lowerPos, int upperPos)
-            {
-                Fragment fragment = new Fragment(readName, lowerPos, upperPos);
-                return fragment.samRecords();
-            }
-        }
-
-        List<SAMRecord> reads = Lists.newArrayList();
-        reads.addAll(Fragment.createSamRecords("READ_001:" + umiId1, 100, 700));
-        reads.addAll(Fragment.createSamRecords("READ_002:" + umiId1, 101, 700));
-        reads.addAll(Fragment.createSamRecords("READ_003:" + umiId2, 100 + ReadCache.DEFAULT_MAX_SOFT_CLIP, 1_000));
-
-        reads.sort(Comparator.comparingInt(SAMRecord::getAlignmentStart));
-        reads.forEach(read -> partitionReader.processRead(read));
-
-        partitionReader.postProcessRegion();
-
-        assertEquals(6, writer.nonConsensusWriteCount());
-        assertEquals(2, writer.consensusWriteCount());
-
-        Multiset<String> readNames = writer.WrittenRecords.stream()
-                .map(SAMRecord::getReadName)
-                .collect(Collectors.toCollection(HashMultiset::create));
-
-        assertEquals(8, readNames.size());
-        assertEquals(0, (int) readNames.entrySet().stream().mapToInt(Multiset.Entry::getCount).filter(x -> x != 2).count());
-    }
-
     @Test
     public void testIlluminaJitterUmiGroupCollapseReadCacheInconsistentPopsNotFixedByIncreasingMaxSoftClip()
     {
@@ -488,68 +425,4 @@ public class UmiGroupJitterTest
         assertEquals(8, readNames.size());
         assertEquals(0, (int) readNames.entrySet().stream().mapToInt(Multiset.Entry::getCount).filter(x -> x != 2).count());
     }
-
-    @Ignore
-    @Test
-    public void testIlluminaJitterUmiGroupCollapseReadCacheInconsistentPopsNotFixedByIncreasingMaxSoftClipAsAnInitialFilter()
-    {
-        MockRefGenome refGenome = new MockRefGenome(true);
-        refGenome.RefGenomeMap.put(CHR_1, "A".repeat(2_000));
-        refGenome.ChromosomeLengths.put(CHR_1, 2_000);
-
-        ReduxConfig config = new ReduxConfig(refGenome, true, true, false, READ_UNMAPPER_DISABLED);
-        TestBamWriter writer = new TestBamWriter(config);
-        PartitionReader partitionReader = createPartitionRead(config, writer);
-
-        partitionReader.setupRegion(new ChrBaseRegion(CHR_1, 1, 2_000));
-
-        String umiId1 = "CATGATC";
-        String umiId2 = "TCCTATC";
-
-        record Fragment(String readName, int lowerPos, int upperPos)
-        {
-            private Collection<SAMRecord> samRecords()
-            {
-                SAMRecord lowerRead = SamRecordTestUtils.createSamRecord(readName, CHR_1, lowerPos, TEST_READ_BASES, TEST_READ_CIGAR, CHR_1,
-                        upperPos - TEST_READ_BASES.length() + 1, false, false, null,
-                        true, TEST_READ_CIGAR);
-                SAMRecord upperRead = SamRecordTestUtils.createSamRecord(readName, CHR_1, upperPos - TEST_READ_BASES.length() + 1,
-                        TEST_READ_BASES, TEST_READ_CIGAR, CHR_1, lowerPos, true, false, null,
-                        false, TEST_READ_CIGAR);
-                flipFirstInPair(upperRead);
-
-                return List.of(lowerRead, upperRead);
-            }
-
-            public static Collection<SAMRecord> createSamRecords(final String readName, int lowerPos, int upperPos)
-            {
-                Fragment fragment = new Fragment(readName, lowerPos, upperPos);
-                return fragment.samRecords();
-            }
-        }
-
-        List<SAMRecord> reads = Lists.newArrayList();
-        reads.addAll(Fragment.createSamRecords("READ_001:" + umiId1, 100, 700));
-        reads.addAll(Fragment.createSamRecords("READ_002:" + umiId1, 110, 700));
-        reads.addAll(Fragment.createSamRecords("READ_003:" + umiId1, 111, 700));
-        reads.addAll(Fragment.createSamRecords("READ_004:" + umiId1, 111, 700));
-        reads.addAll(Fragment.createSamRecords(
-                "READ_005:" + umiId2, 100 + ReadCache.DEFAULT_MAX_SOFT_CLIP + SINGLE_END_JITTER_COLLAPSE_DISTANCE, 1_000));
-
-        reads.sort(Comparator.comparingInt(SAMRecord::getAlignmentStart));
-        reads.forEach(read -> partitionReader.processRead(read));
-
-        partitionReader.postProcessRegion();
-
-        assertEquals(10, writer.nonConsensusWriteCount());
-        assertEquals(2, writer.consensusWriteCount());
-
-        Multiset<String> readNames = writer.WrittenRecords.stream()
-                .map(SAMRecord::getReadName)
-                .collect(Collectors.toCollection(HashMultiset::create));
-
-        assertEquals(12, readNames.size());
-        assertEquals(0, (int) readNames.entrySet().stream().mapToInt(Multiset.Entry::getCount).filter(x -> x != 2).count());
-    }
-
 }

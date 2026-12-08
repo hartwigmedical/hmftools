@@ -10,6 +10,8 @@ import static com.hartwig.hmftools.redux.duplicate.FragmentCoords.COORD_ORIENT_F
 import static com.hartwig.hmftools.redux.duplicate.FragmentCoords.COORD_ORIENT_REVERSE;
 import static com.hartwig.hmftools.redux.duplicate.FragmentCoords.COORD_READ_SUPP_INFO;
 import static com.hartwig.hmftools.redux.duplicate.FragmentCoords.COORD_READ_UNMAPPED;
+import static com.hartwig.hmftools.redux.duplicate.UmiGroupBuilder.checkLogDuplicateGroup;
+import static com.hartwig.hmftools.redux.duplicate.UmiGroupBuilder.checkLogRead;
 
 import java.util.Collections;
 import java.util.List;
@@ -198,6 +200,8 @@ public class PolyGUmiMerger
                             else
                             {
                                 originalGroup.addReads(readsToAdd);
+
+                                checkLogDuplicateGroup(originalGroup, "poly-G mergeGroups");
                             }
                         }
                     }
@@ -257,6 +261,8 @@ public class PolyGUmiMerger
                         duplicateGroup.markPolyGUnmapped();
                         umiGroups.add(duplicateGroup);
                         singleFragments.remove(readInfo);
+
+                        checkLogRead(readInfo, "poly-G mergeGroups add single read");
                     }
                 }
             }
@@ -389,7 +395,7 @@ public class PolyGUmiMerger
         int tailLength;
         for(tailLength = 0; tailLength < umiId.length(); tailLength++)
         {
-            if(umiId.charAt(umiId.length() - 1 - tailLength) != 'G')
+            if(umiId.charAt(umiId.length() - 1 - tailLength) != 'G') // TODO: use constant from Nucleotides once rebased
                 break;
         }
 

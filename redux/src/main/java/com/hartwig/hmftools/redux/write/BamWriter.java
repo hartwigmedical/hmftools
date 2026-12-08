@@ -94,18 +94,22 @@ public abstract class BamWriter
         for(ReadInfo readInfo : readInfos)
         {
             // UMIs are not captured nor written for non-duplicates
-            writeRead(readInfo.read(), FragmentStatus.NONE, readInfo.fragCoordinates().Key, "");
+            writeRead(readInfo.read(), FragmentStatus.NONE, readInfo.fragCoordinates().Key, "", 1, "");
         }
     }
 
     public void writeNonDuplicateRead(final SAMRecord read)
     {
-        writeRead(read, FragmentStatus.UNSET, "", "");
+        writeRead(read, FragmentStatus.UNSET, "", "", 1, "");
     }
 
     public void writeDuplicateGroup(final DuplicateGroup group)
     {
         String fragCoords = group.fragCoordinates().Key;
+
+        String consensusReadId = group.consensusRead() != null ? group.consensusRead().getReadName() : "";
+        int groupSize = group.totalReadCount();
+
         if(group.consensusRead() != null)
         {
             SAMRecord read = group.consensusRead();
@@ -113,7 +117,7 @@ public abstract class BamWriter
             mConsensusReadCount.incrementAndGet();
 
             if(mReadDataWriter != null && mReadDataWriter.enabled())
-                mReadDataWriter.writeReadData(read, PRIMARY, fragCoords, group.umi());
+                mReadDataWriter.writeReadData(read, PRIMARY, fragCoords, group.umi(), groupSize, consensusReadId);
         }
 
         for(SAMRecord read : group.allReads())
@@ -140,7 +144,7 @@ public abstract class BamWriter
                 fragmentStatus = DUPLICATE;
             }
 
-            writeRead(read, fragmentStatus, fragCoords, group.umi());
+            writeRead(read, fragmentStatus, fragCoords, group.umi(), groupSize, consensusReadId);
         }
     }
 
@@ -171,12 +175,13 @@ public abstract class BamWriter
     public abstract void close();
 
     private void writeRead(
-            final SAMRecord read, final FragmentStatus fragmentStatus, final String fragmentCoordinates, String umiId)
+            final SAMRecord read, final FragmentStatus fragmentStatus, final String fragmentCoordinates, String umiId,
+            final int groupSize, final String consensusReadId)
     {
         mNonConsensusReadCount.incrementAndGet();
 
         if(mReadDataWriter.enabled())
-            mReadDataWriter.writeReadData(read, fragmentStatus, fragmentCoordinates, umiId);
+            mReadDataWriter.writeReadData(read, fragmentStatus, fragmentCoordinates, umiId, groupSize, consensusReadId);
 
         if(fragmentStatus == DUPLICATE)
         {

@@ -3,6 +3,7 @@ package com.hartwig.hmftools.redux.duplicate;
 import static java.lang.Math.max;
 import static java.lang.String.format;
 
+import static com.hartwig.hmftools.redux.ReduxConfig.RD_LOGGER;
 import static com.hartwig.hmftools.redux.ReduxConfig.isIllumina;
 import static com.hartwig.hmftools.redux.ReduxConstants.MAX_IMBALANCED_UMI_BASE_DIFF;
 import static com.hartwig.hmftools.redux.ReduxConstants.MAX_IMBALANCED_UMI_COUNT;
@@ -17,6 +18,7 @@ import java.util.stream.Collectors;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.hartwig.hmftools.redux.ReduxConfig;
 import com.hartwig.hmftools.redux.common.ReadInfo;
 
 import htsjdk.samtools.SAMRecord;
@@ -59,6 +61,8 @@ public class UmiGroupBuilder
 
         for(DuplicateGroup duplicateGroup : duplicateGroups)
         {
+            checkLogDuplicateGroup(duplicateGroup, "processUmiGroups");
+
             List<DuplicateGroup> umiGroups = buildUmiGroups(duplicateGroup.fragCoordinates(), duplicateGroup.reads(), mUmiConfig);
             allUmiGroups.addAll(umiGroups);
         }
@@ -82,6 +86,8 @@ public class UmiGroupBuilder
             for(ReadInfo readInfo : singleFragments)
             {
                 CoordinateGroup coordGroup = getOrCreateCoordGroup(coordinateGroupMap, readInfo.fragCoordinates().keyNonOriented());
+
+                checkLogRead(readInfo, "processUmiGroups - getOrCreateCoordGroup");
                 coordGroup.addSingleRead(readInfo);
             }
 
@@ -161,6 +167,8 @@ public class UmiGroupBuilder
             else
             {
                 group.addRead(read);
+
+                checkLogRead(read, "buildUmiGroups add read to group");
             }
         }
 
@@ -216,6 +224,8 @@ public class UmiGroupBuilder
             for(j = 1; j < cluster.size(); ++j)
             {
                 first.addReads(cluster.get(j).reads());
+
+                checkLogDuplicateGroup(cluster.get(j), "buildUmiGroups merge group on umi-base diff");
             }
 
             ++i;
@@ -238,6 +248,8 @@ public class UmiGroupBuilder
                     {
                         first.addReads(second.reads());
                         orderedGroups.remove(j);
+
+                        checkLogDuplicateGroup(second, "buildUmiGroups merge group on 2-umi-base diff");
                     }
                     else
                     {
@@ -270,6 +282,8 @@ public class UmiGroupBuilder
                     if(maxCountRatio >= MAX_IMBALANCED_UMI_COUNT && !exceedsUmiIdDiff(first.umi(), second.umi(), MAX_IMBALANCED_UMI_BASE_DIFF))
                     {
                         first.addReads(second.reads());
+
+                        checkLogDuplicateGroup(second, "buildUmiGroups merge group on 4-umi-base diff");
                         orderedGroups.remove(j);
                     }
                     else
@@ -390,12 +404,16 @@ public class UmiGroupBuilder
                 firstGroup = (DuplicateGroup) first;
                 firstUmi = firstGroup.umi();
                 firstFragCoords = firstGroup.fragCoordinates();
+
+                checkLogDuplicateGroup(firstGroup, "collapseCoordinateGroup first group");
             }
             else
             {
                 firstSingleRead = (ReadInfo) first;
                 firstUmi = firstSingleRead.getOrExtractUmi(mUmiConfig);
                 firstFragCoords = firstSingleRead.fragCoordinates();
+
+                checkLogRead(firstSingleRead, "collapseCoordinateGroup first read");
             }
 
             int secondIndex = 0;
@@ -410,11 +428,14 @@ public class UmiGroupBuilder
                 {
                     secondGroup = (DuplicateGroup) second;
                     secondUmi = secondGroup.umi();
+                    checkLogDuplicateGroup(secondGroup, "collapseCoordinateGroup second group");
                 }
                 else
                 {
                     secondSingleRead = (ReadInfo) second;
                     secondUmi = secondSingleRead.getOrExtractUmi(mUmiConfig);
+
+                    checkLogRead(secondSingleRead, "collapseCoordinateGroup second read");
                 }
 
                 boolean canCollapse = hasDuplexUmiMatch(firstUmi, secondUmi, mUmiConfig.DuplexDelim, mUmiConfig.PermittedBaseDiff);
@@ -431,18 +452,24 @@ public class UmiGroupBuilder
 
                         // and remove single fragment from the full set of these
                         singleFragments.remove(firstSingleRead);
+
+                        checkLogRead(firstSingleRead, "collapseCoordinateGroup first read to group");
                     }
 
                     if(secondGroup != null)
                     {
                         firstGroup.addReads(secondGroup.reads());
                         firstGroup.addNonConsensusReads(secondGroup.nonConsensusReads());
+
+                        checkLogDuplicateGroup(secondGroup, "collapseCoordinateGroup second group to first group");
                     }
                     else
                     {
                         firstGroup.addRead(secondSingleRead.read());
 
                         singleFragments.remove(secondSingleRead);
+
+                        checkLogRead(secondSingleRead, "collapseCoordinateGroup second read to first group");
                     }
 
                     firstGroup.registerDualStrand();
@@ -564,5 +591,84 @@ public class UmiGroupBuilder
         }
 
         mStats.recordUmiBaseStats(mUmiConfig, groups);
+    }
+
+    public static boolean checkLogDuplicateGroup(final List<DuplicateGroup> groups, final String caller)
+    {
+        if(ReduxConfig.LogReadIds.isEmpty() || !RD_LOGGER.isTraceEnabled())
+            return false;
+
+        boolean anyMatch = false;
+        for(DuplicateGroup group : groups)
+        {
+            anyMatch |= checkLogDuplicateGroup(group, caller);
+        }
+
+        return anyMatch;
+    }
+
+    public static boolean checkLogDuplicateGroup(final DuplicateGroup group, final String caller)
+    {
+        if(ReduxConfig.LogReadIds.isEmpty() || !RD_LOGGER.isTraceEnabled())
+            return false;
+
+        for(String readId : ReduxConfig.LogReadIds)
+        {
+            if(group.reads().stream().anyMatch(y -> y.getReadName().equals(readId)))
+            {
+                RD_LOGGER.debug("{}: duplicate group with readId({})", caller, readId);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static boolean checkLogReads(final List<ReadInfo> readInfos, final String caller)
+    {
+        if(ReduxConfig.LogReadIds.isEmpty() || !RD_LOGGER.isTraceEnabled())
+            return false;
+
+        boolean anyMatch = false;
+        for(ReadInfo readInfo : readInfos)
+        {
+            anyMatch |= checkLogRead(readInfo, caller);
+        }
+
+        return anyMatch;
+    }
+
+    public static boolean checkLogRead(final ReadInfo readInfo, final String caller)
+    {
+        if(ReduxConfig.LogReadIds.isEmpty() || !RD_LOGGER.isTraceEnabled())
+            return false;
+
+        for(String readId : ReduxConfig.LogReadIds)
+        {
+            if(readInfo.read().getReadName().equals(readId))
+            {
+                RD_LOGGER.debug("{}: read with readId({})", caller, readId);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static boolean checkLogRead(final SAMRecord read, final String caller)
+    {
+        if(ReduxConfig.LogReadIds.isEmpty() || !RD_LOGGER.isTraceEnabled())
+            return false;
+
+        for(String readId : ReduxConfig.LogReadIds)
+        {
+            if(read.getReadName().equals(readId))
+            {
+                RD_LOGGER.debug("{}: read with readId({})", caller, readId);
+                return true;
+            }
+        }
+
+        return false;
     }
 }
