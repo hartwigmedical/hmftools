@@ -280,14 +280,6 @@ public final class LiftBackScenario
             return this;
         }
 
-        public Result assertNoXa(final String readName, final ReadRole role)
-        {
-            SAMRecord record = record(readName, role);
-            assertNotNull("no emitted record for " + readName + "/" + role, record);
-            assertNull(readName + "/" + role + " XA should be absent", record.getStringAttribute("XA"));
-            return this;
-        }
-
         public Result assertXa(final String readName, final ReadRole role, final String xa)
         {
             SAMRecord record = record(readName, role);
