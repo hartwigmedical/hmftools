@@ -42,7 +42,6 @@ import static com.hartwig.hmftools.esvee.prep.PrepConstants.MIN_INSERT_ALIGNMENT
 import static com.hartwig.hmftools.esvee.prep.PrepConstants.MIN_JUNCTION_SUPPORT;
 import static com.hartwig.hmftools.esvee.prep.PrepConstants.MIN_SOFT_CLIP_HIGH_QUAL_PERC;
 import static com.hartwig.hmftools.esvee.prep.PrepConstants.MIN_SOFT_CLIP_LENGTH;
-import static com.hartwig.hmftools.esvee.prep.PrepConstants.MIN_SUPPORTING_READ_DISTANCE;
 
 import java.util.Collections;
 import java.util.List;
@@ -96,6 +95,9 @@ public class PrepConfig
     public final boolean PerfDebug;
     public final int MaxFragmentLengthOverride;
 
+    // more lenient filters for deep panels, to be discussed further
+    public static boolean ApplyLenientInsertSizeAndSuppAlignScoreFilters = false;
+
     public final boolean NoCleanUp;
 
     private boolean mIsValid;
@@ -113,6 +115,7 @@ public class PrepConfig
     private static final String NO_CLEAN_UP = "no_clean_up";
     private static final String NO_TRIM_READ_ID = "no_trim_read_id";
     private static final String MAX_FRAG_LENGTH_OVERRIDE = "max_frag_length_override";
+    private static final String APPLY_LENIENT_INSERT_AND_SUPP_FILTERS = "apply_lenient_insert_supp_filters";
 
     public PrepConfig(final ConfigBuilder configBuilder)
     {
@@ -162,6 +165,9 @@ public class PrepConfig
         setSequencingType(configBuilder);
 
         WriteTypes = WriteType.parsePrepTypes(configBuilder.getValue(WRITE_TYPES));
+
+        if(configBuilder.hasFlag(APPLY_LENIENT_INSERT_AND_SUPP_FILTERS))
+            ApplyLenientInsertSizeAndSuppAlignScoreFilters = true;
 
         BamStringency = BamUtils.validationStringency(configBuilder);
         BamToolPath = configBuilder.getValue(BAMTOOL_PATH);
@@ -227,6 +233,7 @@ public class PrepConfig
         configBuilder.addFlag(NO_TRIM_READ_ID, "Disable use of a shortened readId internally");
         configBuilder.addFlag(NO_CLEAN_UP, "Keep candidate cache BAM files");
         configBuilder.addFlag(PERF_DEBUG, PERF_DEBUG_DESC);
+        configBuilder.addFlag(APPLY_LENIENT_INSERT_AND_SUPP_FILTERS, "Allow short fragments vs aligned score, and supps with low align scores");
         configBuilder.addInteger(MAX_FRAG_LENGTH_OVERRIDE, "Set max fragment length instead of calculating", -1);
         addValidationStringencyOption(configBuilder);
         ReadFilterConfig.addConfig(configBuilder);
