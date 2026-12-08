@@ -3,6 +3,7 @@ package com.hartwig.hmftools.tars.liftback;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.EMPTY_REF_GENOME;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.assertValidCigar;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.junctionIndex;
+import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.overhangGate;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.primaryRecord;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.secondMateRecord;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.supplementaryMerger;
@@ -25,7 +26,7 @@ import com.hartwig.hmftools.tars.liftback.TarsTestFixtures.TestGenome;
 import com.hartwig.hmftools.tars.liftback.merge.SupplementaryMerger;
 import com.hartwig.hmftools.tars.liftback.overhang.OverhangGate;
 import com.hartwig.hmftools.tars.liftback.select.AlignmentSelector;
-import com.hartwig.hmftools.tars.liftback.translate.LiftedRecordBuilder;
+import com.hartwig.hmftools.tars.liftback.translate.AlignmentLifter;
 
 import htsjdk.samtools.SAMRecord;
 
@@ -116,13 +117,14 @@ public final class LiftBackScenario
         RefGenomeInterface ref = mGenome != null ? mGenome.asRefGenome() : EMPTY_REF_GENOME;
         EnsemblAnnotationIndex annotationIndex = junctionIndex(mAnnotatedIntrons);
 
-        AlignmentSelector selector = new AlignmentSelector(mEnsemblAnnotationIndex != null ? mEnsemblAnnotationIndex : annotationIndex);
-        SupplementaryMerger supplementary = supplementaryMerger(annotationIndex, ref);
-        OverhangGate overhangGate = new OverhangGate(ref);
         GenomicAlignmentScorer alignmentScorer = new GenomicAlignmentScorer(ref);
+        AlignmentSelector selector = new AlignmentSelector(
+                mEnsemblAnnotationIndex != null ? mEnsemblAnnotationIndex : annotationIndex, alignmentScorer);
+        SupplementaryMerger supplementary = supplementaryMerger(annotationIndex, ref);
+        OverhangGate overhangGate = overhangGate(ref);
 
         LiftBackGroupProcessor processor = new LiftBackGroupProcessor(
-                new LiftedRecordBuilder(mContigs), selector, supplementary, overhangGate, alignmentScorer, null);
+                new AlignmentLifter(mContigs), selector, supplementary, overhangGate, alignmentScorer, null);
 
         List<SAMRecord> emitted = new ArrayList<>();
         for(List<SAMRecord> group : groupByReadName())

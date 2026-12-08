@@ -1,5 +1,7 @@
 package com.hartwig.hmftools.tars.fasta;
 
+import static com.hartwig.hmftools.tars.liftback.GenomicAlignmentScorer.referenceBases;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -27,7 +29,8 @@ public class TranscriptContigBuilder
         StringBuilder sequence = new StringBuilder();
         for(BaseRegion span : spans)
         {
-            sequence.append(mRefGenome.getBaseString(gene.Chromosome, span.start(), span.end()));
+            sequence.append(new String(
+                    referenceBases(mRefGenome, gene.Chromosome, span.start(), span.end())));
         }
 
         return new TranscriptContigResult(
@@ -58,5 +61,9 @@ public class TranscriptContigBuilder
             List<BaseRegion> exonSpans,
             String sequence)
     {
+        public TranscriptContigResult
+        {
+            exonSpans = List.copyOf(exonSpans);
+        }
     }
 }

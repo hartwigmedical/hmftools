@@ -31,7 +31,6 @@ public record LiftedAlignment(
         List<ChrBaseRegion> mergedSupplementaryIntrons,
         int mergedSupplementaryMapQuality,
         @Nullable Integer genomicScore,
-        boolean refAndTxAgree,
         Map<Integer, AlignmentSelector.Selection> supplementaryPicks)
 {
     public LiftedAlignment
@@ -47,16 +46,16 @@ public record LiftedAlignment(
     {
         this(
                 new BasePosition(liftedChromosome, liftedPos), liftedCigar, numMismatches, fromTxContig, forwardStrand,
-                transcriptStrand, Collections.emptyList(), Collections.emptyList(), -1, null, false, Map.of());
+                transcriptStrand, Collections.emptyList(), Collections.emptyList(), -1, null, Map.of());
     }
 
-    public LiftedAlignment withLiftedCigar(final int liftedPos, final String liftedCigar)
+    public LiftedAlignment withLiftedCigar(final int liftedPos, final String liftedCigar, final int numMismatches)
     {
         return new LiftedAlignment(
                 new BasePosition(liftedPosition.Chromosome, liftedPos), liftedCigar, numMismatches,
                 fromTxContig, forwardStrand, transcriptStrand,
                 mergedSupplementaryIndices, mergedSupplementaryIntrons, mergedSupplementaryMapQuality,
-                null, refAndTxAgree, supplementaryPicks);
+                null, supplementaryPicks);
     }
 
     public List<BaseRegion> alignedBlocks()
@@ -105,7 +104,7 @@ public record LiftedAlignment(
                 new BasePosition(liftedPosition.Chromosome, liftedPos), liftedCigar, numMismatches,
                 fromTxContig, forwardStrand, mergedTranscriptStrand,
                 mergedSupplementaryIndices, mergedSupplementaryIntrons, mergedSupplementaryMapQuality,
-                null, refAndTxAgree, supplementaryPicks);
+                null, supplementaryPicks);
     }
 
     public LiftedAlignment withTranscriptStrand(final Orientation transcriptStrand)
@@ -113,7 +112,7 @@ public record LiftedAlignment(
         return new LiftedAlignment(
                 liftedPosition, liftedCigar, numMismatches, fromTxContig, forwardStrand, transcriptStrand,
                 mergedSupplementaryIndices, mergedSupplementaryIntrons, mergedSupplementaryMapQuality,
-                genomicScore, refAndTxAgree, supplementaryPicks);
+                genomicScore, supplementaryPicks);
     }
 
     public LiftedAlignment withNumMismatches(final int newNumMismatches)
@@ -121,7 +120,7 @@ public record LiftedAlignment(
         return new LiftedAlignment(
                 liftedPosition, liftedCigar, newNumMismatches, fromTxContig, forwardStrand, transcriptStrand,
                 mergedSupplementaryIndices, mergedSupplementaryIntrons, mergedSupplementaryMapQuality,
-                genomicScore, refAndTxAgree, supplementaryPicks);
+                genomicScore, supplementaryPicks);
     }
 
     public LiftedAlignment withGenomicScore(final int genomicScore)
@@ -129,15 +128,7 @@ public record LiftedAlignment(
         return new LiftedAlignment(
                 liftedPosition, liftedCigar, numMismatches, fromTxContig, forwardStrand, transcriptStrand,
                 mergedSupplementaryIndices, mergedSupplementaryIntrons, mergedSupplementaryMapQuality,
-                genomicScore, refAndTxAgree, supplementaryPicks);
-    }
-
-    public LiftedAlignment withRefAndTxAgree()
-    {
-        return new LiftedAlignment(
-                liftedPosition, liftedCigar, numMismatches, fromTxContig, forwardStrand, transcriptStrand,
-                mergedSupplementaryIndices, mergedSupplementaryIntrons, mergedSupplementaryMapQuality,
-                genomicScore, true, supplementaryPicks);
+                genomicScore, supplementaryPicks);
     }
 
     public LiftedAlignment withSupplementaryPicks(final Map<Integer, AlignmentSelector.Selection> supplementaryPicks)
@@ -145,7 +136,7 @@ public record LiftedAlignment(
         return new LiftedAlignment(
                 liftedPosition, liftedCigar, numMismatches, fromTxContig, forwardStrand, transcriptStrand,
                 mergedSupplementaryIndices, mergedSupplementaryIntrons, mergedSupplementaryMapQuality,
-                genomicScore, refAndTxAgree, supplementaryPicks);
+                genomicScore, supplementaryPicks);
     }
 
     public boolean hasSupplementaryMerge()

@@ -1,18 +1,27 @@
 package com.hartwig.hmftools.tars.liftback.emit;
 
+import static com.hartwig.hmftools.common.bam.CigarUtils.cigarFromStr;
+import static com.hartwig.hmftools.common.bam.SamRecordUtils.ALIGNMENT_SCORE_ATTRIBUTE;
+import static com.hartwig.hmftools.common.bam.SamRecordUtils.MISMATCHES_AND_DELETIONS_ATTRIBUTE;
+import static com.hartwig.hmftools.common.bam.SamRecordUtils.NO_CHROMOSOME_NAME;
+import static com.hartwig.hmftools.common.bam.SamRecordUtils.NO_CIGAR;
+import static com.hartwig.hmftools.common.bam.SamRecordUtils.NO_POSITION;
+import static com.hartwig.hmftools.common.bam.SamRecordUtils.NUM_MUTATONS_ATTRIBUTE;
+import static com.hartwig.hmftools.common.bam.SamRecordUtils.UNMAP_ATTRIBUTE;
+import static com.hartwig.hmftools.common.bam.SamRecordUtils.XA_ATTRIBUTE;
+import static com.hartwig.hmftools.common.bam.SamRecordUtils.XS_ATTRIBUTE;
+import static com.hartwig.hmftools.common.genome.region.Orientation.FORWARD;
+import static com.hartwig.hmftools.common.genome.region.Orientation.REVERSE;
 import static com.hartwig.hmftools.common.sequencing.UltimaBamUtils.ULTIMA_T0_TAG;
 import static com.hartwig.hmftools.common.sequencing.UltimaBamUtils.ULTIMA_TP_TAG;
 import static com.hartwig.hmftools.common.test.GeneTestUtils.CHR_1;
+import static com.hartwig.hmftools.common.test.GeneTestUtils.CHR_2;
+import static com.hartwig.hmftools.common.test.SamRecordTestUtils.createSamRecordUnpaired;
 import static com.hartwig.hmftools.common.utils.Arrays.reverseArray;
-import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.EMPTY_REF_GENOME;
-import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.TX_CONTIG;
-import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.assertLifted;
-import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.bases;
-import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.mappedRecord;
-import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.primaryRecord;
-import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.resolve;
-import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.supplementaryRecord;
-import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.threeExonContig;
+import static com.hartwig.hmftools.tars.liftback.emit.BamRecordEmitter.applyResultToRecord;
+import static com.hartwig.hmftools.tars.liftback.emit.BamRecordEmitter.buildSaTag;
+import static com.hartwig.hmftools.tars.liftback.emit.BamRecordEmitter.exceedsMappingCap;
+import static com.hartwig.hmftools.tars.liftback.emit.BamRecordEmitter.xaTag;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
@@ -23,353 +32,234 @@ import static org.junit.Assert.assertTrue;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.hartwig.hmftools.common.genome.refgenome.RefGenomeInterface;
-import com.hartwig.hmftools.common.genome.region.Orientation;
+import com.hartwig.hmftools.common.test.MockRefGenome;
 import com.hartwig.hmftools.tars.liftback.EnsemblAnnotationIndex;
 import com.hartwig.hmftools.tars.liftback.GenomicAlignmentScorer;
 import com.hartwig.hmftools.tars.liftback.LiftedAlignment;
 import com.hartwig.hmftools.tars.liftback.LiftedRecord;
-import com.hartwig.hmftools.tars.liftback.TarsTestFixtures;
-import com.hartwig.hmftools.tars.liftback.TarsTestFixtures.TestGenome;
 import com.hartwig.hmftools.tars.liftback.merge.SpliceJunctions;
-import com.hartwig.hmftools.tars.liftback.select.AlignmentSelector;
-import com.hartwig.hmftools.tars.liftback.translate.LiftedRecordBuilder;
 
 import org.junit.Test;
 
-import htsjdk.samtools.SAMFileHeader;
 import htsjdk.samtools.SAMRecord;
 
 public class BamRecordEmitterTest
 {
-    private static final String XA_TAG = "XA";
+    private static final String REF_BASES = "A".repeat(1000);
 
-    private static SAMRecord newRecord(final String contig, final int pos, final String cigar)
+    private final BamRecordEmitter mEmitter;
+
+    public BamRecordEmitterTest()
     {
-        return mappedRecord("read", contig, pos, cigar);
+        MockRefGenome refGenome = new MockRefGenome(true);
+        refGenome.RefGenomeMap.put(CHR_1, REF_BASES);
+        refGenome.ChromosomeLengths.put(CHR_1, REF_BASES.length());
+        mEmitter = new BamRecordEmitter(
+                new SpliceJunctions(EnsemblAnnotationIndex.fromContigEntries(List.of()), refGenome), new GenomicAlignmentScorer(refGenome),
+                null);
     }
 
     @Test
-    public void testTxPrimaryRewrittenToGenomicCoords()
+    public void testRecordTakesTheChosenAlignment()
     {
-        SAMRecord record = newRecord(TX_CONTIG, 51, "100M");
-        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(List.of(threeExonContig()));
-        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(List.of(threeExonContig())));
+        LiftedAlignment own = new LiftedAlignment(CHR_1, 500, "100M", 0, false, true, null);
+        LiftedAlignment chosen = new LiftedAlignment(CHR_1, 150, "50M100N50M", 1, true, true, FORWARD).withGenomicScore(95);
+        SAMRecord record = record(own, 60);
+        record.setAttribute(MISMATCHES_AND_DELETIONS_ATTRIBUTE, "100");
 
-        BamRecordEmitter.applyResultToRecord(record, resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME));
-
-        assertLifted(record, CHR_1, 150, "50M100N50M");
-        assertNull(record.getStringAttribute(XA_TAG));
-    }
-
-    @Test
-    public void testUnliftableRecordMarkedUnmappedAndStripped()
-    {
-        SAMRecord record = newRecord(TX_CONTIG, 251, "10M");
-        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(List.of(threeExonContig()));
-        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(List.of(threeExonContig())));
-
-        BamRecordEmitter.applyResultToRecord(record, resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME));
-
-        assertTrue(record.getReadUnmappedFlag());
-        assertEquals(SAMRecord.NO_ALIGNMENT_REFERENCE_NAME, record.getReferenceName());
-        assertEquals(SAMRecord.NO_ALIGNMENT_START, record.getAlignmentStart());
-        assertEquals(SAMRecord.NO_ALIGNMENT_CIGAR, record.getCigarString());
-        assertEquals(0, record.getMappingQuality());
-        assertNull(record.getStringAttribute(XA_TAG));
-    }
-
-    @Test
-    public void testXaTagRewrittenWithLiftedCoords()
-    {
-        SAMRecord record = newRecord(CHR_1, 1000, "50M");
-        record.setAttribute(XA_TAG, TX_CONTIG + ",+1,50M,0;");
-        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(List.of(threeExonContig()));
-        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(List.of(threeExonContig())));
-
-        BamRecordEmitter.applyResultToRecord(record, resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME));
+        applyResultToRecord(new LiftedRecord(record, 0, 1, List.of(own, chosen)));
 
         assertEquals(CHR_1, record.getReferenceName());
-        assertEquals(1000, record.getAlignmentStart());
-        assertEquals(CHR_1 + ",+100,50M,0;", record.getStringAttribute(XA_TAG));
-    }
-
-    @Test
-    public void testUnmappedRecordLeftUntouched()
-    {
-        SAMRecord record = new SAMRecord(new SAMFileHeader());
-        record.setReadName("read");
-        record.setReadUnmappedFlag(true);
-        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(List.of(threeExonContig()));
-        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(List.of(threeExonContig())));
-
-        BamRecordEmitter.applyResultToRecord(record, resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME));
-
-        assertTrue(record.getReadUnmappedFlag());
-    }
-
-    @Test
-    public void testMarkPrimaryUnmappedUsesReduxSamRepresentation()
-    {
-        SAMRecord record = newRecord(CHR_1, 1000, "50M");
-        record.setReadPairedFlag(true);
-        record.setFirstOfPairFlag(true);
-        record.setReadNegativeStrandFlag(true);
-        record.setProperPairFlag(true);
-        record.setInferredInsertSize(150);
-        record.setAttribute("SA", "chrX,1,+,30M,30,0;");
-        record.setAttribute("XA", "chrY,+1,50M,0;");
-        record.setAttribute("MC", "50M");
-        record.setMappingQuality(60);
-
-        LiftedMatePair.unmapRead(record);
-        new LiftedMatePair(null, LiftedRecord.unmapped()).patchMateFields(record);
-
-        assertTrue(record.getReadUnmappedFlag());
-        assertTrue("REDUX preserves the alignment strand flag", record.getReadNegativeStrandFlag());
-        assertEquals("1:1000", record.getStringAttribute("UM"));
-        assertEquals(SAMRecord.NO_ALIGNMENT_CIGAR, record.getCigarString());
-        assertEquals(0, record.getMappingQuality());
-        assertFalse(record.getProperPairFlag());
-        assertEquals(0, record.getInferredInsertSize());
-        assertNull(record.getStringAttribute("SA"));
-        assertEquals("chrY,+1,50M,0;", record.getStringAttribute("XA"));
-        assertNull(record.getStringAttribute("MC"));
-    }
-
-    @Test
-    public void testTinyAnnotatedJunctionAnchorKept()
-    {
-        // A genuine 1 bp exon anchor must survive coordinate translation.
-        SAMRecord record = newRecord(TX_CONTIG, 200, "50M");
-        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(List.of(threeExonContig()));
-        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(List.of(threeExonContig())));
-
-        BamRecordEmitter.applyResultToRecord(record, resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME));
-
-        assertLifted(record, CHR_1, 399, "1M100N49M");
-    }
-
-    @Test
-    public void testTxPrimaryDropsRefXaAltAtSameLocus()
-    {
-        SAMRecord record = newRecord(TX_CONTIG, 51, "100M");
-        record.setAttribute(XA_TAG, CHR_1 + ",+150,50M50S,0;");
-        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(List.of(threeExonContig()));
-        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(List.of(threeExonContig())));
-
-        BamRecordEmitter.applyResultToRecord(record, resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME));
-
-        assertLifted(record, CHR_1, 150, "50M100N50M");
-        assertNull(record.getStringAttribute(XA_TAG));
-    }
-
-    @Test
-    public void testSplicedTxRecordGetsXsAStrand()
-    {
-        SAMRecord record = newRecord(TX_CONTIG, 51, "100M");
-        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(List.of(threeExonContig()));
-        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(List.of(threeExonContig())));
-
-        BamRecordEmitter.applyResultToRecord(record, resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME));
-
-        assertTrue("expected N in lifted cigar", record.getCigarString().contains("N"));
-        assertEquals(Character.valueOf('+'), record.getAttribute("XS"));
-    }
-
-    @Test
-    public void testNonSplicedRecordHasNoXsA()
-    {
-        SAMRecord record = newRecord(CHR_1, 1000, "100M");
-        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(List.of(threeExonContig()));
-        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(List.of(threeExonContig())));
-
-        BamRecordEmitter.applyResultToRecord(record, resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME));
-
-        assertFalse("expected no N in lifted cigar", record.getCigarString().contains("N"));
-        assertNull(record.getAttribute("XS"));
-    }
-
-    @Test
-    public void testStrandSwapReverseComplementsSeqAndQuals()
-    {
-        SAMRecord record = newRecord(CHR_1, 5000, "100M");
-        record.setReadNegativeStrandFlag(true);
-        record.setMappingQuality(0);
-        record.setReadBases(("A".repeat(99) + "C").getBytes());
-        byte[] quals = new byte[100];
-        for(int i = 0; i < 100; ++i)
-        {
-            quals[i] = (byte) (i % 40);
-        }
-        record.setBaseQualities(quals.clone());
-        record.setAttribute(XA_TAG, TX_CONTIG + ",+51,100M,0;");
-
-        LiftedRecord result = TarsTestFixtures.recordBuilder()
-                .alignments(List.of(
-                        new LiftedAlignment(CHR_1, 5000, "100M", 0, false, false, null),
-                        new LiftedAlignment(CHR_1, 150, "50M100N50M", 0, true, true, Orientation.FORWARD)))
-                .chosenIndex(1)
-                .build();
-        assertFalse("precondition: swap flips strand to forward", result.negativeStrand());
-
-        BamRecordEmitter.applyResultToRecord(record, result);
-
+        assertEquals(150, record.getAlignmentStart());
+        assertEquals("50M100N50M", record.getCigarString());
         assertFalse(record.getReadNegativeStrandFlag());
-        assertLifted(record, CHR_1, 150, "50M100N50M");
-        assertEquals("G" + "T".repeat(99), record.getReadString());
-        byte[] outQuals = record.getBaseQualities();
-        assertEquals(quals[99], outQuals[0]);
-        assertEquals(quals[0], outQuals[99]);
+        assertEquals(0, record.getMappingQuality());
+        assertEquals(CHR_1 + ",+500,100M,0;", record.getStringAttribute(XA_ATTRIBUTE));
+        assertEquals(Integer.valueOf(95), record.getIntegerAttribute(ALIGNMENT_SCORE_ATTRIBUTE));
+        assertEquals(Integer.valueOf(1), record.getIntegerAttribute(NUM_MUTATONS_ATTRIBUTE));
+        assertNull(record.getAttribute(MISMATCHES_AND_DELETIONS_ATTRIBUTE));
     }
 
     @Test
-    public void testStrandSwapReversesUltimaTpAndT0()
+    public void testXsTagHoldsTheTranscriptStrandOfASplicedAlignment()
     {
-        SAMRecord record = newRecord(CHR_1, 5000, "100M");
-        record.setReadNegativeStrandFlag(true);
-        record.setMappingQuality(0);
+        LiftedAlignment splicedForward = new LiftedAlignment(CHR_1, 150, "50M100N50M", 0, true, true, FORWARD);
+        SAMRecord splicedForwardRecord = record(splicedForward, 60);
+        applyResultToRecord(new LiftedRecord(splicedForwardRecord, 60, 0, List.of(splicedForward)));
+        assertEquals(Character.valueOf('+'), splicedForwardRecord.getAttribute(XS_ATTRIBUTE));
+
+        LiftedAlignment splicedReverse = new LiftedAlignment(CHR_1, 150, "50M100N50M", 0, true, true, REVERSE);
+        SAMRecord splicedReverseRecord = record(splicedReverse, 60);
+        applyResultToRecord(new LiftedRecord(splicedReverseRecord, 60, 0, List.of(splicedReverse)));
+        assertEquals(Character.valueOf('-'), splicedReverseRecord.getAttribute(XS_ATTRIBUTE));
+
+        LiftedAlignment splicedWithoutStrand = new LiftedAlignment(CHR_1, 150, "50M100N50M", 0, false, true, null);
+        SAMRecord splicedWithoutStrandRecord = record(splicedWithoutStrand, 60);
+        applyResultToRecord(new LiftedRecord(splicedWithoutStrandRecord, 60, 0, List.of(splicedWithoutStrand)));
+        assertNull(splicedWithoutStrandRecord.getAttribute(XS_ATTRIBUTE));
+
+        LiftedAlignment unspliced = new LiftedAlignment(CHR_1, 150, "100M", 0, true, true, FORWARD);
+        SAMRecord unsplicedRecord = record(unspliced, 60);
+        applyResultToRecord(new LiftedRecord(unsplicedRecord, 60, 0, List.of(unspliced)));
+        assertNull(unsplicedRecord.getAttribute(XS_ATTRIBUTE));
+    }
+
+    @Test
+    public void testXaTagListsAlternatesAwayFromTheChosenAlignment()
+    {
+        LiftedAlignment chosen = new LiftedAlignment(CHR_1, 150, "50M100N50M", 0, true, true, FORWARD);
+        assertNull(xaTag(new LiftedRecord(record(chosen, 60), 60, 0, List.of(chosen))));
+
+        LiftedAlignment otherLocus = new LiftedAlignment(CHR_2, 5000, "100M", 2, false, false, null);
+        assertEquals(CHR_2 + ",-5000,100M,2;", xaTag(new LiftedRecord(record(chosen, 0), 0, 0, List.of(chosen, otherLocus))));
+
+        LiftedAlignment overlapping = new LiftedAlignment(CHR_1, 150, "50M50S", 0, false, true, null);
+        assertNull(xaTag(new LiftedRecord(record(chosen, 0), 0, 0, List.of(chosen, overlapping))));
+    }
+
+    @Test
+    public void testStrandSwapReversesPerBaseFields()
+    {
+        LiftedAlignment chosen = new LiftedAlignment(CHR_1, 150, "50M100N50M", 0, true, true, FORWARD);
+
+        LiftedAlignment reverse = new LiftedAlignment(CHR_1, 500, "100M", 0, false, false, null);
+        SAMRecord reverseRecord = record(reverse, 0);
+        reverseRecord.setReadBases(("A".repeat(99) + "C").getBytes());
+        byte[] quals = new byte[100];
         byte[] tpValues = new byte[100];
         StringBuilder t0Values = new StringBuilder();
         for(int i = 0; i < 100; ++i)
         {
+            quals[i] = (byte) (i % 40);
             tpValues[i] = (byte) (i % 3 - 1);
             t0Values.append((char) ('!' + i % 40));
         }
-        record.setAttribute(ULTIMA_TP_TAG, tpValues.clone());
-        record.setAttribute(ULTIMA_T0_TAG, t0Values.toString());
-        record.setAttribute(XA_TAG, TX_CONTIG + ",+51,100M,0;");
+        reverseRecord.setBaseQualities(quals.clone());
+        reverseRecord.setAttribute(ULTIMA_TP_TAG, tpValues.clone());
+        reverseRecord.setAttribute(ULTIMA_T0_TAG, t0Values.toString());
 
-        LiftedRecord result = TarsTestFixtures.recordBuilder()
-                .alignments(List.of(
-                        new LiftedAlignment(CHR_1, 5000, "100M", 0, false, false, null),
-                        new LiftedAlignment(CHR_1, 150, "50M100N50M", 0, true, true, Orientation.FORWARD)))
-                .chosenIndex(1)
-                .build();
+        applyResultToRecord(new LiftedRecord(reverseRecord, 0, 1, List.of(reverse, chosen)));
 
-        BamRecordEmitter.applyResultToRecord(record, result);
+        assertFalse(reverseRecord.getReadNegativeStrandFlag());
+        assertEquals("G" + "T".repeat(99), reverseRecord.getReadString());
+        assertArrayEquals(reverseArray(quals), reverseRecord.getBaseQualities());
+        assertArrayEquals(reverseArray(tpValues), reverseRecord.getByteArrayAttribute(ULTIMA_TP_TAG));
+        assertEquals(t0Values.reverse().toString(), reverseRecord.getStringAttribute(ULTIMA_T0_TAG));
 
-        assertFalse(record.getReadNegativeStrandFlag());
-        assertArrayEquals(reverseArray(tpValues), record.getByteArrayAttribute(ULTIMA_TP_TAG));
-        assertEquals(t0Values.reverse().toString(), record.getStringAttribute(ULTIMA_T0_TAG));
+        LiftedAlignment forward = new LiftedAlignment(CHR_1, 500, "100M", 0, false, true, null);
+        SAMRecord forwardRecord = record(forward, 0);
+        forwardRecord.setReadBases(("A".repeat(99) + "C").getBytes());
+
+        applyResultToRecord(new LiftedRecord(forwardRecord, 0, 1, List.of(forward, chosen)));
+
+        assertEquals("A".repeat(99) + "C", forwardRecord.getReadString());
     }
 
     @Test
-    public void testSameStrandLiftLeavesSeqUntouched()
+    public void testUnplacedRecordIsUnmapped()
     {
-        SAMRecord record = newRecord(TX_CONTIG, 51, "100M");
-        record.setReadBases(("A".repeat(99) + "C").getBytes());
-        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(List.of(threeExonContig()));
-        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(List.of(threeExonContig())));
+        SAMRecord mapped = createSamRecordUnpaired("READ_01", CHR_1, 1000, "A".repeat(50), "50M", false, false, null);
+        applyResultToRecord(LiftedRecord.buildUnmappedRecord(mapped));
+        assertTrue(mapped.getReadUnmappedFlag());
+        assertEquals(CHR_1 + ":1000", mapped.getStringAttribute(UNMAP_ATTRIBUTE));
 
-        BamRecordEmitter.applyResultToRecord(record, resolve(liftedRecordBuilder, selector, record, EMPTY_REF_GENOME));
-
-        assertFalse(record.getReadNegativeStrandFlag());
-        assertEquals("A".repeat(99) + "C", record.getReadString());
+        SAMRecord unmapped = createSamRecordUnpaired(
+                "READ_01", NO_CHROMOSOME_NAME, NO_POSITION, "A".repeat(50), NO_CIGAR, false, false, null);
+        applyResultToRecord(LiftedRecord.buildUnmappedRecord(unmapped));
+        assertTrue(unmapped.getReadUnmappedFlag());
+        assertNull(unmapped.getStringAttribute(UNMAP_ATTRIBUTE));
     }
 
     @Test
-    public void testWritesRecomputedAlignmentScore()
+    public void testSaTagListsTheOtherEmittedRecords()
     {
-        SAMRecord record = newRecord(CHR_1, 100, "50M");
-        record.setAttribute("AS", 50);
-        LiftedAlignment alignment = new LiftedAlignment(CHR_1, 100, "45M5S", 0, false, true, null).withGenomicScore(42);
-        LiftedRecord result = TarsTestFixtures.recordBuilder().alignments(List.of(alignment)).build();
-
-        BamRecordEmitter.applyResultToRecord(record, result);
-
-        assertEquals(Integer.valueOf(42), record.getIntegerAttribute("AS"));
-    }
-
-    @Test
-    public void testIntronOnlyLiftKeepsInputAlignmentScore()
-    {
-        SAMRecord record = newRecord(TX_CONTIG, 51, "100M");
-        record.setAttribute("AS", 100);
-        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(List.of(threeExonContig()));
-        EnsemblAnnotationIndex annotationIndex = EnsemblAnnotationIndex.fromContigEntries(List.of(threeExonContig()));
-        AlignmentSelector selector = new AlignmentSelector(annotationIndex);
-        RefGenomeInterface refGenome = new TestGenome().with(CHR_1, 400, 'A').asRefGenome();
-        LiftedRecord lifted = resolve(liftedRecordBuilder, selector, record, refGenome);
-        BamRecordEmitter emitter = new BamRecordEmitter(
-                new SpliceJunctions(annotationIndex, refGenome), new GenomicAlignmentScorer(refGenome), null);
-
-        List<SAMRecord> emitted = new ArrayList<>();
-        emitter.emit(List.of(record), List.of(lifted), List.of(), List.of(), emitted::add);
-
-        assertEquals(Integer.valueOf(100), emitted.get(0).getIntegerAttribute("AS"));
-    }
-
-    @Test
-    public void testPrimarySaUsesFinalEmittedSupplementaryFields()
-    {
-        SAMRecord primary = primaryRecord(CHR_1, 100, "50M");
-        SAMRecord supp = supplementaryRecord(CHR_1, 250, "30M20S", "stale");
-        supp.setReadNegativeStrandFlag(true);
-        supp.setMappingQuality(42);
-        supp.setAttribute("NM", 3);
-
-        String saTag = BamRecordEmitter.buildSaTag(
-                List.of(primary, supp), new boolean[] { true, true }, 0);
-
-        assertEquals(CHR_1 + ",250,-,30M20S,42,3", saTag);
-    }
-
-    @Test
-    public void testSupplementarySaUsesFinalPrimaryThenEmittedSiblings()
-    {
-        SAMRecord primary = primaryRecord(CHR_1, 100, "50M");
+        SAMRecord primary = createSamRecordUnpaired("READ_01", CHR_1, 100, "A".repeat(50), "50M", false, false, null);
         primary.setMappingQuality(55);
-        primary.setAttribute("NM", 1);
-        SAMRecord target = supplementaryRecord(CHR_1, 250, "30M20S", "stale");
-        SAMRecord sibling = supplementaryRecord(CHR_1, 400, "20S30M", "stale");
-        sibling.setReadNegativeStrandFlag(true);
+        primary.setAttribute(NUM_MUTATONS_ATTRIBUTE, 1);
+        SAMRecord supplementary = createSamRecordUnpaired("READ_01", CHR_1, 250, "A".repeat(50), "30M20S", true, true, null);
+        supplementary.setMappingQuality(42);
+        supplementary.setAttribute(NUM_MUTATONS_ATTRIBUTE, 3);
+        SAMRecord sibling = createSamRecordUnpaired("READ_01", CHR_1, 400, "A".repeat(50), "20S30M", true, true, null);
         sibling.setMappingQuality(41);
-        sibling.setAttribute("NM", 4);
-        SAMRecord dropped = supplementaryRecord(CHR_1, 800, "25M25S", "stale");
-        List<SAMRecord> records = List.of(primary, target, sibling, dropped);
+        sibling.setAttribute(NUM_MUTATONS_ATTRIBUTE, 4);
+        SAMRecord dropped = createSamRecordUnpaired("READ_01", CHR_1, 800, "A".repeat(50), "25M25S", false, true, null);
+        List<LiftedRecord> liftedRecords = liftedRecords(primary, supplementary, sibling, dropped);
+        boolean[] willEmit = { true, true, true, false };
 
-        String saTag = BamRecordEmitter.buildSaTag(
-                records, new boolean[] { true, true, true, false }, 1);
-
-        assertEquals(
-                CHR_1 + ",100,+,50M,55,1;" + CHR_1 + ",400,-,20S30M,41,4",
-                saTag);
-    }
-
-    @Test
-    public void testPrimaryHasNoSaWhenNoSupplementaryWillBeEmitted()
-    {
-        SAMRecord primary = primaryRecord(CHR_1, 100, "50M");
-        SAMRecord dropped = supplementaryRecord(CHR_1, 250, "30M20S", "stale");
-
-        assertNull(BamRecordEmitter.buildSaTag(List.of(primary, dropped), new boolean[] { true, false }, 0));
+        assertEquals(CHR_1 + ",250,-,30M20S,42,3;" + CHR_1 + ",400,-,20S30M,41,4", buildSaTag(liftedRecords, willEmit, 0));
+        assertEquals(CHR_1 + ",100,+,50M,55,1;" + CHR_1 + ",400,-,20S30M,41,4", buildSaTag(liftedRecords, willEmit, 1));
+        assertNull(buildSaTag(liftedRecords(primary, dropped), new boolean[] { true, false }, 0));
     }
 
     @Test
     public void testExceedsMappingCap()
     {
-        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(List.of(threeExonContig()));
-        AlignmentSelector selector = new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(List.of(threeExonContig())));
-
-        SAMRecord clean = mappedRecord("read", TX_CONTIG, 51, "100M");
-        assertFalse(BamRecordEmitter.exceedsMappingCap(clean, resolve(liftedRecordBuilder, selector, clean, EMPTY_REF_GENOME)));
-
-        SAMRecord overCap = mappedRecord("read", CHR_1, 1000, "100M");
-        overCap.setMappingQuality(0);
-        assertTrue(BamRecordEmitter.exceedsMappingCap(overCap, resolve(liftedRecordBuilder, selector, overCap, EMPTY_REF_GENOME)));
+        LiftedAlignment genomic = new LiftedAlignment(CHR_1, 500, "100M", 0, false, true, null);
+        assertFalse(exceedsMappingCap(new LiftedRecord(record(genomic, 60), 60, 0, List.of(genomic))));
+        assertTrue(exceedsMappingCap(new LiftedRecord(record(genomic, 0), 0, 0, List.of(genomic))));
 
         // Transcript hits may collapse to one genomic locus, so the genomic over-cap rule does not apply.
-        SAMRecord txOverCap = mappedRecord("read", TX_CONTIG, 51, "100M");
-        txOverCap.setMappingQuality(0);
-        LiftedRecord txOverCapLifted = resolve(liftedRecordBuilder, selector, txOverCap, EMPTY_REF_GENOME);
-        assertFalse(BamRecordEmitter.exceedsMappingCap(txOverCap, txOverCapLifted));
+        LiftedAlignment fromTranscript = new LiftedAlignment(CHR_1, 150, "50M100N50M", 0, true, true, FORWARD);
+        assertFalse(exceedsMappingCap(new LiftedRecord(record(fromTranscript, 0), 60, 0, List.of(fromTranscript))));
 
-        SAMRecord multimapper = mappedRecord("read", TX_CONTIG, 51, "100M");
-        multimapper.setMappingQuality(0);
-        multimapper.setAttribute("XA", CHR_1 + ",+5000,100M,0;");
-        multimapper.setReadBases(bases("A".repeat(100)));
-        RefGenomeInterface ref = new TestGenome().with(CHR_1, 5200, 'A').asRefGenome();
-        assertFalse(BamRecordEmitter.exceedsMappingCap(multimapper, resolve(liftedRecordBuilder, selector, multimapper, ref)));
+        LiftedAlignment alternate = new LiftedAlignment(CHR_2, 5000, "100M", 0, false, true, null);
+        SAMRecord multimapper = record(genomic, 0);
+        multimapper.setAttribute(XA_ATTRIBUTE, alternate.toXaEntry());
+        assertFalse(exceedsMappingCap(new LiftedRecord(multimapper, 0, 0, List.of(genomic, alternate))));
+    }
+
+    @Test
+    public void testAlignmentScoreFromBwaUnlessPlacementChanged()
+    {
+        LiftedAlignment unchanged = new LiftedAlignment(CHR_1, 100, "50M", 0, false, true, null);
+        SAMRecord unchangedRecord = record(unchanged, 60);
+        unchangedRecord.setAttribute(ALIGNMENT_SCORE_ATTRIBUTE, 45);
+        assertEquals(Integer.valueOf(45), emittedAlignmentScore(new LiftedRecord(unchangedRecord, 60, 0, List.of(unchanged))));
+
+        LiftedAlignment scoredBySelection = new LiftedAlignment(CHR_1, 100, "45M5S", 0, false, true, null).withGenomicScore(42);
+        SAMRecord scoredBySelectionRecord = record(unchanged, 60);
+        assertEquals(
+                Integer.valueOf(42), emittedAlignmentScore(new LiftedRecord(scoredBySelectionRecord, 60, 0, List.of(scoredBySelection))));
+
+        LiftedAlignment changed = new LiftedAlignment(CHR_1, 100, "45M5S", 0, false, true, null);
+        SAMRecord changedRecord = record(unchanged, 60);
+        assertEquals(Integer.valueOf(45), emittedAlignmentScore(new LiftedRecord(changedRecord, 60, 0, List.of(changed))));
+
+        LiftedAlignment fromTranscript = new LiftedAlignment(CHR_1, 100, "50M", 0, true, true, FORWARD);
+        SAMRecord fromTranscriptRecord = record(fromTranscript, 60);
+        fromTranscriptRecord.setAttribute(ALIGNMENT_SCORE_ATTRIBUTE, 45);
+        assertEquals(Integer.valueOf(50), emittedAlignmentScore(new LiftedRecord(fromTranscriptRecord, 60, 0, List.of(fromTranscript))));
+    }
+
+    private Integer emittedAlignmentScore(final LiftedRecord lifted)
+    {
+        List<SAMRecord> emitted = new ArrayList<>();
+        mEmitter.emit(List.of(lifted), List.of(), emitted::add);
+        return emitted.get(0).getIntegerAttribute(ALIGNMENT_SCORE_ATTRIBUTE);
+    }
+
+    private static SAMRecord record(final LiftedAlignment own, final int mapQuality)
+    {
+        SAMRecord record = createSamRecordUnpaired(
+                "READ_01", own.liftedPosition().Chromosome, own.liftedPosition().Position,
+                "A".repeat(cigarFromStr(own.liftedCigar()).getReadLength()), own.liftedCigar(), !own.forwardStrand(), false, null);
+        record.setMappingQuality(mapQuality);
+        record.setAttribute(ALIGNMENT_SCORE_ATTRIBUTE, 50);
+        record.setAttribute(XS_ATTRIBUTE, 20);
+        record.setAttribute(NUM_MUTATONS_ATTRIBUTE, own.numMismatches());
+        return record;
+    }
+
+    private static List<LiftedRecord> liftedRecords(final SAMRecord... records)
+    {
+        List<LiftedRecord> liftedRecords = new ArrayList<>();
+        for(SAMRecord record : records)
+        {
+            LiftedAlignment own = new LiftedAlignment(
+                    record.getReferenceName(), record.getAlignmentStart(), record.getCigarString(), 0, false,
+                    !record.getReadNegativeStrandFlag(), null);
+            liftedRecords.add(new LiftedRecord(record, record.getMappingQuality(), 0, List.of(own)));
+        }
+        return liftedRecords;
     }
 }

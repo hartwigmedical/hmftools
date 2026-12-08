@@ -1,7 +1,10 @@
 package com.hartwig.hmftools.tars.liftback;
 
+import static com.hartwig.hmftools.common.bam.SamRecordUtils.NO_CHROMOSOME_NAME;
+import static com.hartwig.hmftools.common.bam.SamRecordUtils.NO_CIGAR;
+import static com.hartwig.hmftools.common.bam.SamRecordUtils.NO_POSITION;
 import static com.hartwig.hmftools.common.test.GeneTestUtils.CHR_1;
-import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.selfAlignment;
+import static com.hartwig.hmftools.common.test.SamRecordTestUtils.createSamRecordUnpaired;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -11,30 +14,33 @@ import java.util.List;
 
 import org.junit.Test;
 
+import htsjdk.samtools.SAMRecord;
+
 public class LiftedRecordTest
 {
-    private static LiftedRecord resolved(final int chosenIndex, final List<LiftedAlignment> alignments)
-    {
-        return new LiftedRecord(60, chosenIndex, alignments);
-    }
-
     @Test
     public void testPlacementReadFromTheIndexedAlignment()
     {
-        LiftedRecord liftedRecord = resolved(
-                1, List.of(selfAlignment(CHR_1, 1000, "50M"), selfAlignment(CHR_1, 5000, "20M100N30M")));
+        SAMRecord record = createSamRecordUnpaired("READ_01", CHR_1, 1000, "A".repeat(50), "50M", false, false, null);
+        LiftedAlignment first = new LiftedAlignment(CHR_1, 1000, "50M", 0, false, true, null);
+        LiftedAlignment second = new LiftedAlignment(CHR_1, 5000, "20M100N30M", 0, false, true, null);
+        LiftedRecord liftedRecord = new LiftedRecord(record, 60, 1, List.of(first, second));
 
         assertTrue(liftedRecord.hasPlacement());
         assertEquals(5000, liftedRecord.finalPos());
         assertEquals("20M100N30M", liftedRecord.finalCigar());
         assertTrue(liftedRecord.hasNCigar());
+
+        LiftedAlignment replacement = new LiftedAlignment(CHR_1, 5000, "50M", 0, false, true, null);
+        assertEquals(List.of(first, replacement), liftedRecord.withChosenAlignment(replacement).liftedAlignments());
     }
 
     @Test
     public void testUnmappedHasNoPlacement()
     {
-        LiftedRecord liftedRecord = LiftedRecord.unmapped();
+        SAMRecord record = createSamRecordUnpaired(
+                "READ_01", NO_CHROMOSOME_NAME, NO_POSITION, "A".repeat(50), NO_CIGAR, false, false, null);
 
-        assertFalse(liftedRecord.hasPlacement());
+        assertFalse(LiftedRecord.buildUnmappedRecord(record).hasPlacement());
     }
 }

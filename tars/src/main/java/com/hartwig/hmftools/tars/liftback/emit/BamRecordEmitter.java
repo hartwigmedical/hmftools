@@ -38,9 +38,10 @@ import htsjdk.samtools.Cigar;
 import htsjdk.samtools.SAMRecord;
 import htsjdk.samtools.TextCigarCodec;
 
-// Writes one mate's records with their lifted placements, see README Step 4.
-//   - keeps the primary and each supplementary that is not absorbed or duplicated
-//   - lifts or unmaps each kept record, then sets its SA tag and mate fields
+// Writes both mates' records with their chosen placements, see README Step 4.
+//   - unmaps a record that is excluded, over-cap or has AS < 30
+//   - keeps the primary and each supplementary that is placed, not a duplicate and has a mapped primary
+//   - sets each kept record's position, XA, AS, NM and XS, then its SA and mate fields
 public final class BamRecordEmitter
 {
     private final SpliceJunctions mSpliceJunctions;
@@ -61,38 +62,46 @@ public final class BamRecordEmitter
 
     public LiftBackStats stats() { return mStats; }
 
-    public void emit(
-            final List<SAMRecord> firstRecords, final List<LiftedRecord> firstLifted,
-            final List<SAMRecord> secondRecords, final List<LiftedRecord> secondLifted, final Consumer<SAMRecord> consumer)
+    public void emit(final List<LiftedRecord> firstLifted, final List<LiftedRecord> secondLifted, final Consumer<SAMRecord> consumer)
     {
-        List<LiftedRecord> firstFinal = finaliseRecords(firstRecords, firstLifted);
-        List<LiftedRecord> secondFinal = finaliseRecords(secondRecords, secondLifted);
+        List<LiftedRecord> firstFinal = finaliseRecords(firstLifted);
+        List<LiftedRecord> secondFinal = finaliseRecords(secondLifted);
 
         LiftedMatePair matePair = new LiftedMatePair(
                 firstFinal.isEmpty() ? null : firstFinal.get(0), secondFinal.isEmpty() ? null : secondFinal.get(0));
-        emitMate(firstRecords, firstFinal, matePair, consumer);
-        emitMate(secondRecords, secondFinal, matePair, consumer);
+        emitMate(firstFinal, matePair, consumer);
+        emitMate(secondFinal, matePair, consumer);
     }
 
-    private List<LiftedRecord> finaliseRecords(final List<SAMRecord> records, final List<LiftedRecord> liftedRecords)
+    private List<LiftedRecord> finaliseRecords(final List<LiftedRecord> liftedRecords)
     {
         List<LiftedRecord> finalRecords = new ArrayList<>(liftedRecords.size());
-        for(int i = 0; i < records.size(); ++i)
+        for(LiftedRecord lifted : liftedRecords)
         {
-            finalRecords.add(finaliseRecord(records.get(i), liftedRecords.get(i)));
+            finalRecords.add(finaliseRecord(lifted));
         }
         return finalRecords;
     }
 
-    private LiftedRecord finaliseRecord(final SAMRecord record, final LiftedRecord lifted)
+    private LiftedRecord finaliseRecord(final LiftedRecord lifted)
     {
+        SAMRecord record = lifted.record();
+        boolean isPrimary = !record.getSupplementaryAlignmentFlag();
+        if(isPrimary && !record.getReadUnmappedFlag())
+        {
+            ++mStats.MappedPrimaries;
+            if(!lifted.hasPlacement())
+            {
+                ++mStats.LiftFailed;
+            }
+        }
+
         if(!lifted.hasPlacement())
         {
             return lifted;
         }
 
         // a failed record comes back unmapped; the emitter unmaps a failed primary and drops a failed supplementary
-        boolean isPrimary = !record.getSupplementaryAlignmentFlag();
         if(mExcludedRegions != null
                 && mExcludedRegions.excludes(lifted.finalChromosome(), lifted.finalPos(), lifted.chosenAlignment().alignedEnd()))
         {
@@ -100,9 +109,9 @@ public final class BamRecordEmitter
             {
                 ++mStats.UnmappedExcludedRegion;
             }
-            return LiftedRecord.unmapped();
+            return LiftedRecord.buildUnmappedRecord(record);
         }
-        if(exceedsMappingCap(record, lifted))
+        if(exceedsMappingCap(lifted))
         {
             if(isPrimary)
             {
@@ -111,10 +120,10 @@ public final class BamRecordEmitter
                         "over-cap unmap {}: {}:{} inputMapQuality=0, no XA",
                         record.getReadName(), record.getReferenceName(), record.getAlignmentStart());
             }
-            return LiftedRecord.unmapped();
+            return LiftedRecord.buildUnmappedRecord(record);
         }
 
-        LiftedRecord scored = scoreFinalAlignment(record, lifted);
+        LiftedRecord scored = scoreFinalAlignment(lifted);
         int alignmentScore = scored.chosenAlignment().genomicScore();
         if(alignmentScore < MIN_ALIGNMENT_SCORE)
         {
@@ -123,20 +132,22 @@ public final class BamRecordEmitter
                 ++mStats.UnmappedLowAlignmentScore;
                 TARS_LOGGER.trace("AS-floor unmap {}: AS={} < {}", record.getReadName(), alignmentScore, MIN_ALIGNMENT_SCORE);
             }
-            return LiftedRecord.unmapped();
+            return LiftedRecord.buildUnmappedRecord(record);
         }
         return annotateSpliceStrand(scored);
     }
 
-    static boolean exceedsMappingCap(final SAMRecord record, final LiftedRecord lifted)
+    static boolean exceedsMappingCap(final LiftedRecord lifted)
     {
+        SAMRecord record = lifted.record();
         return record.getMappingQuality() == 0 && !record.hasAttribute(XA_ATTRIBUTE) && !lifted.chosenAlignment().fromTxContig();
     }
 
-    private LiftedRecord scoreFinalAlignment(final SAMRecord record, final LiftedRecord lifted)
+    private LiftedRecord scoreFinalAlignment(final LiftedRecord lifted)
     {
+        SAMRecord record = lifted.record();
         LiftedAlignment finalAlignment = lifted.chosenAlignment();
-        boolean rescore = GenomicAlignmentScorer.requiresRescore(record, lifted);
+        boolean rescore = GenomicAlignmentScorer.requiresRescore(lifted);
         if(finalAlignment.genomicScore() == null)
         {
             int alignmentScore;
@@ -168,44 +179,41 @@ public final class BamRecordEmitter
         return strand != null ? lifted.withChosenAlignment(lifted.chosenAlignment().withTranscriptStrand(strand)) : lifted;
     }
 
-    private static void emitMate(
-            final List<SAMRecord> records, final List<LiftedRecord> liftedRecords,
-            final LiftedMatePair matePair, final Consumer<SAMRecord> consumer)
+    private static void emitMate(final List<LiftedRecord> liftedRecords, final LiftedMatePair matePair, final Consumer<SAMRecord> consumer)
     {
-        if(records.isEmpty())
+        if(liftedRecords.isEmpty())
         {
             return;
         }
 
-        boolean[] willEmit = computeWillEmit(records, liftedRecords, !liftedRecords.get(0).hasPlacement());
+        boolean[] willEmit = computeWillEmit(liftedRecords, !liftedRecords.get(0).hasPlacement());
 
-        for(int i = 0; i < records.size(); ++i)
+        for(int i = 0; i < liftedRecords.size(); ++i)
         {
             if(!willEmit[i])
             {
                 continue;
             }
 
-            applyResultToRecord(records.get(i), liftedRecords.get(i));
+            applyResultToRecord(liftedRecords.get(i));
         }
 
-        for(int i = 0; i < records.size(); ++i)
+        for(int i = 0; i < liftedRecords.size(); ++i)
         {
             if(willEmit[i])
             {
-                writeRecord(records, willEmit, i, matePair, consumer);
+                writeRecord(liftedRecords, willEmit, i, matePair, consumer);
             }
         }
     }
 
-    private static boolean[] computeWillEmit(
-            final List<SAMRecord> records, final List<LiftedRecord> liftedRecords, final boolean primaryUnmapped)
+    private static boolean[] computeWillEmit(final List<LiftedRecord> liftedRecords, final boolean primaryUnmapped)
     {
         Set<AlignmentKey> emittedSupplementaries = new HashSet<>();
-        boolean[] willEmit = new boolean[records.size()];
-        for(int i = 0; i < records.size(); ++i)
+        boolean[] willEmit = new boolean[liftedRecords.size()];
+        for(int i = 0; i < liftedRecords.size(); ++i)
         {
-            willEmit[i] = !records.get(i).getSupplementaryAlignmentFlag()
+            willEmit[i] = !liftedRecords.get(i).record().getSupplementaryAlignmentFlag()
                     || keepSupplementary(liftedRecords.get(i), primaryUnmapped, emittedSupplementaries);
         }
         return willEmit;
@@ -221,8 +229,9 @@ public final class BamRecordEmitter
         return emittedSupplementaries.add(result.chosenAlignment().key());
     }
 
-    static void applyResultToRecord(final SAMRecord record, final LiftedRecord result)
+    static void applyResultToRecord(final LiftedRecord result)
     {
+        SAMRecord record = result.record();
         if(!result.hasPlacement())
         {
             if(!record.getReadUnmappedFlag())
@@ -233,7 +242,7 @@ public final class BamRecordEmitter
         }
 
         LiftedAlignment finalAlignment = result.chosenAlignment();
-        Cigar liftedCigar = CigarUtils.normalize(TextCigarCodec.decode(result.finalCigar()));
+        Cigar liftedCigar = CigarUtils.dropZeroLengthAndMergeSameOps(TextCigarCodec.decode(result.finalCigar()));
         if(result.negativeStrand() != record.getReadNegativeStrandFlag())
         {
             record.setReadBases(Nucleotides.reverseComplementBases(record.getReadBases()));
@@ -286,27 +295,27 @@ public final class BamRecordEmitter
     }
 
     private static void writeRecord(
-            final List<SAMRecord> records, final boolean[] willEmit, final int recordIndex,
+            final List<LiftedRecord> liftedRecords, final boolean[] willEmit, final int recordIndex,
             final LiftedMatePair matePair, final Consumer<SAMRecord> consumer)
     {
-        SAMRecord record = records.get(recordIndex);
+        SAMRecord record = liftedRecords.get(recordIndex).record();
         if(!record.getReadUnmappedFlag())
         {
-            record.setAttribute(SUPPLEMENTARY_ATTRIBUTE, buildSaTag(records, willEmit, recordIndex));
+            record.setAttribute(SUPPLEMENTARY_ATTRIBUTE, buildSaTag(liftedRecords, willEmit, recordIndex));
         }
         matePair.patchMateFields(record);
         consumer.accept(record);
     }
 
     @Nullable
-    static String buildSaTag(final List<SAMRecord> records, final boolean[] willEmit, final int recordIndex)
+    static String buildSaTag(final List<LiftedRecord> liftedRecords, final boolean[] willEmit, final int recordIndex)
     {
         List<SupplementaryReadData> alignments = new ArrayList<>();
-        for(int i = 0; i < records.size(); ++i)
+        for(int i = 0; i < liftedRecords.size(); ++i)
         {
             if(i != recordIndex && willEmit[i])
             {
-                alignments.add(SupplementaryReadData.createSupplementaryReadDataForRecord(records.get(i)));
+                alignments.add(SupplementaryReadData.createSupplementaryReadDataForRecord(liftedRecords.get(i).record()));
             }
         }
         return alignments.isEmpty() ? null : SupplementaryReadData.alignmentsToSamTag(alignments);

@@ -2,6 +2,7 @@ package com.hartwig.hmftools.tars.liftback;
 
 import static com.hartwig.hmftools.common.perf.PerformanceCounter.runTimeMinsStr;
 import static com.hartwig.hmftools.common.perf.TaskExecutor.runThreadTasks;
+import static com.hartwig.hmftools.common.perf.TaskExecutor.setDefaultThreadExceptionHandler;
 import static com.hartwig.hmftools.common.utils.file.FileDelimiters.TSV_DELIM;
 import static com.hartwig.hmftools.common.utils.file.FileDelimiters.TSV_EXTENSION;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.createBufferedWriter;
@@ -30,8 +31,7 @@ import com.hartwig.hmftools.common.bamops.BamToolName;
 import com.hartwig.hmftools.common.utils.config.ConfigBuilder;
 import com.hartwig.hmftools.tars.common.ContigEntry;
 import com.hartwig.hmftools.tars.common.ContigSidecar;
-import com.hartwig.hmftools.tars.liftback.select.AlignmentSelector;
-import com.hartwig.hmftools.tars.liftback.translate.LiftedRecordBuilder;
+import com.hartwig.hmftools.tars.liftback.translate.AlignmentLifter;
 
 import htsjdk.samtools.SAMFileHeader;
 import htsjdk.samtools.SAMRecord;
@@ -98,8 +98,7 @@ public class TarsApplication
 
         EnsemblAnnotationIndex annotationIndex = EnsemblAnnotationIndex.fromContigEntries(contigEntries);
 
-        LiftedRecordBuilder liftedRecordBuilder = new LiftedRecordBuilder(liftEntries);
-        AlignmentSelector alignmentSelector = new AlignmentSelector(annotationIndex);
+        AlignmentLifter alignmentLifter = new AlignmentLifter(liftEntries);
 
         ExcludedRegions excludedRegions = null;
         if(mConfig.RnaUnmapRegionsFile != null)
@@ -109,7 +108,7 @@ public class TarsApplication
         }
 
         return new LiftBackResources(
-                liftedRecordBuilder, alignmentSelector, annotationIndex, mConfig.RefGenomeFile,
+                alignmentLifter, annotationIndex, mConfig.RefGenomeFile,
                 mConfig.SuppImpliedMinIntronLength, mConfig.SuppImpliedMaxIntronLength, excludedRegions);
     }
 
@@ -195,8 +194,8 @@ public class TarsApplication
 
         TARS_LOGGER.info(
                 "processed {} records, {} mapped primaries, {} failed to lift ({}%)",
-                counts.RecordsSeen, counts.PrimariesSeen, counts.LiftFailed,
-                String.format("%.2f", 100.0 * counts.LiftFailed / counts.PrimariesSeen));
+                counts.RecordsSeen, counts.MappedPrimaries, counts.LiftFailed,
+                String.format("%.2f", 100.0 * counts.LiftFailed / counts.MappedPrimaries));
         return counts;
     }
 
@@ -235,12 +234,14 @@ public class TarsApplication
             writer.newLine();
 
             writeTotal(writer, "records_total", counts.RecordsSeen);
-            writeTotal(writer, "mapped_primaries", counts.PrimariesSeen);
+            writeTotal(writer, "mapped_primaries", counts.MappedPrimaries);
 
-            writeMetric(writer, "lift_failed", counts.LiftFailed, "mapped_primaries", counts.PrimariesSeen);
-            writeMetric(writer, "unmapped_excluded_region", counts.UnmappedExcludedRegion, "mapped_primaries", counts.PrimariesSeen);
-            writeMetric(writer, "unmapped_over_cap", counts.UnmappedOverCap, "mapped_primaries", counts.PrimariesSeen);
-            writeMetric(writer, "unmapped_low_alignment_score", counts.UnmappedLowAlignmentScore, "mapped_primaries", counts.PrimariesSeen);
+            writeMetric(writer, "lift_failed", counts.LiftFailed, "mapped_primaries", counts.MappedPrimaries);
+            writeMetric(writer, "unmapped_excluded_region", counts.UnmappedExcludedRegion, "mapped_primaries", counts.MappedPrimaries);
+            writeMetric(writer, "unmapped_over_cap", counts.UnmappedOverCap, "mapped_primaries", counts.MappedPrimaries);
+            writeMetric(
+                    writer, "unmapped_low_alignment_score", counts.UnmappedLowAlignmentScore, "mapped_primaries",
+                    counts.MappedPrimaries);
 
             TARS_LOGGER.info("wrote summary to {}", filename);
         }
@@ -288,27 +289,29 @@ public class TarsApplication
             throw new IllegalStateException("failed to index lifted BAM");
         }
 
-        deleteQuietly(unsortedBam);
-        for(String shardBam : shardBams)
-        {
-            deleteQuietly(shardBam);
-        }
+        deleteIntermediateFiles(unsortedBam, shardBams);
     }
 
-    private static void deleteQuietly(final String path)
+    private static void deleteIntermediateFiles(final String unsortedBam, final List<String> shardBams)
     {
         try
         {
-            Files.deleteIfExists(Paths.get(path));
+            Files.deleteIfExists(Paths.get(unsortedBam));
+            for(String shardBam : shardBams)
+            {
+                Files.deleteIfExists(Paths.get(shardBam));
+            }
         }
         catch(IOException e)
         {
-            TARS_LOGGER.warn("could not delete intermediate {}: {}", path, e.toString());
+            TARS_LOGGER.warn("could not delete intermediate files: {}", e.toString());
         }
     }
 
     public static void main(final String[] args)
     {
+        setDefaultThreadExceptionHandler();
+
         ConfigBuilder configBuilder = new ConfigBuilder(APP_NAME);
         TarsConfig.registerConfig(configBuilder);
         configBuilder.checkAndParseCommandLine(args);

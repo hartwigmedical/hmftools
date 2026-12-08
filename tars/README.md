@@ -81,6 +81,9 @@ it only when the intronic reference AS > short overhang AS.
 
 **1c.** With no soft clip and a single junction: not checked, no intervention.
 
+Note: a deletion or insertion next to a known exon boundary is only absorbed into the junction if the read fits a splice site
+there (annotated, then `GT-AG`, then `GC-AG` or `AT-AC`, on the transcript's strand), e.g. `43M2D134N1D108M` to `45M137N106M`.
+
 ### Step 2: Resolve supplementary records into splice junction candidates
 
 `bwa-mem2` is run with `-T 19`, allowing short-anchor supplementary alignments at junction sites (annotated or novel) to
@@ -97,7 +100,7 @@ supplementary record (within 1 Mb):
 4. deterministic random
 
 A selected `XA` alignment becomes the supplementary's main alignment, whether or not a merge succeeds. Its `MAPQ` follows
-the same rules as a primary's, see Step 4.
+the same rules as a primary's, see Step 3.
 
 #### Step 2.2a: Resolve supplementary records into splice junctions
 
@@ -147,8 +150,6 @@ A read now has its own alignment plus any `XA` alternate alignments: each a geno
 
   A mate with positive MAPQ is not moved; it anchors the pair. Supplementary merges from Step 2 still apply at any MAPQ.
 
-### Step 4: Emit records
-
 TARS sets the MAPQ of each primary and supplementary record in this order:
 
 1. keep a positive input MAPQ
@@ -156,7 +157,9 @@ TARS sets the MAPQ of each primary and supplementary record in this order:
 3. leave an `XS == AS` tie at 0 unless the winner came from a transcript contig or an annotated exon
 4. take `max(primary, supplementary)` for a supplementary merge, or 60 at a single locus
 
-TARS then finalises each record:
+### Step 4: Emit records
+
+TARS finalises each record:
 
 - write the remaining alignments to `XA`, rebuild `SA`, update `AS`, `XS`, `NM` and mate fields, remove `MD`
 - a record that is unliftable, excluded, over-cap or `AS < 30` fails: a failed primary is unmapped using REDUX

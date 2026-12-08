@@ -5,7 +5,6 @@ import static com.hartwig.hmftools.common.test.GeneTestUtils.CHR_2;
 import static com.hartwig.hmftools.common.utils.file.FileDelimiters.TSV_DELIM;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
@@ -34,50 +33,14 @@ public class ContigSidecarTest
                         List.of(new BaseRegion(100, 199), new BaseRegion(300, 399))),
                 new ContigEntry(
                         new ChrBaseRegion("chr2_tx", 1, 51), "ENSG0000002", "GENEB", "ENST0000002", CHR_2, -1,
-                        List.of(new BaseRegion(1000, 1050))));
+                        List.of(new BaseRegion(1000, 1050))),
+                ContigEntry.annotationOnly("ENSG0000004", "GENED", "ENST0000004", CHR_2, -1, List.of(new BaseRegion(500, 549))));
 
         ContigSidecar.write(tempFile.getAbsolutePath(), entries);
+        assertEquals(entries, ContigSidecar.read(tempFile.getAbsolutePath()));
 
-        List<ContigEntry> readBack = ContigSidecar.read(tempFile.getAbsolutePath());
-
-        assertEquals(2, readBack.size());
-
-        ContigEntry first = readBack.get(0);
-        assertEquals("chr1_tx", first.contigRegion().Chromosome);
-        assertEquals(1, first.contigRegion().start());
-        assertEquals(200, first.contigRegion().end());
-        assertEquals("ENSG0000001", first.geneId());
-        assertEquals("GENEA", first.geneName());
-        assertEquals("ENST0000001", first.transName());
-        assertEquals(CHR_1, first.chromosome());
-        assertEquals(1, first.strand());
-        assertEquals(2, first.exonSpans().size());
-        assertEquals(new BaseRegion(100, 199), first.exonSpans().get(0));
-        assertEquals(new BaseRegion(300, 399), first.exonSpans().get(1));
-
-        ContigEntry second = readBack.get(1);
-        assertEquals("chr2_tx", second.contigRegion().Chromosome);
-        assertEquals(1, second.contigRegion().start());
-        assertEquals(51, second.contigRegion().end());
-        assertEquals("ENST0000002", second.transName());
-        assertEquals(-1, second.strand());
-        assertEquals(1, second.exonSpans().size());
-        assertEquals(new BaseRegion(1000, 1050), second.exonSpans().get(0));
-    }
-
-    @Test
-    public void testHeaderOnlySidecarReadsAsEmpty() throws IOException
-    {
-        File tempFile = Files.createTempFile("contig_sidecar_empty_", ".tsv").toFile();
-        tempFile.deleteOnExit();
-
-        String header = Arrays.stream(ContigSidecar.Column.values())
-                .map(Enum::name)
-                .collect(Collectors.joining(TSV_DELIM));
-        Files.writeString(tempFile.toPath(), header + "\n");
-
-        List<ContigEntry> readBack = ContigSidecar.read(tempFile.getAbsolutePath());
-        assertTrue(readBack.isEmpty());
+        ContigSidecar.write(tempFile.getAbsolutePath(), List.of());
+        assertTrue(ContigSidecar.read(tempFile.getAbsolutePath()).isEmpty());
     }
 
     @Test
@@ -91,15 +54,10 @@ public class ContigSidecarTest
                 .collect(Collectors.joining(TSV_DELIM));
         String namedRow = String.join(
                 TSV_DELIM, "annotation", "0", "0", "ENSG0000003", "GENEC", "ENST0000003", CHR_1, "1", "100-199;300-399");
-        String unnamedRow = String.join(TSV_DELIM, "", "0", "0", "ENSG0000004", "GENED", "ENST0000004", CHR_2, "-1", "500-549");
-        Files.writeString(tempFile.toPath(), header + "\n" + namedRow + "\n" + unnamedRow + "\n");
+        Files.writeString(tempFile.toPath(), header + "\n" + namedRow + "\n");
 
-        List<ContigEntry> readBack = ContigSidecar.read(tempFile.getAbsolutePath());
-
-        assertEquals(2, readBack.size());
-        assertNull(readBack.get(0).contigRegion());
-        assertEquals(List.of(new BaseRegion(100, 199), new BaseRegion(300, 399)), readBack.get(0).exonSpans());
-        assertNull(readBack.get(1).contigRegion());
-        assertEquals(List.of(new BaseRegion(500, 549)), readBack.get(1).exonSpans());
+        ContigEntry expected = ContigEntry.annotationOnly(
+                "ENSG0000003", "GENEC", "ENST0000003", CHR_1, 1, List.of(new BaseRegion(100, 199), new BaseRegion(300, 399)));
+        assertEquals(List.of(expected), ContigSidecar.read(tempFile.getAbsolutePath()));
     }
 }

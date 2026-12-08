@@ -4,9 +4,11 @@ import static com.hartwig.hmftools.common.bam.SamRecordUtils.NO_CHROMOSOME_NAME;
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.SUPPLEMENTARY_ATTRIBUTE;
 import static com.hartwig.hmftools.common.test.GeneTestUtils.CHR_1;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.TX_CONTIG;
+import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.alignmentSelector;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.assertValidCigar;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.bases;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.junctionIndex;
+import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.overhangGate;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.pairedUnmappedRecord;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.primaryRecord;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.refGenome;
@@ -26,16 +28,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import com.hartwig.hmftools.common.genome.refgenome.RefGenomeInterface;
 import com.hartwig.hmftools.common.region.BaseRegion;
-import com.hartwig.hmftools.common.region.ChrBaseRegion;
 import com.hartwig.hmftools.tars.liftback.TarsTestFixtures.TestGenome;
 import com.hartwig.hmftools.tars.liftback.merge.SupplementaryMerger;
-import com.hartwig.hmftools.tars.liftback.overhang.OverhangGate;
-import com.hartwig.hmftools.tars.liftback.select.AlignmentSelector;
-import com.hartwig.hmftools.tars.liftback.translate.LiftedRecordBuilder;
+import com.hartwig.hmftools.tars.liftback.translate.AlignmentLifter;
 
 import org.junit.Test;
 
@@ -52,9 +50,9 @@ public class LiftBackGroupProcessorTest
             final ExcludedRegions excludedRegions)
     {
         return new LiftBackGroupProcessor(
-                new LiftedRecordBuilder(List.of(threeExonContig())),
-                new AlignmentSelector(EnsemblAnnotationIndex.fromContigEntries(List.of(threeExonContig()))),
-                supplementaryMerger, new OverhangGate(refGenome), new GenomicAlignmentScorer(refGenome), excludedRegions);
+                new AlignmentLifter(List.of(threeExonContig())),
+                alignmentSelector(EnsemblAnnotationIndex.fromContigEntries(List.of(threeExonContig())), refGenome),
+                supplementaryMerger, overhangGate(refGenome), new GenomicAlignmentScorer(refGenome), excludedRegions);
     }
 
     private static List<SAMRecord> process(
@@ -118,7 +116,7 @@ public class LiftBackGroupProcessorTest
 
         LiftBackStats stats = processor.stats();
         assertEquals(3, stats.RecordsSeen);
-        assertEquals(3, stats.PrimariesSeen);
+        assertEquals(3, stats.MappedPrimaries);
         assertEquals(3, stats.UnmappedExcludedRegion);
 
         // a deliberate unmap is not a lift failure
@@ -144,20 +142,8 @@ public class LiftBackGroupProcessorTest
         totals.add(second.stats());
 
         assertEquals(2, totals.RecordsSeen);
-        assertEquals(2, totals.PrimariesSeen);
+        assertEquals(2, totals.MappedPrimaries);
         assertEquals(2, totals.UnmappedExcludedRegion);
-    }
-
-    @Test
-    public void testPrimaryOutsideExcludedRegionIsKept()
-    {
-        SAMRecord primary = unpairedPrimaryRecord(TX_CONTIG, 1, "50M");   // chr1:100
-
-        List<SAMRecord> emitted = process(
-                List.of(primary), noopSupplementary(), refGenome(CHR_1, REF_BASES), excludedRegion(CHR_1, 5000, 6000));
-
-        assertEquals(1, emitted.size());
-        assertFalse(emitted.get(0).getReadUnmappedFlag());
     }
 
     @Test
@@ -191,37 +177,6 @@ public class LiftBackGroupProcessorTest
 
         assertEquals(1, emitted.size());
         assertTrue(emitted.get(0).getReadUnmappedFlag());
-    }
-
-    @Test
-    public void testOverCapTxPrimaryMapQuality0NoXaKept()
-    {
-        // a tx-contig primary at MAPQ 0 with no XA hit the XA cap on transcript contigs of one gene which all lift to one genomic
-        // locus, so the over-cap rule is ref-only-gated and must not unmap it
-        SAMRecord primary = unpairedPrimaryRecord(TX_CONTIG, 1, "50M");
-        primary.setMappingQuality(0);
-
-        List<SAMRecord> emitted = process(List.of(primary));
-
-        assertEquals(1, emitted.size());
-        assertFalse(emitted.get(0).getReadUnmappedFlag());
-        assertEquals(CHR_1, emitted.get(0).getReferenceName());
-    }
-
-    @Test
-    public void testMapQuality0WithXaKeptMapped()
-    {
-        // MAPQ 0 with XA present is an ordinary multimapper within the cap: keep and lift it
-        SAMRecord primary = unpairedPrimaryRecord(TX_CONTIG, 1, "50M");
-        primary.setMappingQuality(0);
-        primary.setAttribute("XA", CHR_1 + ",+5000,50M,0;");
-        primary.setReadBases(bases("A".repeat(50)));
-        RefGenomeInterface ref = new TestGenome().with(CHR_1, 6000, 'A').asRefGenome();
-
-        List<SAMRecord> emitted = process(List.of(primary), noopSupplementary(), ref, null);
-
-        assertEquals(1, emitted.size());
-        assertFalse(emitted.get(0).getReadUnmappedFlag());
     }
 
     @Test
@@ -379,18 +334,6 @@ public class LiftBackGroupProcessorTest
     }
 
     @Test
-    public void testHighAsPrimaryKeptMapped()
-    {
-        SAMRecord primary = unpairedPrimaryRecord(TX_CONTIG, 100, "50M");
-        primary.setAttribute("AS", 60);
-
-        List<SAMRecord> emitted = process(List.of(primary));
-
-        assertEquals(1, emitted.size());
-        assertFalse(emitted.get(0).getReadUnmappedFlag());
-    }
-
-    @Test
     public void testLowAsPrimaryUnmapDropsItsSupplementary()
     {
         // the AS-floor unmap happens during decide, so the supp-orphan gate sees the unmapped primary and drops the supplementary.
@@ -447,116 +390,6 @@ public class LiftBackGroupProcessorTest
         assertTrue(
                 "other copy carried in XA",
                 out1.getStringAttribute("XA") != null && out1.getStringAttribute("XA").contains(otherCopy));
-    }
-
-    @Test
-    public void testFirstMateUsesSecondMatePlacements()
-    {
-        String sequence = "ACGT".repeat(13);
-        RefGenomeInterface ref = new TestGenome()
-                .with("chr5", 500, 'A').with("chr10", 500, 'A')
-                .set("chr5", 100, sequence).set("chr10", 100, sequence)
-                .asRefGenome();
-
-        SAMRecord first = primaryRecord("paired", "chr5", 100, "52M");
-        first.setMappingQuality(0);
-        first.setReadBases(bases(sequence));
-        first.setAttribute("XA", "chr10,+100,52M,0;");
-
-        SAMRecord second = secondMateRecord("paired", "chr10", 120, "52M");
-        second.setReadBases(bases(sequence));
-
-        List<SAMRecord> emitted = process(List.of(first, second), noopSupplementary(), ref, null);
-
-        assertEquals("chr10", emitted.stream().filter(SAMRecord::getFirstOfPairFlag).findFirst().orElseThrow().getReferenceName());
-    }
-
-    @Test
-    public void testLowMapQualityReadChoosesClosestMatePlacement()
-    {
-        // Both first-mate placements are perfect matches and within 1 Mb of the mate. The closer XA
-        // placement must win instead of leaving the choice to the read-name seed and creating a false
-        // 500 kb discordant fragment.
-        String sequence = "ACGT".repeat(13);
-        RefGenomeInterface ref = new TestGenome()
-                .with("chr5", 600_000, 'A')
-                .set("chr5", 100, sequence)
-                .set("chr5", 250, sequence)
-                .set("chr5", 500_000, sequence)
-                .asRefGenome();
-
-        SAMRecord first = primaryRecord("paired", "chr5", 500_000, "52M");
-        first.setMappingQuality(0);
-        first.setProperPairFlag(false);
-        first.setReadBases(bases(sequence));
-        first.setAttribute("XA", "chr5,+100,52M,0;");
-
-        SAMRecord second = secondMateRecord("paired", "chr5", 250, "52M");
-        second.setProperPairFlag(false);
-        second.setReadBases(bases(sequence));
-
-        List<SAMRecord> emitted = process(List.of(first, second), noopSupplementary(), ref, null);
-
-        SAMRecord outFirst = emitted.stream().filter(SAMRecord::getFirstOfPairFlag).findFirst().orElseThrow();
-        SAMRecord outSecond = emitted.stream().filter(SAMRecord::getSecondOfPairFlag).findFirst().orElseThrow();
-        assertEquals(100, outFirst.getAlignmentStart());
-        assertEquals(250, outSecond.getAlignmentStart());
-        assertEquals(250, outFirst.getMateAlignmentStart());
-        assertEquals(100, outSecond.getMateAlignmentStart());
-    }
-
-    @Test
-    public void testLowMapQualityPairUsesProximityBeforeAlignmentScore()
-    {
-        String sequence = "ACGT".repeat(13);
-        String oneMismatch = "T" + sequence.substring(1);
-        RefGenomeInterface ref = new TestGenome()
-                .with("chr5", 600_000, 'A')
-                .set("chr5", 100, oneMismatch)
-                .set("chr5", 250, sequence)
-                .set("chr5", 500_000, sequence)
-                .asRefGenome();
-
-        SAMRecord first = primaryRecord("paired", "chr5", 500_000, "52M");
-        first.setMappingQuality(0);
-        first.setProperPairFlag(false);
-        first.setReadBases(bases(sequence));
-        first.setAttribute("XA", "chr5,+100,52M,1;");
-
-        SAMRecord second = secondMateRecord("paired", "chr5", 250, "52M");
-        second.setProperPairFlag(false);
-        second.setReadBases(bases(sequence));
-
-        List<SAMRecord> emitted = process(List.of(first, second), noopSupplementary(), ref, null);
-
-        SAMRecord outFirst = emitted.stream().filter(SAMRecord::getFirstOfPairFlag).findFirst().orElseThrow();
-        SAMRecord outSecond = emitted.stream().filter(SAMRecord::getSecondOfPairFlag).findFirst().orElseThrow();
-        assertEquals(100, outFirst.getAlignmentStart());
-        assertEquals(250, outSecond.getAlignmentStart());
-    }
-
-    @Test
-    public void testProcessorMergesOneSupplementaryPerSoftClip()
-    {
-        SAMRecord primary = unpairedPrimaryRecord(CHR_1, 1000, "50M101S");
-        SAMRecord middle = unpairedSupplementaryRecord(CHR_1, 2000, "50S60M41S", CHR_1 + ",1000,+,50M101S,0,0;");
-        SAMRecord last = unpairedSupplementaryRecord(CHR_1, 3000, "110S41M", CHR_1 + ",1000,+,50M101S,0,0;");
-        primary.setReadBases(bases("A".repeat(151)));
-        middle.setReadBases(bases("A".repeat(151)));
-        last.setReadBases(bases("A".repeat(151)));
-        SupplementaryMerger merger = supplementaryMerger(
-                junctionIndex(Set.of(new ChrBaseRegion(CHR_1, 1050, 1999), new ChrBaseRegion(CHR_1, 2060, 2999))),
-                refGenome(CHR_1, REF_BASES));
-        RefGenomeInterface ref = new TestGenome().with(CHR_1, 4000, 'A').asRefGenome();
-
-        List<SAMRecord> emitted = process(List.of(primary, middle, last), merger, ref, null);
-
-        assertEquals(2, emitted.size());
-        assertEquals("50M950N60M41S", emitted.get(0).getCigarString());
-        assertEquals(Integer.valueOf(110), emitted.get(0).getIntegerAttribute("AS"));
-        assertTrue(emitted.get(1).getSupplementaryAlignmentFlag());
-        assertEquals(3000, emitted.get(1).getAlignmentStart());
-        assertEquals("110S41M", emitted.get(1).getCigarString());
     }
 
     @Test
@@ -633,36 +466,6 @@ public class LiftBackGroupProcessorTest
         assertEquals(Integer.valueOf(0), emittedSupplementary.getIntegerAttribute("NM"));
     }
 
-    @Test
-    public void testUnchangedGenomicPlacementKeepsBwaAlignmentScore()
-    {
-        // chr1:1 50M forward lifts to itself, so bwa's AS still describes the emitted record and the floor trusts it
-        RefGenomeInterface ref = new TestGenome().with(CHR_1, 500, 'A').asRefGenome();
-        SAMRecord primary = unpairedPrimaryRecord(CHR_1, 1, "50M");
-        primary.setReadBases(bases("C".repeat(50)));
-        primary.setAttribute("AS", 60);
-
-        List<SAMRecord> emitted = process(List.of(primary), noopSupplementary(), ref, null);
-
-        assertEquals(1, emitted.size());
-        assertFalse(emitted.get(0).getReadUnmappedFlag());
-    }
-
-    @Test
-    public void testChangedPlacementIsRescoredAgainstTheGenome()
-    {
-        // the overhang gate rewrites the cigar, so bwa's AS=60 no longer describes the record; the genome says otherwise
-        RefGenomeInterface ref = new TestGenome().with(CHR_1, 500, 'A').asRefGenome();
-        SAMRecord primary = unpairedPrimaryRecord(CHR_1, 1, "20M100N3M48S");
-        primary.setReadBases(bases("C".repeat(71)));
-        primary.setAttribute("AS", 60);
-
-        List<SAMRecord> emitted = process(List.of(primary), noopSupplementary(), ref, null);
-
-        assertEquals(1, emitted.size());
-        assertTrue(emitted.get(0).getReadUnmappedFlag());
-    }
-
     // bwa emits a pair with both ends unmapped as flags 77/141. Clearing the mate-unmapped bit leaves a record claiming a mapped
     // mate with RNEXT unset, which REDUX rejects with htsjdk's INVALID_FLAG_MATE_UNMAPPED.
     @Test
@@ -726,34 +529,5 @@ public class LiftBackGroupProcessorTest
         assertEquals(Integer.valueOf(0), emittedSupp.getIntegerAttribute("NM"));
         assertEquals(CHR_1 + ",1001,+,151M,60,0", emittedPrimary.getStringAttribute("SA"));
         assertEquals(CHR_1 + ",5000,+,50M101S,60,0", emittedSupp.getStringAttribute("SA"));
-    }
-
-    @Test
-    public void testEveryEmittedAlignmentGetsACompleteReciprocalSaTag()
-    {
-        SAMRecord primary = unpairedPrimaryRecord(CHR_1, 100, "50M100S");
-        SAMRecord supp1 = unpairedSupplementaryRecord(
-                CHR_1, 300, "50S50M50S", CHR_1 + ",100,+,50M100S,60,0;");
-        supp1.setReadNegativeStrandFlag(true);
-        SAMRecord supp2 = unpairedSupplementaryRecord(
-                CHR_1, 500, "100S50M", CHR_1 + ",100,+,50M100S,60,0;");
-        supp2.setReadNegativeStrandFlag(true);
-        supp2.setMappingQuality(40);
-
-        List<SAMRecord> emitted = process(List.of(primary, supp1, supp2));
-
-        assertEquals(3, emitted.size());
-        SAMRecord emittedPrimary = emitted.get(0);
-        SAMRecord emittedSupp1 = emitted.get(1);
-        SAMRecord emittedSupp2 = emitted.get(2);
-        assertEquals(
-                CHR_1 + ",300,-,50S50M50S,60,0;" + CHR_1 + ",500,-,100S50M,40,0",
-                emittedPrimary.getStringAttribute("SA"));
-        assertEquals(
-                CHR_1 + ",100,+,50M100S,60,0;" + CHR_1 + ",500,-,100S50M,40,0",
-                emittedSupp1.getStringAttribute("SA"));
-        assertEquals(
-                CHR_1 + ",100,+,50M100S,60,0;" + CHR_1 + ",300,-,50S50M50S,60,0",
-                emittedSupp2.getStringAttribute("SA"));
     }
 }

@@ -1,54 +1,45 @@
 package com.hartwig.hmftools.tars.liftback;
 
+import static java.lang.String.format;
+
 import static com.hartwig.hmftools.tars.common.TarsConstants.TARS_LOGGER;
 
-import static htsjdk.samtools.util.BlockCompressedStreamConstants.BGZF_ID1;
-import static htsjdk.samtools.util.BlockCompressedStreamConstants.BGZF_ID2;
-import static htsjdk.samtools.util.BlockCompressedStreamConstants.BGZF_LEN;
-import static htsjdk.samtools.util.BlockCompressedStreamConstants.BLOCK_HEADER_LENGTH;
-import static htsjdk.samtools.util.BlockCompressedStreamConstants.GZIP_CM_DEFLATE;
-import static htsjdk.samtools.util.BlockCompressedStreamConstants.GZIP_FLG;
-import static htsjdk.samtools.util.BlockCompressedStreamConstants.GZIP_ID1;
-import static htsjdk.samtools.util.BlockCompressedStreamConstants.GZIP_ID2;
-import static htsjdk.samtools.util.BlockCompressedStreamConstants.GZIP_XLEN;
-
-import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
-import java.io.RandomAccessFile;
 import java.io.UncheckedIOException;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
-import java.util.NoSuchElementException;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.LongAdder;
 
 import com.hartwig.hmftools.common.utils.MemoryCalcs;
+import com.hartwig.hmftools.tars.liftback.BamShardSplitter.ShardRange;
+import com.hartwig.hmftools.tars.liftback.BamShardSplitter.ShardRecordIterator;
 
-import org.jetbrains.annotations.Nullable;
-
-import htsjdk.samtools.BAMRecordCodec;
 import htsjdk.samtools.SAMFileHeader;
 import htsjdk.samtools.SAMRecord;
 import htsjdk.samtools.SamReader;
 import htsjdk.samtools.SamReaderFactory;
 import htsjdk.samtools.ValidationStringency;
-import htsjdk.samtools.util.BinaryCodec;
-import htsjdk.samtools.util.BlockCompressedInputStream;
 
-// Reads the input BAMs on parallel threads and queues chunks of whole read-name groups for the LiftBackWorkers.
+// Reads the input BAMs one after another and queues chunks of whole read-name groups for the LiftBackWorkers.
+//   - each BAM is split into shards (BamShardSplitter), each read on its own thread
+//   - a shard that fails to read fails the producer, so no reads are silently lost
+//   - after the last chunk, each worker gets END_OF_STREAM
 public class ShardedChunkProducer extends Thread
 {
-    public static final List<SAMRecord> END_OF_STREAM = new ArrayList<>();
+    public static final List<SAMRecord> END_OF_STREAM = Collections.unmodifiableList(new ArrayList<>());
 
-    static final long EOF = Long.MAX_VALUE;
     private static final long PROGRESS_INTERVAL_MS = 15_000;
-    private static final int BLOCK_SCAN_LENGTH = 64 * 1024;
-    private static final int RECORD_SCAN_LENGTH = 4 * 64 * 1024;
-    private static final int VALIDATED_RECORD_COUNT = 4;
 
     private final List<String> mInputBams;
     private final BlockingQueue<List<SAMRecord>> mQueue;
@@ -111,36 +102,56 @@ public class ShardedChunkProducer extends Thread
             throws IOException, InterruptedException
     {
         SAMFileHeader header = readHeader(bam);
-        List<ShardRange> ranges = computeSplits(bam, header, mShardCount);
+        List<ShardRange> ranges = BamShardSplitter.computeSplits(bam, header, mShardCount);
         TARS_LOGGER.info("liftback reading {} across {} shard(s)", bam.getName(), ranges.size());
 
-        List<ShardRecordIterator> iterators = new ArrayList<>();
+        List<ShardReader> readers = new ArrayList<>();
         for(ShardRange range : ranges)
         {
-            iterators.add(new ShardRecordIterator(bam, header, range));
+            readers.add(new ShardReader(new ShardRecordIterator(bam, header, range), readsCounter));
         }
 
-        List<Thread> shardThreads = new ArrayList<>();
-        for(ShardRecordIterator iter : iterators)
+        ExecutorService executor = Executors.newFixedThreadPool(readers.size());
+        try
         {
-            Thread shard = new Thread(() -> readShard(iter, readsCounter), "tars-shard");
-            shard.start();
-            shardThreads.add(shard);
-        }
-
-        for(Thread shard : shardThreads)
-        {
-            while(shard.isAlive())
+            List<Future<Void>> results = new ArrayList<>();
+            for(ShardReader reader : readers)
             {
-                shard.join(PROGRESS_INTERVAL_MS);
-                if(shard.isAlive())
-                {
-                    logProgress(iterators, completedBytes, totalBytes, readsCounter);
-                }
+                results.add(executor.submit(reader));
+            }
+
+            for(Future<Void> result : results)
+            {
+                awaitShard(result, bam, readers, completedBytes, totalBytes, readsCounter);
             }
         }
+        finally
+        {
+            executor.shutdownNow();
+        }
+    }
 
-        closeQuietly(iterators);
+    private void awaitShard(
+            final Future<Void> result, final File bam, final List<ShardReader> readers, final long completedBytes,
+            final long totalBytes, final LongAdder readsCounter)
+            throws InterruptedException
+    {
+        while(true)
+        {
+            try
+            {
+                result.get(PROGRESS_INTERVAL_MS, TimeUnit.MILLISECONDS);
+                return;
+            }
+            catch(TimeoutException e)
+            {
+                logProgress(readers, completedBytes, totalBytes, readsCounter);
+            }
+            catch(ExecutionException e)
+            {
+                throw new IllegalStateException(format("failed to read a shard of %s", bam.getName()), e.getCause());
+            }
+        }
     }
 
     private static SAMFileHeader readHeader(final File bam) throws IOException
@@ -150,220 +161,6 @@ public class ShardedChunkProducer extends Thread
                 .open(bam))
         {
             return reader.getFileHeader();
-        }
-    }
-
-    static List<ShardRange> computeSplits(final File bam, final SAMFileHeader header, final int shardCount)
-            throws IOException
-    {
-        long firstRecordVptr = headerEndVptr(bam);
-        if(shardCount <= 1)
-        {
-            return List.of(new ShardRange(firstRecordVptr, EOF, null));
-        }
-
-        long compressedLength = bam.length();
-        List<GroupBoundary> boundaries = new ArrayList<>();
-        long lastBlockOffset = firstRecordVptr >>> 16;
-        for(int k = 1; k < shardCount; ++k)
-        {
-            long targetOffset = compressedLength * k / shardCount;
-            if(targetOffset <= lastBlockOffset)
-            {
-                continue;
-            }
-
-            long blockStart = findBlockStart(bam, targetOffset);
-            if(blockStart < 0)
-            {
-                break;
-            }
-
-            GroupBoundary boundary = firstGroupBoundary(bam, header, blockStart);
-            if(boundary == null)
-            {
-                break;
-            }
-
-            boundaries.add(boundary);
-            lastBlockOffset = boundary.vptr() >>> 16;
-        }
-
-        List<ShardRange> ranges = new ArrayList<>();
-        long startVptr = firstRecordVptr;
-        for(GroupBoundary boundary : boundaries)
-        {
-            ranges.add(new ShardRange(startVptr, boundary.vptr(), boundary.readName()));
-            startVptr = boundary.vptr();
-        }
-        ranges.add(new ShardRange(startVptr, EOF, null));
-        return ranges;
-    }
-
-    private static long headerEndVptr(final File bam) throws IOException
-    {
-        try(BlockCompressedInputStream stream = new BlockCompressedInputStream(bam))
-        {
-            BinaryCodec codec = new BinaryCodec(stream);
-            codec.readBytes(new byte[4]);             // "BAM\1"
-            int textLength = codec.readInt();
-            codec.readBytes(new byte[textLength]);    // header text
-            int refCount = codec.readInt();
-            for(int i = 0; i < refCount; ++i)
-            {
-                int nameLength = codec.readInt();
-                codec.readBytes(new byte[nameLength]); // reference name
-                codec.readInt();                      // reference length
-            }
-            return stream.getFilePointer();
-        }
-    }
-
-    private static long findBlockStart(final File bam, final long targetOffset) throws IOException
-    {
-        try(RandomAccessFile file = new RandomAccessFile(bam, "r"))
-        {
-            byte[] buffer = new byte[BLOCK_SCAN_LENGTH];
-            long offset = targetOffset;
-            while(offset <= file.length() - BLOCK_HEADER_LENGTH)
-            {
-                file.seek(offset);
-                int read = file.read(buffer);
-                for(int i = 0; i + BLOCK_HEADER_LENGTH <= read; ++i)
-                {
-                    if(isBlockHeader(buffer, i))
-                    {
-                        return offset + i;
-                    }
-                }
-
-                offset += read - BLOCK_HEADER_LENGTH + 1;
-            }
-        }
-        return -1;
-    }
-
-    private static boolean isBlockHeader(final byte[] buffer, final int offset)
-    {
-        return buffer[offset] == GZIP_ID1 && (buffer[offset + 1] & 0xFF) == GZIP_ID2
-                && buffer[offset + 2] == GZIP_CM_DEFLATE && buffer[offset + 3] == GZIP_FLG
-                && buffer[offset + 10] == GZIP_XLEN && buffer[offset + 11] == 0
-                && buffer[offset + 12] == BGZF_ID1 && buffer[offset + 13] == BGZF_ID2
-                && buffer[offset + 14] == BGZF_LEN && buffer[offset + 15] == 0;
-    }
-
-    @Nullable
-    private static GroupBoundary firstGroupBoundary(final File bam, final SAMFileHeader header, final long blockStart)
-            throws IOException
-    {
-        try(BlockCompressedInputStream stream = new BlockCompressedInputStream(bam))
-        {
-            stream.seek(blockStart << 16);
-            byte[] window = stream.readNBytes(RECORD_SCAN_LENGTH);
-            int recordOffset = firstRecordOffset(
-                    window, window.length < RECORD_SCAN_LENGTH, header.getSequenceDictionary().size());
-            if(recordOffset < 0)
-            {
-                return null;
-            }
-
-            stream.seek(blockStart << 16);
-            stream.skipNBytes(recordOffset);
-            BAMRecordCodec codec = new BAMRecordCodec(header);
-            codec.setInputStream(stream);
-
-            String firstName = null;
-            long recordVptr = stream.getFilePointer();
-            SAMRecord record;
-            while((record = codec.decode()) != null)
-            {
-                if(firstName == null)
-                {
-                    firstName = record.getReadName();
-                }
-                else if(!record.getReadName().equals(firstName))
-                {
-                    return new GroupBoundary(recordVptr, record.getReadName());
-                }
-
-                recordVptr = stream.getFilePointer();
-            }
-            return null;
-        }
-    }
-
-    private static int firstRecordOffset(final byte[] window, final boolean endOfFile, final int referenceCount)
-    {
-        ByteBuffer buffer = ByteBuffer.wrap(window).order(ByteOrder.LITTLE_ENDIAN);
-        for(int offset = 0; offset < window.length; ++offset)
-        {
-            if(isRecordStart(buffer, offset, endOfFile, referenceCount))
-            {
-                return offset;
-            }
-        }
-        return -1;
-    }
-
-    private static boolean isRecordStart(
-            final ByteBuffer buffer, final int offset, final boolean endOfFile, final int referenceCount)
-    {
-        int recordStart = offset;
-        for(int i = 0; i < VALIDATED_RECORD_COUNT; ++i)
-        {
-            if(recordStart == buffer.limit())
-            {
-                return endOfFile && i > 0;
-            }
-
-            recordStart = recordEnd(buffer, recordStart, referenceCount);
-            if(recordStart < 0)
-            {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static int recordEnd(final ByteBuffer buffer, final int offset, final int referenceCount)
-    {
-        int nameStart = offset + 36;
-        if(nameStart > buffer.limit())
-        {
-            return -1;
-        }
-
-        int blockSize = buffer.getInt(offset);
-        int referenceIndex = buffer.getInt(offset + 4);
-        int readNameLength = buffer.get(offset + 12) & 0xFF;
-        int mateReferenceIndex = buffer.getInt(offset + 24);
-        long recordEnd = offset + 4L + blockSize;
-        if(referenceIndex < -1 || referenceIndex >= referenceCount || mateReferenceIndex < -1 || mateReferenceIndex >= referenceCount
-                || readNameLength < 2 || blockSize < 32 + readNameLength || recordEnd > buffer.limit())
-        {
-            return -1;
-        }
-
-        int nameEnd = nameStart + readNameLength - 1;
-        for(int i = nameStart; i < nameEnd; ++i)
-        {
-            if(buffer.get(i) < '!' || buffer.get(i) > '~')
-            {
-                return -1;
-            }
-        }
-        return buffer.get(nameEnd) == 0 ? (int) recordEnd : -1;
-    }
-
-    private void readShard(final ShardRecordIterator iter, final LongAdder readsCounter)
-    {
-        try
-        {
-            streamChunks(iter, mChunkTargetReads, mQueue, readsCounter);
-        }
-        catch(InterruptedException e)
-        {
-            throw new RuntimeException(e);
         }
     }
 
@@ -399,13 +196,12 @@ public class ShardedChunkProducer extends Thread
     }
 
     private void logProgress(
-            final List<ShardRecordIterator> iterators, final long completedBytes, final long totalBytes,
-            final LongAdder readsCounter)
+            final List<ShardReader> readers, final long completedBytes, final long totalBytes, final LongAdder readsCounter)
     {
         long consumed = completedBytes;
-        for(ShardRecordIterator iter : iterators)
+        for(ShardReader reader : readers)
         {
-            consumed += iter.consumedBytes();
+            consumed += reader.consumedBytes();
         }
 
         int percent = (int) Math.min(100, consumed * 100 / totalBytes);
@@ -415,110 +211,27 @@ public class ShardedChunkProducer extends Thread
         TARS_LOGGER.info("liftback processed {} reads ({}% of input) memory({}mb)", readsCounter.sum(), percent, memoryMb);
     }
 
-    private static void closeQuietly(final List<ShardRecordIterator> iterators)
+    private class ShardReader implements Callable<Void>
     {
-        for(ShardRecordIterator iter : iterators)
+        private final ShardRecordIterator mIterator;
+        private final LongAdder mReadsCounter;
+
+        ShardReader(final ShardRecordIterator iterator, final LongAdder readsCounter)
         {
-            try
-            {
-                iter.close();
-            }
-            catch(Exception ignored)
-            {
-            }
-        }
-    }
-
-    // [startVptr, endVptr); endVptr == EOF means read to the end of the file.
-    record ShardRange(long startVptr, long endVptr, @Nullable String endReadName)
-    {
-    }
-
-    private record GroupBoundary(long vptr, String readName)
-    {
-    }
-
-    static final class ShardRecordIterator implements Iterator<SAMRecord>, Closeable
-    {
-        private final BlockCompressedInputStream mStream;
-        private final BAMRecordCodec mCodec;
-        private final long mEndVptr;
-        private final String mEndReadName;
-        private final long mStartOffset;
-        private String mLastReadName;
-        private SAMRecord mNext;
-
-        ShardRecordIterator(final File bam, final SAMFileHeader header, final ShardRange range)
-        {
-            try
-            {
-                mStream = new BlockCompressedInputStream(bam);
-                mStream.seek(range.startVptr());
-            }
-            catch(IOException e)
-            {
-                throw new UncheckedIOException(e);
-            }
-
-            mCodec = new BAMRecordCodec(header);
-            mCodec.setInputStream(mStream);
-            mEndVptr = range.endVptr();
-            mEndReadName = range.endReadName();
-            mStartOffset = range.startVptr() >>> 16;
-            mNext = readNext();
+            mIterator = iterator;
+            mReadsCounter = readsCounter;
         }
 
-        long consumedBytes()
-        {
-            return Math.max(0, (mStream.getFilePointer() >>> 16) - mStartOffset);
-        }
-
-        @Nullable
-        private SAMRecord readNext()
-        {
-            long filePointer = mStream.getFilePointer();
-            if(mEndVptr != EOF && filePointer >= mEndVptr)
-            {
-                if(filePointer != mEndVptr || mEndReadName.equals(mLastReadName))
-                {
-                    throw new IllegalStateException(String.format(
-                            "shard end(%d) is not a read-name boundary: reached(%d) lastRead(%s) nextRead(%s)",
-                            mEndVptr, filePointer, mLastReadName, mEndReadName));
-                }
-                return null;
-            }
-
-            SAMRecord record = mCodec.decode();
-            if(record != null)
-            {
-                mLastReadName = record.getReadName();
-            }
-            return record;
-        }
+        long consumedBytes() { return mIterator.consumedBytes(); }
 
         @Override
-        public boolean hasNext()
+        public Void call() throws IOException, InterruptedException
         {
-            return mNext != null;
-        }
-
-        @Override
-        public SAMRecord next()
-        {
-            if(mNext == null)
+            try(ShardRecordIterator iterator = mIterator)
             {
-                throw new NoSuchElementException();
+                streamChunks(iterator, mChunkTargetReads, mQueue, mReadsCounter);
             }
-
-            SAMRecord record = mNext;
-            mNext = readNext();
-            return record;
-        }
-
-        @Override
-        public void close() throws IOException
-        {
-            mStream.close();
+            return null;
         }
     }
 }

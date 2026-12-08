@@ -1,5 +1,6 @@
 package com.hartwig.hmftools.tars.liftback.merge;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -8,8 +9,8 @@ import com.hartwig.hmftools.common.bam.CigarUtils;
 import com.hartwig.hmftools.common.genome.region.Orientation;
 import com.hartwig.hmftools.tars.liftback.LiftedAlignment;
 import com.hartwig.hmftools.tars.liftback.LiftedRecord;
+import com.hartwig.hmftools.tars.liftback.PairPriority;
 import com.hartwig.hmftools.tars.liftback.select.AlignmentSelector;
-import com.hartwig.hmftools.tars.liftback.select.PairPriority;
 
 import htsjdk.samtools.CigarElement;
 
@@ -26,9 +27,10 @@ public class SupplementaryAlignmentSelector
             LiftedRecord supplementary = liftedRecords.get(recordIndex);
             if(supplementary.hasPlacement())
             {
-                picks.put(recordIndex, pickMainAlignment(
-                        placement, placementCigar, recordIndex, supplementary.mapQuality(),
-                        supplementary.liftedAlignments(), readBasesHash));
+                picks.put(
+                        recordIndex, pickMainAlignment(
+                                placement, placementCigar, recordIndex, supplementary.mapQuality(),
+                                supplementary.liftedAlignments(), readBasesHash));
             }
         }
         return picks;
@@ -43,85 +45,64 @@ public class SupplementaryAlignmentSelector
             return new AlignmentSelector.Selection(alignments.get(0), false);
         }
 
-        int readHash = 31 * readBasesHash;
-        int bestIndex = 0;
-        boolean randomTie = false;
-        for(int alignmentIndex = 1; alignmentIndex < alignments.size(); ++alignmentIndex)
+        List<LiftedAlignment> bestAlignments = new ArrayList<>();
+        PairPriority bestPriority = PairPriority.OTHER;
+        for(LiftedAlignment alignment : alignments)
         {
-            LiftedAlignment candidate = alignments.get(alignmentIndex);
-            LiftedAlignment best = alignments.get(bestIndex);
-            int comparison = supplementaryPriority(placement, placementCigar, candidate)
-                    .compareTo(supplementaryPriority(placement, placementCigar, best));
-            if(comparison == 0)
-            {
-                randomTie = true;
-                comparison = Integer.compareUnsigned(
-                        readHash + supplementaryHash(recordIndex, mapQuality, candidate),
-                        readHash + supplementaryHash(recordIndex, mapQuality, best));
-            }
-            else if(comparison < 0)
-            {
-                randomTie = false;
-            }
-
+            PairPriority priority = supplementaryPriority(placement, placementCigar, alignment);
+            int comparison = priority.compareTo(bestPriority);
             if(comparison < 0)
             {
-                bestIndex = alignmentIndex;
+                bestAlignments.clear();
+                bestPriority = priority;
+            }
+            if(comparison <= 0)
+            {
+                bestAlignments.add(alignment);
             }
         }
-        return new AlignmentSelector.Selection(alignments.get(bestIndex), randomTie);
+
+        // a tie goes to the lowest hash of the read bases and the alignment
+        int readHash = 31 * readBasesHash;
+        LiftedAlignment picked = bestAlignments.get(0);
+        for(LiftedAlignment alignment : bestAlignments)
+        {
+            if(Integer.compareUnsigned(
+                    readHash + supplementaryHash(recordIndex, mapQuality, alignment),
+                    readHash + supplementaryHash(recordIndex, mapQuality, picked)) < 0)
+            {
+                picked = alignment;
+            }
+        }
+        return new AlignmentSelector.Selection(picked, bestAlignments.size() > 1);
     }
 
     private static PairPriority supplementaryPriority(
             final LiftedAlignment placement, final List<CigarElement> placementCigar, final LiftedAlignment supplementary)
     {
-        if(!placement.liftedPosition().Chromosome.equals(supplementary.liftedPosition().Chromosome))
-        {
-            return PairPriority.OTHER;
-        }
-
         List<CigarElement> supplementaryCigar = CigarUtils.cigarElementsFromStr(supplementary.liftedCigar());
-        int placementReadStartClip = clipAtReadStart(placementCigar, placement.forwardStrand());
-        int supplementaryReadStartClip = clipAtReadStart(supplementaryCigar, supplementary.forwardStrand());
+        int placementReadStartClip = placement.forwardStrand()
+                ? CigarUtils.leftSoftClipLength(placementCigar) : CigarUtils.rightSoftClipLength(placementCigar);
+        int supplementaryReadStartClip = supplementary.forwardStrand()
+                ? CigarUtils.leftSoftClipLength(supplementaryCigar) : CigarUtils.rightSoftClipLength(supplementaryCigar);
         if(placementReadStartClip == supplementaryReadStartClip)
         {
             return PairPriority.OTHER;
         }
 
-        boolean placementLinksEnd = placementReadStartClip < supplementaryReadStartClip;
-        boolean supplementaryLinksEnd = !placementLinksEnd;
-        int placementStart = placement.liftedPosition().Position;
-        int placementEnd = placementStart + CigarUtils.cigarAlignedLength(placementCigar) - 1;
-        int supplementaryStart = supplementary.liftedPosition().Position;
-        int supplementaryEnd = supplementaryStart + CigarUtils.cigarAlignedLength(supplementaryCigar) - 1;
-
-        int placementBreakend = breakendPosition(placementStart, placementEnd, placement.forwardStrand(), placementLinksEnd);
-        int supplementaryBreakend = breakendPosition(
-                supplementaryStart, supplementaryEnd, supplementary.forwardStrand(), supplementaryLinksEnd);
+        boolean placementCoversReadStart = placementReadStartClip < supplementaryReadStartClip;
+        Orientation placementOrientation = placementCoversReadStart == placement.forwardStrand()
+                ? Orientation.FORWARD : Orientation.REVERSE;
+        Orientation supplementaryOrientation = placementCoversReadStart != supplementary.forwardStrand()
+                ? Orientation.FORWARD : Orientation.REVERSE;
+        int placementBreakend = placementOrientation.isForward() ? placement.alignedEnd() : placement.liftedPosition().Position;
+        int supplementaryBreakend = supplementaryOrientation.isForward()
+                ? supplementary.alignedEnd() : supplementary.liftedPosition().Position;
 
         return PairPriority.of(
-                placementBreakend, breakendOrientation(placement.forwardStrand(), placementLinksEnd),
-                supplementaryBreakend, breakendOrientation(supplementary.forwardStrand(), supplementaryLinksEnd),
+                placement.liftedPosition().Chromosome, placementBreakend, placementOrientation,
+                supplementary.liftedPosition().Chromosome, supplementaryBreakend, supplementaryOrientation,
                 Math.abs((long) placementBreakend - supplementaryBreakend));
-    }
-
-    private static int clipAtReadStart(final List<CigarElement> cigar, final boolean forwardStrand)
-    {
-        return forwardStrand ? CigarUtils.leftSoftClipLength(cigar) : CigarUtils.rightSoftClipLength(cigar);
-    }
-
-    private static int breakendPosition(final int start, final int end, final boolean forwardStrand, final boolean linksEnd)
-    {
-        if(linksEnd)
-        {
-            return forwardStrand ? end : start;
-        }
-        return forwardStrand ? start : end;
-    }
-
-    private static Orientation breakendOrientation(final boolean forwardStrand, final boolean linksEnd)
-    {
-        return linksEnd == forwardStrand ? Orientation.FORWARD : Orientation.REVERSE;
     }
 
     private static int supplementaryHash(final int recordIndex, final int mapQuality, final LiftedAlignment alignment)

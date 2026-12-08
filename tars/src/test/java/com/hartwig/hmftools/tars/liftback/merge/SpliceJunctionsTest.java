@@ -1,7 +1,6 @@
 package com.hartwig.hmftools.tars.liftback.merge;
 
 import static com.hartwig.hmftools.common.test.GeneTestUtils.CHR_1;
-import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.refGenome;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
@@ -11,6 +10,7 @@ import java.util.List;
 import com.hartwig.hmftools.common.genome.region.Orientation;
 import com.hartwig.hmftools.common.region.BaseRegion;
 import com.hartwig.hmftools.common.region.ChrBaseRegion;
+import com.hartwig.hmftools.common.test.MockRefGenome;
 import com.hartwig.hmftools.tars.common.ContigEntry;
 import com.hartwig.hmftools.tars.liftback.EnsemblAnnotationIndex;
 import com.hartwig.hmftools.tars.liftback.merge.SpliceJunctions.Tier;
@@ -19,6 +19,21 @@ import org.junit.Test;
 
 public class SpliceJunctionsTest
 {
+    private static final String REF_BASES = "A".repeat(499) + "gt" + "A".repeat(96) + "ag" + "A".repeat(101);
+
+    private final SpliceJunctions mSpliceJunctions;
+
+    public SpliceJunctionsTest()
+    {
+        MockRefGenome refGenome = new MockRefGenome(true);
+        refGenome.RefGenomeMap.put(CHR_1, REF_BASES);
+        refGenome.ChromosomeLengths.put(CHR_1, REF_BASES.length());
+
+        ContigEntry reverseStrandTranscript = ContigEntry.annotationOnly(
+                "g", "gn", "tn", CHR_1, -1, List.of(new BaseRegion(100, 199), new BaseRegion(300, 399)));
+        mSpliceJunctions = new SpliceJunctions(EnsemblAnnotationIndex.fromContigEntries(List.of(reverseStrandTranscript)), refGenome);
+    }
+
     @Test
     public void testClassifiesMotifTiers()
     {
@@ -47,36 +62,27 @@ public class SpliceJunctionsTest
     }
 
     @Test
-    public void testLowerCaseReferenceMotif()
+    public void testIntronTierAndStrand()
     {
-        String refBases = "A".repeat(100) + "gt" + "A".repeat(96) + "ag" + "A".repeat(100);
-        SpliceJunctions spliceJunctions = new SpliceJunctions(
-                EnsemblAnnotationIndex.fromContigEntries(List.of()), refGenome(CHR_1, refBases));
-        ChrBaseRegion intron = new ChrBaseRegion(CHR_1, 101, 200);
+        assertEquals(Tier.ANNOTATED, mSpliceJunctions.tier(new ChrBaseRegion(CHR_1, 200, 299)));
 
-        assertEquals(Tier.CANONICAL, spliceJunctions.tier(intron));
-        assertEquals(Orientation.FORWARD, spliceJunctions.strand(intron));
+        ChrBaseRegion lowerCaseMotifIntron = new ChrBaseRegion(CHR_1, 500, 599);
+        assertEquals(Tier.CANONICAL, mSpliceJunctions.tier(lowerCaseMotifIntron));
+        assertEquals(Orientation.FORWARD, mSpliceJunctions.strand(lowerCaseMotifIntron));
     }
 
     @Test
     public void testSpliceStrandComesFromTheAnnotatedTranscriptStrand()
     {
-        SpliceJunctions spliceJunctions = new SpliceJunctions(reverseStrandTranscript(), refGenome(CHR_1, "A".repeat(500)));
-
-        assertEquals(Orientation.REVERSE, spliceJunctions.spliceStrand(CHR_1, 150, "50M100N50M"));
+        assertEquals(Orientation.REVERSE, mSpliceJunctions.spliceStrand(CHR_1, 150, "50M100N50M"));
 
         // no N gap, so no junction to take a strand from
-        assertNull(spliceJunctions.spliceStrand(CHR_1, 150, "100M"));
+        assertNull(mSpliceJunctions.spliceStrand(CHR_1, 150, "100M"));
 
         // an N gap that is not an annotated junction, with no ref bases to fall back on
-        assertNull(spliceJunctions.spliceStrand(CHR_1, 150, "50M150N50M"));
-    }
+        assertNull(mSpliceJunctions.spliceStrand(CHR_1, 150, "50M150N50M"));
 
-    private static EnsemblAnnotationIndex reverseStrandTranscript()
-    {
-        return EnsemblAnnotationIndex.fromContigEntries(List.of(
-                ContigEntry.annotationOnly(
-                        "g", "gn", "tn", CHR_1, -1,
-                        List.of(new BaseRegion(100, 199), new BaseRegion(300, 399)))));
+        String annotatedReverseThenForwardMotif = "50M100N200M100N50M";
+        assertNull(mSpliceJunctions.spliceStrand(CHR_1, 150, annotatedReverseThenForwardMotif));
     }
 }

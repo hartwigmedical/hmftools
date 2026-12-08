@@ -3,7 +3,6 @@ package com.hartwig.hmftools.tars.liftback;
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.ALIGNMENT_SCORE_ATTRIBUTE;
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.NUM_MUTATONS_ATTRIBUTE;
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.XS_ATTRIBUTE;
-import static com.hartwig.hmftools.common.genome.refgenome.RefGenomeVersion.V38;
 import static com.hartwig.hmftools.common.test.GeneTestUtils.CHR_1;
 import static com.hartwig.hmftools.tars.common.TarsConstants.MAX_IMPLIED_INTRON_LENGTH;
 import static com.hartwig.hmftools.tars.common.TarsConstants.MIN_IMPLIED_INTRON_LENGTH;
@@ -12,7 +11,6 @@ import static org.junit.Assert.assertEquals;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -25,10 +23,10 @@ import com.hartwig.hmftools.common.region.BaseRegion;
 import com.hartwig.hmftools.common.region.ChrBaseRegion;
 import com.hartwig.hmftools.common.test.MockRefGenome;
 import com.hartwig.hmftools.tars.common.ContigEntry;
+import com.hartwig.hmftools.tars.liftback.merge.SpliceJunctions;
 import com.hartwig.hmftools.tars.liftback.merge.SupplementaryMerger;
 import com.hartwig.hmftools.tars.liftback.overhang.OverhangGate;
 import com.hartwig.hmftools.tars.liftback.select.AlignmentSelector;
-import com.hartwig.hmftools.tars.liftback.translate.LiftedRecordBuilder;
 
 import htsjdk.samtools.Cigar;
 import htsjdk.samtools.CigarElement;
@@ -38,8 +36,7 @@ import htsjdk.samtools.SAMFileWriterFactory;
 import htsjdk.samtools.SAMRecord;
 import htsjdk.samtools.SAMSequenceRecord;
 
-// Shared fixtures for the liftback suite: the three-exon transcript contig, SAMRecord builders, an in-memory reference
-// genome and factories for LiftedAlignment + LiftedRecord.
+// Shared fixtures for the liftback suite: the three-exon transcript contig, SAMRecord builders and an in-memory reference genome.
 public final class TarsTestFixtures
 {
     public static final String GENOMIC_CHR = CHR_1;
@@ -87,18 +84,6 @@ public final class TarsTestFixtures
         return new ContigEntry(
                 new ChrBaseRegion(TX_CONTIG, 1, 250), GENE_ID, GENE_NAME, TRANS_NAME, GENOMIC_CHR, 1,
                 List.of(new BaseRegion(100, 199), new BaseRegion(300, 399), new BaseRegion(500, 549)));
-    }
-
-    // bare "1" and "chr1" both normalize to the V38 chr1 key the lift emits.
-    public static EnsemblAnnotationIndex exonRegionIndex(final String chromosome, final List<int[]> exonSpans)
-    {
-        List<BaseRegion> spans = new ArrayList<>();
-        for(int[] span : exonSpans)
-        {
-            spans.add(new BaseRegion(span[0], span[1]));
-        }
-        ContigEntry entry = ContigEntry.annotationOnly(GENE_ID, GENE_NAME, TRANS_NAME, V38.versionedChromosome(chromosome), 1, spans);
-        return EnsemblAnnotationIndex.fromContigEntries(List.of(entry));
     }
 
     public static EnsemblAnnotationIndex junctionIndex(final Set<ChrBaseRegion> junctions)
@@ -306,96 +291,23 @@ public final class TarsTestFixtures
         }
     }
 
-    // Assert a lifted record's genomic placement: chrom, start and cigar.
-    public static void assertLifted(final SAMRecord record, final String chrom, final int pos, final String cigar)
-    {
-        assertEquals(chrom, record.getReferenceName());
-        assertEquals(pos, record.getAlignmentStart());
-        assertEquals(cigar, record.getCigarString());
-    }
-
     public static void assertValidCigar(final SAMRecord record)
     {
         if(record.getReadUnmappedFlag())
             return;
 
         Cigar cigar = record.getCigar();
-        assertEquals(record.getReadName() + " cigar not normalized", CigarUtils.normalize(cigar), cigar);
+        assertEquals(record.getReadName() + " cigar not normalized", CigarUtils.dropZeroLengthAndMergeSameOps(cigar), cigar);
         assertEquals(record.getReadName() + " cigar read length", record.getReadLength(), cigar.getReadLength());
     }
 
-    public static LiftedAlignment selfAlignment(final String chrom, final int pos, final String cigar)
+    public static OverhangGate overhangGate(final RefGenomeInterface refGenome)
     {
-        return new LiftedAlignment(chrom, pos, cigar, 0, false, true, null);
+        return new OverhangGate(refGenome, new SpliceJunctions(EnsemblAnnotationIndex.fromContigEntries(List.of()), refGenome));
     }
 
-    // Single-placement lifted record - the shape a mate is read as.
-    public static LiftedRecord liftedRecordAt(
-            final String chromosome, final int pos, final String cigar, final boolean negativeStrand)
+    public static AlignmentSelector alignmentSelector(final EnsemblAnnotationIndex annotationIndex, final RefGenomeInterface refGenome)
     {
-        LiftedAlignment alignment = new LiftedAlignment(chromosome, pos, cigar, 0, false, !negativeStrand, null);
-        return recordBuilder().alignments(List.of(alignment)).build();
-    }
-
-    public static LiftedRecord resolve(
-            final LiftedRecordBuilder liftedRecordBuilder, final AlignmentSelector selector, final SAMRecord record,
-            final RefGenomeInterface refGenome)
-    {
-        LiftedRecord lifted = liftedRecordBuilder.build(record, new OverhangGate(refGenome));
-        if(!lifted.hasPlacement())
-        {
-            return lifted;
-        }
-
-        if(record.getSupplementaryAlignmentFlag())
-        {
-            return selector.selectAlignment(
-                    record, lifted.liftedAlignments(), new AlignmentSelector.Selection(lifted.chosenAlignment(), false));
-        }
-
-        if(AlignmentSelector.usesGenomicScore(lifted.liftedAlignments(), record.getMappingQuality()))
-        {
-            lifted = lifted.withLiftedAlignments(
-                    new GenomicAlignmentScorer(refGenome).scorePlacements(lifted.liftedAlignments(), record));
-        }
-
-        AlignmentSelector.Selection selection = selector.choosePrimaryAlignment(record, lifted.liftedAlignments());
-        return selector.selectAlignment(record, lifted.liftedAlignments(), selection);
-    }
-
-    public static RecordBuilder recordBuilder()
-    {
-        return new RecordBuilder();
-    }
-
-    // Builds a LiftedRecord defaulting to a clean single-locus primary; placement comes from the supplied alignments at chosenIndex.
-    public static final class RecordBuilder
-    {
-        private int mMapQuality = 60;
-        private int mChosenIndex = 0;
-        private List<LiftedAlignment> mAlignments = List.of();
-
-        public RecordBuilder mapQuality(final int value)
-        {
-            mMapQuality = value;
-            return this;
-        }
-
-        public RecordBuilder chosenIndex(final int value)
-        {
-            mChosenIndex = value;
-            return this;
-        }
-
-        public RecordBuilder alignments(final List<LiftedAlignment> value)
-        {
-            mAlignments = value;
-            return this;
-        }
-
-        public LiftedRecord build()
-        {
-            return new LiftedRecord(mMapQuality, mChosenIndex, mAlignments);
-        }
+        return new AlignmentSelector(annotationIndex, new GenomicAlignmentScorer(refGenome));
     }
 }

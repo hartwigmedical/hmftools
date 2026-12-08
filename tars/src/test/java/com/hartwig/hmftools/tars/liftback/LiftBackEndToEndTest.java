@@ -2,6 +2,8 @@ package com.hartwig.hmftools.tars.liftback;
 
 import static com.hartwig.hmftools.common.test.GeneTestUtils.CHR_1;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.TX_CONTIG;
+import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.alignmentSelector;
+import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.overhangGate;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.pairedRecord;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.supplementaryMerger;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.threeExonContig;
@@ -15,9 +17,7 @@ import java.util.List;
 import com.hartwig.hmftools.common.genome.refgenome.RefGenomeInterface;
 import com.hartwig.hmftools.tars.common.ContigEntry;
 import com.hartwig.hmftools.tars.liftback.TarsTestFixtures.TestGenome;
-import com.hartwig.hmftools.tars.liftback.overhang.OverhangGate;
-import com.hartwig.hmftools.tars.liftback.select.AlignmentSelector;
-import com.hartwig.hmftools.tars.liftback.translate.LiftedRecordBuilder;
+import com.hartwig.hmftools.tars.liftback.translate.AlignmentLifter;
 
 import org.junit.Test;
 
@@ -95,9 +95,9 @@ public class LiftBackEndToEndTest
         EnsemblAnnotationIndex annotation = EnsemblAnnotationIndex.fromContigEntries(contigs);
 
         LiftBackGroupProcessor processor = new LiftBackGroupProcessor(
-                new LiftedRecordBuilder(contigs), new AlignmentSelector(annotation),
+                new AlignmentLifter(contigs), alignmentSelector(annotation, ref),
                 supplementaryMerger(annotation, ref),
-                new OverhangGate(ref), new GenomicAlignmentScorer(ref), null);
+                overhangGate(ref), new GenomicAlignmentScorer(ref), null);
 
         List<SAMRecord> written = new ArrayList<>();
         processor.processNameGroup(group, written::add);

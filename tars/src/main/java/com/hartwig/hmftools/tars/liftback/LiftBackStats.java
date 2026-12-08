@@ -4,7 +4,7 @@ package com.hartwig.hmftools.tars.liftback;
 public class LiftBackStats
 {
     public long RecordsSeen;
-    public long PrimariesSeen;
+    public long MappedPrimaries;
     public long LiftFailed;
     public long UnmappedExcludedRegion;
     public long UnmappedOverCap;
@@ -13,7 +13,7 @@ public class LiftBackStats
     public void add(final LiftBackStats other)
     {
         RecordsSeen += other.RecordsSeen;
-        PrimariesSeen += other.PrimariesSeen;
+        MappedPrimaries += other.MappedPrimaries;
         LiftFailed += other.LiftFailed;
         UnmappedExcludedRegion += other.UnmappedExcludedRegion;
         UnmappedOverCap += other.UnmappedOverCap;

@@ -571,12 +571,12 @@ public final class CigarUtils
         return true;
     }
 
-    public static Cigar normalize(final Cigar cigar)
+    public static Cigar dropZeroLengthAndMergeSameOps(final Cigar cigar)
     {
-        return new Cigar(normalize(cigar.getCigarElements()));
+        return new Cigar(dropZeroLengthAndMergeSameOps(cigar.getCigarElements()));
     }
 
-    public static List<CigarElement> normalize(final List<CigarElement> elements)
+    public static List<CigarElement> dropZeroLengthAndMergeSameOps(final List<CigarElement> elements)
     {
         return mergeAdjacentSameOp(dropZeroLength(elements));
     }

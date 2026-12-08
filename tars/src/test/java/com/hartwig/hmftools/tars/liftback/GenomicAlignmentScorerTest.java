@@ -2,9 +2,13 @@ package com.hartwig.hmftools.tars.liftback;
 
 import static com.hartwig.hmftools.common.bam.CigarUtils.cigarFromStr;
 import static com.hartwig.hmftools.common.test.GeneTestUtils.CHR_1;
-import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.bases;
-import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.primaryRecord;
-import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.selfAlignment;
+import static com.hartwig.hmftools.common.test.SamRecordTestUtils.createSamRecordUnpaired;
+import static com.hartwig.hmftools.tars.liftback.GenomicAlignmentScorer.bestScoringPrefixLength;
+import static com.hartwig.hmftools.tars.liftback.GenomicAlignmentScorer.editDistance;
+import static com.hartwig.hmftools.tars.liftback.GenomicAlignmentScorer.genomicAlignmentScore;
+import static com.hartwig.hmftools.tars.liftback.GenomicAlignmentScorer.referenceBases;
+import static com.hartwig.hmftools.tars.liftback.GenomicAlignmentScorer.requiresRescore;
+import static com.hartwig.hmftools.tars.liftback.GenomicAlignmentScorer.ungappedScore;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
@@ -12,172 +16,123 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 
-import com.hartwig.hmftools.common.genome.refgenome.RefGenomeInterface;
-import com.hartwig.hmftools.tars.liftback.TarsTestFixtures.TestGenome;
+import com.hartwig.hmftools.common.test.MockRefGenome;
 
 import org.junit.Test;
 
 import htsjdk.samtools.SAMRecord;
-import htsjdk.samtools.util.SequenceUtil;
 
 public class GenomicAlignmentScorerTest
 {
-    private static TestGenome genome()
-    {
-        return new TestGenome().with(CHR_1, 5000, 'A');
-    }
+    private static final String REF_BASES = "A".repeat(200) + "T".repeat(50);
 
-    private static LiftedAlignment refAlt(final String chrom, final int pos, final String cigar, final boolean forwardStrand)
+    private final MockRefGenome mRefGenome;
+    private final GenomicAlignmentScorer mScorer;
+
+    public GenomicAlignmentScorerTest()
     {
-        return new LiftedAlignment(chrom, pos, cigar, 0, false, forwardStrand, null);
+        mRefGenome = new MockRefGenome(true);
+        mRefGenome.RefGenomeMap.put(CHR_1, REF_BASES);
+        mRefGenome.ChromosomeLengths.put(CHR_1, REF_BASES.length());
+        mScorer = new GenomicAlignmentScorer(mRefGenome);
     }
 
     @Test
     public void testScoresPlacementsInGenomeSpaceOnTheirOwnStrands()
     {
-        TestGenome genome = genome().set(CHR_1, 2000, "T".repeat(50));
-        GenomicAlignmentScorer scorer = new GenomicAlignmentScorer(genome.asRefGenome());
+        SAMRecord record = createSamRecordUnpaired("READ_01", CHR_1, 1, "A".repeat(50), "50M", false, false, null);
+        LiftedAlignment forward = new LiftedAlignment(CHR_1, 1, "50M", 0, false, true, null);
+        LiftedAlignment reverse = new LiftedAlignment(CHR_1, 201, "50M", 0, false, false, null);
 
-        LiftedAlignment self = selfAlignment(CHR_1, 100, "50M");
-        LiftedAlignment oppositeStrandAlt = refAlt(CHR_1, 2000, "50M", false);
-        List<LiftedAlignment> alignments = new ArrayList<>(List.of(self, oppositeStrandAlt));
+        List<LiftedAlignment> scored = mScorer.scoreAlignments(List.of(forward, reverse), record);
 
-        SAMRecord record = primaryRecord(CHR_1, 100, "50M");
-        byte[] forward = bases("A".repeat(50));
-        record.setReadBases(forward);
-
-        List<LiftedAlignment> scored = scorer.scorePlacements(alignments, record);
-
-        byte[] reverseComplement = Arrays.copyOf(forward, forward.length);
-        SequenceUtil.reverseComplement(reverseComplement);
-
-        assertEquals(50, scored.get(0).genomicScore().intValue());
-        assertEquals(
-                GenomicAlignmentScorer.genomicAlignmentScore(genome.asRefGenome(), CHR_1, 2000, cigarFromStr("50M"), reverseComplement),
-                scored.get(1).genomicScore().intValue());
-        assertTrue(GenomicAlignmentScorer.genomicAlignmentScore(genome.asRefGenome(), CHR_1, 2000, cigarFromStr("50M"), forward)
-                < scored.get(1).genomicScore());
-    }
-
-    @Test
-    public void testSupplementaryTagDoesNotSuppressPlacementScoring()
-    {
-        GenomicAlignmentScorer scorer = new GenomicAlignmentScorer(genome().asRefGenome());
-
-        List<LiftedAlignment> alignments = new ArrayList<>(
-                List.of(selfAlignment(CHR_1, 100, "50M"), refAlt(CHR_1, 2000, "50M", true)));
-        SAMRecord record = primaryRecord(CHR_1, 100, "50M");
-        record.setReadBases(bases("A".repeat(50)));
-        record.setAttribute("SA", CHR_1 + ",2000,+,50M,0,0;");
-
-        List<LiftedAlignment> scored = scorer.scorePlacements(alignments, record);
-
-        assertEquals(50, scored.get(0).genomicScore().intValue());
-        assertEquals(50, scored.get(1).genomicScore().intValue());
-    }
-
-    @Test
-    public void testEqualsAndMismatchCigarsScoreUpToTheChromosomeEnd()
-    {
-        GenomicAlignmentScorer scorer = new GenomicAlignmentScorer(genome().asRefGenome());
-        SAMRecord record = primaryRecord(CHR_1, 4991, "10M");
-        record.setReadBases(bases("A".repeat(10)));
-
-        assertEquals(10, scorer.scoreRecord(refAlt(CHR_1, 4991, "10=", true), record));
-        assertEquals(10, scorer.scoreRecord(refAlt(CHR_1, 4991, "10X", true), record));
-        assertThrows(IllegalStateException.class, () -> scorer.scoreRecord(refAlt(CHR_1, 4992, "10=", true), record));
-        assertThrows(IllegalStateException.class, () -> scorer.scoreRecord(refAlt(CHR_1, 4992, "10X", true), record));
+        assertEquals(Integer.valueOf(50), scored.get(0).genomicScore());
+        assertEquals(Integer.valueOf(50), scored.get(1).genomicScore());
     }
 
     @Test
     public void testCigarNeedingMoreBasesThanTheReadIsRejected()
     {
-        GenomicAlignmentScorer scorer = new GenomicAlignmentScorer(genome().asRefGenome());
-        SAMRecord record = primaryRecord(CHR_1, 100, "10M");
-        record.setReadBases(bases("A".repeat(8)));
+        SAMRecord record = createSamRecordUnpaired("READ_01", CHR_1, 1, "A".repeat(8), "8M", false, false, null);
+        LiftedAlignment alignment = new LiftedAlignment(CHR_1, 1, "10M", 0, false, true, null);
 
-        assertThrows(IllegalStateException.class, () -> scorer.scoreRecord(refAlt(CHR_1, 100, "10M", true), record));
+        assertThrows(IllegalStateException.class, () -> mScorer.scoreRecord(alignment, record));
     }
 
     @Test
-    public void testIntronOnlyLiftDoesNotRequireRescore()
+    public void testEditDistanceFromCigar()
     {
-        SAMRecord record = primaryRecord(CHR_1, 100, "100M");
-        LiftedAlignment lifted = refAlt(CHR_1, 100, "50M100N50M", true);
+        assertEquals(1, editDistance(mRefGenome, CHR_1, 1, cigarFromStr("10M"), "AAAACAAAAA".getBytes()));
+        assertEquals(2, editDistance(mRefGenome, CHR_1, 1, cigarFromStr("5M2D5M"), "AAAAAAAAAA".getBytes()));
+        assertEquals(2, editDistance(mRefGenome, CHR_1, 1, cigarFromStr("5M2I3M"), "AAAAAAAAAA".getBytes()));
+        assertEquals(0, editDistance(mRefGenome, CHR_1, 1, cigarFromStr("5M100N5M"), "AAAAAAAAAA".getBytes()));
+        assertEquals(0, editDistance(mRefGenome, CHR_1, 1, cigarFromStr("3S7M"), "CCCAAAAAAA".getBytes()));
 
-        assertFalse(GenomicAlignmentScorer.requiresRescore(record, lifted));
-    }
-
-    @Test
-    public void testChangedScoringOperationsRequireRescore()
-    {
-        SAMRecord record = primaryRecord(CHR_1, 100, "100M");
-        LiftedAlignment lifted = refAlt(CHR_1, 100, "95M5S", true);
-
-        assertTrue(GenomicAlignmentScorer.requiresRescore(record, lifted));
-    }
-
-    @Test
-    public void testStrandFlipComparesReversedCigarOperations()
-    {
-        SAMRecord record = primaryRecord(CHR_1, 100, "10S40M");
-        record.setReadNegativeStrandFlag(true);
-        LiftedAlignment lifted = refAlt(CHR_1, 100, "40M10S", true);
-
-        assertFalse(GenomicAlignmentScorer.requiresRescore(record, lifted));
-    }
-
-    @Test
-    public void testReferenceWindowsUseOneBasedInclusiveCoordinatesAndFixtureLengths()
-    {
-        RefGenomeInterface reference = new TestGenome().with(CHR_1, bases("ACGTTGCA")).asRefGenome();
-
-        assertEquals(8, reference.getChromosomeLength(CHR_1));
-        assertEquals(Map.of(CHR_1, 8), reference.chromosomeLengths());
-        assertArrayEquals(bases("ACG"), GenomicAlignmentScorer.referenceBases(reference, CHR_1, 1, 3));
-        assertArrayEquals(bases("GCA"), GenomicAlignmentScorer.referenceBases(reference, CHR_1, 6, 8));
-        assertThrows(IllegalStateException.class, () -> GenomicAlignmentScorer.referenceBases(reference, CHR_1, 0, 3));
-        assertThrows(IllegalStateException.class, () -> GenomicAlignmentScorer.referenceBases(reference, CHR_1, 7, 9));
-        assertThrows(IllegalStateException.class, () -> GenomicAlignmentScorer.referenceBases(reference, CHR_1, 4, 3));
-    }
-
-    @Test
-    public void testScoresShortOverhangsLikeBwaMem()
-    {
-        byte[] reference = bases("A".repeat(10));
-
-        // TARS keeps a short anchor only when its recomputed bwa-mem score reaches the overhang threshold.
-        assertEquals(5, GenomicAlignmentScorer.ungappedScore(bases("A".repeat(9) + "C"), reference));
-
-        assertEquals(5, GenomicAlignmentScorer.bestScoringPrefixLength(bases("A".repeat(5) + "C".repeat(3)), reference));
-
-        assertEquals(0, GenomicAlignmentScorer.bestScoringPrefixLength(bases("C".repeat(5)), reference));
-
-        // keep extending past an internal mismatch when later matches recover the best score
-        assertEquals(10, GenomicAlignmentScorer.bestScoringPrefixLength(bases("A".repeat(5) + "C" + "A".repeat(4)), reference));
+        SAMRecord record = createSamRecordUnpaired("READ_01", CHR_1, 1, "A".repeat(10), "10M", false, false, null);
+        LiftedAlignment reverse = new LiftedAlignment(CHR_1, 201, "10M", 0, false, false, null);
+        assertEquals(0, mScorer.editDistance(reverse, record));
     }
 
     @Test
     public void testScoresGenomicPlacementFromCigar()
     {
-        TestGenome genome = new TestGenome().with(CHR_1, 5000, 'A');
+        assertEquals(5, genomicAlignmentScore(mRefGenome, CHR_1, 1, cigarFromStr("10M"), "AAAACAAAAA".getBytes()));
+        assertEquals(3, genomicAlignmentScore(mRefGenome, CHR_1, 1, cigarFromStr("5M2D5M"), "AAAAAAAAAA".getBytes()));
+        assertEquals(1, genomicAlignmentScore(mRefGenome, CHR_1, 1, cigarFromStr("5M2I3M"), "AAAAAAAAAA".getBytes()));
+        assertEquals(10, genomicAlignmentScore(mRefGenome, CHR_1, 1, cigarFromStr("5M100N5M"), "AAAAAAAAAA".getBytes()));
+        assertEquals(7, genomicAlignmentScore(mRefGenome, CHR_1, 1, cigarFromStr("3S7M"), "AAAAAAAAAA".getBytes()));
+        assertEquals(10, genomicAlignmentScore(mRefGenome, CHR_1, 1, cigarFromStr("10="), "AAAAAAAAAA".getBytes()));
+        assertEquals(10, genomicAlignmentScore(mRefGenome, CHR_1, 1, cigarFromStr("10X"), "AAAAAAAAAA".getBytes()));
+    }
 
-        assertEquals(
-                5, GenomicAlignmentScorer.genomicAlignmentScore(
-                        genome.asRefGenome(), CHR_1, 1, cigarFromStr("10M"), bases("AAAACAAAAA")));
-        assertEquals(
-                3, GenomicAlignmentScorer.genomicAlignmentScore(
-                        genome.asRefGenome(), CHR_1, 1, cigarFromStr("5M2D5M"), bases("AAAAAAAAAA")));
-        assertEquals(
-                10, GenomicAlignmentScorer.genomicAlignmentScore(
-                        genome.asRefGenome(), CHR_1, 1, cigarFromStr("5M100N5M"), bases("AAAAAAAAAA")));
-        assertEquals(
-                7, GenomicAlignmentScorer.genomicAlignmentScore(
-                        genome.asRefGenome(), CHR_1, 1, cigarFromStr("3S7M"), bases("AAAAAAAAAA")));
+    @Test
+    public void testReferenceWindowsUseOneBasedInclusiveCoordinates()
+    {
+        assertArrayEquals("AATT".getBytes(), referenceBases(mRefGenome, CHR_1, 199, 202));
+        assertArrayEquals("TT".getBytes(), referenceBases(mRefGenome, CHR_1, 249, 250));
+        assertThrows(IllegalStateException.class, () -> referenceBases(mRefGenome, CHR_1, 0, 3));
+        assertThrows(IllegalStateException.class, () -> referenceBases(mRefGenome, CHR_1, 249, 251));
+        assertThrows(IllegalStateException.class, () -> referenceBases(mRefGenome, CHR_1, 4, 3));
+    }
+
+    @Test
+    public void testRequiresRescoreCases()
+    {
+        SAMRecord record = createSamRecordUnpaired("READ_01", CHR_1, 1, "A".repeat(100), "100M", false, false, null);
+
+        LiftedAlignment intronAdded = new LiftedAlignment(CHR_1, 1, "50M100N50M", 0, false, true, null);
+        assertFalse(requiresRescore(new LiftedRecord(record, 60, 0, List.of(intronAdded))));
+
+        LiftedAlignment operationsChanged = new LiftedAlignment(CHR_1, 1, "95M5S", 0, false, true, null);
+        assertTrue(requiresRescore(new LiftedRecord(record, 60, 0, List.of(operationsChanged))));
+
+        LiftedAlignment fromTxContig = new LiftedAlignment(CHR_1, 1, "100M", 0, true, true, null);
+        assertTrue(requiresRescore(new LiftedRecord(record, 60, 0, List.of(fromTxContig))));
+
+        LiftedAlignment own = new LiftedAlignment(CHR_1, 1, "100M", 0, false, true, null);
+        LiftedAlignment alternate = new LiftedAlignment(CHR_1, 101, "100M", 0, false, true, null);
+        assertTrue(requiresRescore(new LiftedRecord(record, 60, 1, List.of(own, alternate))));
+
+        SAMRecord reverseRecord = createSamRecordUnpaired("READ_01", CHR_1, 1, "A".repeat(50), "10S40M", true, false, null);
+        LiftedAlignment strandFlipped = new LiftedAlignment(CHR_1, 1, "40M10S", 0, false, true, null);
+        assertFalse(requiresRescore(new LiftedRecord(reverseRecord, 60, 0, List.of(strandFlipped))));
+    }
+
+    @Test
+    public void testScoresShortOverhangsLikeBwaMem()
+    {
+        byte[] reference = "A".repeat(10).getBytes();
+
+        // TARS keeps a short anchor only when its recomputed bwa-mem score reaches the overhang threshold.
+        assertEquals(5, ungappedScore(("A".repeat(9) + "C").getBytes(), reference));
+
+        assertEquals(5, bestScoringPrefixLength(("A".repeat(5) + "C".repeat(3)).getBytes(), reference));
+
+        assertEquals(0, bestScoringPrefixLength("C".repeat(5).getBytes(), reference));
+
+        // keep extending past an internal mismatch when later matches recover the best score
+        assertEquals(10, bestScoringPrefixLength(("A".repeat(5) + "C" + "A".repeat(4)).getBytes(), reference));
     }
 }

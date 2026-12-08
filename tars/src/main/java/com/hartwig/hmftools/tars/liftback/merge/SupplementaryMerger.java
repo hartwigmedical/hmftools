@@ -332,6 +332,10 @@ public class SupplementaryMerger
 
     private record ClampedSupp(int start, List<CigarElement> cigar)
     {
+        private ClampedSupp
+        {
+            cigar = List.copyOf(cigar);
+        }
     }
 
     private record Side(
@@ -339,6 +343,11 @@ public class SupplementaryMerger
             int leadingSoftClip, int trailingSoftClip,
             int leadingMatch, int trailingMatch, int referenceEnd)
     {
+        private Side
+        {
+            cigar = List.copyOf(cigar);
+        }
+
         static Side of(final int start, final List<CigarElement> cigar)
         {
             return new Side(

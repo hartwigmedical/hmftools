@@ -6,13 +6,15 @@ import static com.hartwig.hmftools.common.test.GeneTestUtils.CHR_1;
 import static com.hartwig.hmftools.common.test.GeneTestUtils.createEnsemblGeneData;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
+
+import java.util.List;
 
 import com.hartwig.hmftools.common.gene.ExonData;
 import com.hartwig.hmftools.common.gene.GeneData;
 import com.hartwig.hmftools.common.gene.TranscriptData;
 import com.hartwig.hmftools.common.region.BaseRegion;
 import com.hartwig.hmftools.common.test.MockRefGenome;
+import com.hartwig.hmftools.tars.fasta.TranscriptContigBuilder.TranscriptContigResult;
 
 import org.junit.Test;
 
@@ -23,108 +25,31 @@ public class TranscriptContigBuilderTest
     private static final String TRANS_NAME = "ENST00000399770";
 
     @Test
-    public void testThreeExonForwardStrandTranscript()
+    public void testExonsJoinedInGenomicOrder()
     {
-        TranscriptData transcript = transcript();
-        addExon(transcript, 100, 199, 1);
-        addExon(transcript, 300, 399, 2);
-        addExon(transcript, 500, 549, 3);
+        MockRefGenome refGenome = buildMockRef();
+        TranscriptContigBuilder builder = new TranscriptContigBuilder(refGenome);
+        List<BaseRegion> exonSpans = List.of(new BaseRegion(100, 199), new BaseRegion(300, 399), new BaseRegion(500, 549));
+        String exonSequence = refGenome.getBaseString(CHR_1, 100, 199)
+                + refGenome.getBaseString(CHR_1, 300, 399)
+                + refGenome.getBaseString(CHR_1, 500, 549);
 
-        TranscriptContigBuilder builder = new TranscriptContigBuilder(buildMockRef());
-        TranscriptContigBuilder.TranscriptContigResult result = builder.build(gene(POS_STRAND), transcript);
+        TranscriptData forwardTranscript = transcript();
+        addExon(forwardTranscript, 100, 199, 1);
+        addExon(forwardTranscript, 300, 399, 2);
+        addExon(forwardTranscript, 500, 549, 3);
+        assertEquals(
+                new TranscriptContigResult(GENE_ID, GENE_NAME, TRANS_NAME, CHR_1, POS_STRAND, exonSpans, exonSequence),
+                builder.build(gene(POS_STRAND), forwardTranscript));
 
-        assertNotNull(result);
-        assertEquals(GENE_ID, result.geneId());
-        assertEquals(GENE_NAME, result.geneName());
-        assertEquals(TRANS_NAME, result.transName());
-        assertEquals(CHR_1, result.chromosome());
-
-        assertEquals(3, result.exonSpans().size());
-        assertEquals(new BaseRegion(100, 199), result.exonSpans().get(0));
-        assertEquals(new BaseRegion(300, 399), result.exonSpans().get(1));
-        assertEquals(new BaseRegion(500, 549), result.exonSpans().get(2));
-
-        assertEquals(100 + 100 + 50, result.sequence().length());
-    }
-
-    @Test
-    public void testNegativeStrandTranscriptStoresExonsInGenomicOrder()
-    {
         // Rank-order for a negative-strand transcript is genomic-descending; builder must re-sort to genomic-ascending.
-        TranscriptData transcript = transcript();
-        addExon(transcript, 500, 549, 1);
-        addExon(transcript, 300, 399, 2);
-        addExon(transcript, 100, 199, 3);
-
-        TranscriptContigBuilder builder = new TranscriptContigBuilder(buildMockRef());
-        TranscriptContigBuilder.TranscriptContigResult result = builder.build(gene(NEG_STRAND), transcript);
-
-        assertNotNull(result);
-        assertEquals(100, result.exonSpans().get(0).start());
-        assertEquals(300, result.exonSpans().get(1).start());
-        assertEquals(500, result.exonSpans().get(2).start());
-    }
-
-    @Test
-    public void testEmittedSequenceMatchesExonConcatenation()
-    {
-        TranscriptData transcript = transcript();
-        addExon(transcript, 100, 199, 1);
-        addExon(transcript, 300, 399, 2);
-        addExon(transcript, 500, 549, 3);
-
-        MockRefGenome ref = buildMockRef();
-        TranscriptContigBuilder builder = new TranscriptContigBuilder(ref);
-        TranscriptContigBuilder.TranscriptContigResult result = builder.build(gene(POS_STRAND), transcript);
-
-        assertNotNull(result);
-
-        String expected = ref.getBaseString(CHR_1, 100, 199)
-                + ref.getBaseString(CHR_1, 300, 399)
-                + ref.getBaseString(CHR_1, 500, 549);
-        assertEquals(expected, result.sequence());
-    }
-
-    @Test
-    public void testMultipleTranscriptsEachGetTheirOwnContig()
-    {
-        TranscriptData transA = transcript(1, "ENST00000001", true);
-        addExon(transA, 100, 199, 1);
-        addExon(transA, 300, 399, 2);
-
-        TranscriptData transB = transcript(2, "ENST00000002", false);
-        addExon(transB, 100, 199, 1);
-        addExon(transB, 500, 549, 2);
-
-        TranscriptContigBuilder builder = new TranscriptContigBuilder(buildMockRef());
-        TranscriptContigBuilder.TranscriptContigResult resultA = builder.build(gene(POS_STRAND), transA);
-        TranscriptContigBuilder.TranscriptContigResult resultB = builder.build(gene(POS_STRAND), transB);
-
-        assertNotNull(resultA);
-        assertNotNull(resultB);
-
-        assertEquals("ENST00000001", resultA.transName());
-        assertEquals("ENST00000002", resultB.transName());
-
-        assertEquals(2, resultA.exonSpans().size());
-        assertEquals(2, resultB.exonSpans().size());
-
-        assertEquals(200, resultA.sequence().length());
-        assertEquals(150, resultB.sequence().length());
-    }
-
-    @Test
-    public void testSingleExonTranscriptHasNoIntrons()
-    {
-        TranscriptData transcript = transcript();
-        addExon(transcript, 100, 200, 1);
-
-        TranscriptContigBuilder builder = new TranscriptContigBuilder(buildMockRef());
-        TranscriptContigBuilder.TranscriptContigResult result = builder.build(gene(POS_STRAND), transcript);
-
-        assertNotNull(result);
-        assertEquals(1, result.exonSpans().size());
-        assertEquals(101, result.sequence().length());
+        TranscriptData reverseTranscript = transcript();
+        addExon(reverseTranscript, 500, 549, 1);
+        addExon(reverseTranscript, 300, 399, 2);
+        addExon(reverseTranscript, 100, 199, 3);
+        assertEquals(
+                new TranscriptContigResult(GENE_ID, GENE_NAME, TRANS_NAME, CHR_1, NEG_STRAND, exonSpans, exonSequence),
+                builder.build(gene(NEG_STRAND), reverseTranscript));
     }
 
     private static GeneData gene(final byte strand)
@@ -136,12 +61,7 @@ public class TranscriptContigBuilderTest
     // non-uniform exons (100/100/50bp) and a negative-strand transcript whose ranks descend genomically
     private static TranscriptData transcript()
     {
-        return transcript(1, TRANS_NAME, true);
-    }
-
-    private static TranscriptData transcript(final int transId, final String transName, final boolean canonical)
-    {
-        return new TranscriptData(transId, transName, GENE_ID, canonical, POS_STRAND, 0, 0, null, null, "protein_coding", null);
+        return new TranscriptData(1, TRANS_NAME, GENE_ID, true, POS_STRAND, 0, 0, null, null, "protein_coding", null);
     }
 
     private static void addExon(final TranscriptData transcript, final int start, final int end, final int rank)

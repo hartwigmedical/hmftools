@@ -9,10 +9,13 @@ import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.writeBam;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -24,8 +27,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.stream.Collectors;
 
-import com.hartwig.hmftools.tars.liftback.ShardedChunkProducer.ShardRange;
-import com.hartwig.hmftools.tars.liftback.ShardedChunkProducer.ShardRecordIterator;
+import com.hartwig.hmftools.tars.liftback.BamShardSplitter.GroupBoundary;
+import com.hartwig.hmftools.tars.liftback.BamShardSplitter.ShardRange;
+import com.hartwig.hmftools.tars.liftback.BamShardSplitter.ShardRecordIterator;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -43,11 +47,6 @@ public class ShardedChunkProducerTest
     private static SAMFileHeader header()
     {
         return nameGroupedHeader(new SAMSequenceRecord(CHR_1, 100_000));
-    }
-
-    private File writeNameGroupedBam(final SAMFileHeader header, final int fragments) throws IOException
-    {
-        return writeNameGroupedBam(header, fragments, "small.bam");
     }
 
     private File writeNameGroupedBam(final SAMFileHeader header, final int fragments, final String filename)
@@ -81,45 +80,154 @@ public class ShardedChunkProducerTest
         return records;
     }
 
-    // regression for the small-input EOF bug: a high shard count once produced EOF as a shard start.
     @Test
-    public void testSmallInputHighShardCountNeverStartsAtEof() throws IOException
+    public void testShardsCoverEveryRecordAndKeepNameGroupsWhole() throws IOException
     {
         SAMFileHeader header = header();
-        File bam = writeNameGroupedBam(header, 40);   // far fewer BGZF blocks than shardCount
 
-        List<ShardRange> ranges = ShardedChunkProducer.computeSplits(bam, header, 64);
+        // regression for the small-input EOF bug: a high shard count once produced EOF as a shard start.
+        File smallBam = writeNameGroupedBam(header, 40, "small.bam");   // far fewer BGZF blocks than shardCount
+        List<List<SAMRecord>> smallShards = readShards(smallBam, header, 64);
+        assertWholeFragments(smallShards);
+        assertEquals(samStrings(records(40)), samStrings(flatten(smallShards)));
 
-        assertFalse(ranges.isEmpty());
-        for(ShardRange range : ranges)
+        File multiBlockBam = writeNameGroupedBam(header, 5_000, "multi_block.bam");
+        List<List<SAMRecord>> multiBlockShards = readShards(multiBlockBam, header, 8);
+        assertTrue("fixture must exercise multiple BGZF shard boundaries", multiBlockShards.size() > 1);
+        assertWholeFragments(multiBlockShards);
+        assertEquals(samStrings(records(5_000)), samStrings(flatten(multiBlockShards)));
+
+        List<SAMRecord> largeGroup = records(5_000);
+        for(int i = 0; i < 4_000; ++i)
         {
-            assertFalse("EOF used as a shard start", range.startVptr() == ShardedChunkProducer.EOF);
+            largeGroup.get(i).setReadName("largeGroup");
         }
+        File largeGroupBam = mFolder.newFile("large_group.bam");
+        writeBam(largeGroupBam, header, largeGroup);
+        List<List<SAMRecord>> largeGroupShards = readShards(largeGroupBam, header, 16);
+        assertTrue("fixture must have multiple shards", largeGroupShards.size() > 1);
+        assertWholeFragments(largeGroupShards);
+        assertEquals(samStrings(largeGroup), samStrings(flatten(largeGroupShards)));
 
-        List<SAMRecord> actual = new ArrayList<>();
-        for(ShardRange range : ranges)
-        {
-            try(ShardRecordIterator iterator = new ShardRecordIterator(bam, header, range))
-            {
-                while(iterator.hasNext())
-                {
-                    actual.add(iterator.next());
-                }
-            }
-        }
-
-        assertEquals(samStrings(records(40)), samStrings(actual));
+        File singleShardBam = writeNameGroupedBam(header, 10, "single_shard.bam");
+        List<ShardRange> singleShard = BamShardSplitter.computeSplits(singleShardBam, header, 1);
+        assertEquals(1, singleShard.size());
+        assertNull(singleShard.get(0).end());
     }
 
     @Test
-    public void testSingleShardSpansWholeFile() throws IOException
+    public void testShardEndingInsideRecordOrReadGroupFails() throws IOException
     {
         SAMFileHeader header = header();
-        File bam = writeNameGroupedBam(header, 10);
+        File bam = writeNameGroupedBam(header, 5_000, "shards.bam");
+        ShardRange first = BamShardSplitter.computeSplits(bam, header, 8).get(0);
 
-        List<ShardRange> ranges = ShardedChunkProducer.computeSplits(bam, header, 1);
-        assertEquals(1, ranges.size());
-        assertTrue(ranges.get(0).endVptr() == ShardedChunkProducer.EOF);
+        ShardRange insideRecord = new ShardRange(first.startVptr(), new GroupBoundary(first.end().vptr() + 1, first.end().readName()));
+        assertThrows(IllegalStateException.class, () -> readShard(bam, header, insideRecord));
+
+        List<SAMRecord> firstShard = readShard(bam, header, first);
+        String lastReadName = firstShard.get(firstShard.size() - 1).getReadName();
+        ShardRange insideReadGroup = new ShardRange(first.startVptr(), new GroupBoundary(first.end().vptr(), lastReadName));
+        assertThrows(IllegalStateException.class, () -> readShard(bam, header, insideReadGroup));
+    }
+
+    @Test
+    public void testChunksEndAtNameBoundaries() throws InterruptedException
+    {
+        // three records per fragment against a target of 2 reads: every cut must wait for the name to change.
+        List<SAMRecord> threePerFragment = new ArrayList<>();
+        for(int fragment = 0; fragment < 5; ++fragment)
+        {
+            threePerFragment.add(unpairedRecord("frag" + fragment));
+            threePerFragment.add(unpairedRecord("frag" + fragment));
+            threePerFragment.add(unpairedRecord("frag" + fragment));
+        }
+        List<List<SAMRecord>> threePerFragmentChunks = chunk(threePerFragment, 2);
+        assertWholeFragments(threePerFragmentChunks);
+        assertEquals(threePerFragment, flatten(threePerFragmentChunks));
+
+        List<SAMRecord> underTarget = List.of(unpairedRecord("a"), unpairedRecord("a"), unpairedRecord("b"));
+        assertEquals(List.of(underTarget), chunk(underTarget, 5000));
+
+        List<SAMRecord> oversizeFragment = new ArrayList<>();
+        for(int i = 0; i < 10; ++i)
+        {
+            oversizeFragment.add(unpairedRecord("big"));
+        }
+        oversizeFragment.add(unpairedRecord("next"));
+        List<List<SAMRecord>> oversizeFragmentChunks = chunk(oversizeFragment, 3);
+        assertWholeFragments(oversizeFragmentChunks);
+        assertEquals(10, oversizeFragmentChunks.get(0).size());
+        assertEquals(oversizeFragment, flatten(oversizeFragmentChunks));
+
+        assertTrue(chunk(List.of(), 2).isEmpty());
+    }
+
+    @Test
+    public void testReadCounterIncludesTheFinalPartialChunk() throws Exception
+    {
+        List<SAMRecord> records = List.of(unpairedRecord("a"), unpairedRecord("a"), unpairedRecord("b"));
+        BlockingQueue<List<SAMRecord>> queue = new LinkedBlockingQueue<>();
+        LongAdder counter = new LongAdder();
+        ShardedChunkProducer.streamChunks(records.iterator(), 2, queue, counter);
+
+        assertEquals(3, counter.sum());
+        assertEquals(records, flatten(queue));
+    }
+
+    @Test(timeout = 15_000)
+    public void testProducerReadsEveryInputBamAndSignalsOnce() throws Exception
+    {
+        SAMFileHeader header = header();
+        File firstBam = writeNameGroupedBam(header, 5_000, "lane_01.bam");
+        File secondBam = writeNameGroupedBam(header, 30, "lane_02.bam");
+        assertTrue("fixture must exercise multiple BGZF shard boundaries", BamShardSplitter.computeSplits(firstBam, header, 4).size() > 1);
+
+        List<SAMRecord> expected = new ArrayList<>(records(5_000));
+        expected.addAll(records(30));
+        assertEquals(samStringCounts(expected), samStringCounts(produce(List.of(firstBam, secondBam))));
+    }
+
+    @Test(timeout = 15_000)
+    public void testEmptyBamStillSignalsEveryWorker() throws Exception
+    {
+        File bam = writeNameGroupedBam(header(), 0, "empty.bam");
+        assertTrue(produce(List.of(bam)).isEmpty());
+    }
+
+    @Test(expected = IllegalStateException.class)
+    public void testFailedShardFailsTheProducer() throws Exception
+    {
+        // the BAM is cut inside a BGZF block, so the shard reader fails part way through and the producer must fail too
+        File bam = writeNameGroupedBam(header(), 5_000, "truncated.bam");
+        try(RandomAccessFile file = new RandomAccessFile(bam, "rw"))
+        {
+            file.setLength(file.length() / 2);
+        }
+
+        new ShardedChunkProducer(List.of(bam.getAbsolutePath()), new LinkedBlockingQueue<>(), 1, 8, 1).run();
+    }
+
+    private static List<List<SAMRecord>> readShards(final File bam, final SAMFileHeader header, final int shardCount)
+            throws IOException
+    {
+        List<List<SAMRecord>> shards = new ArrayList<>();
+        for(ShardRange range : BamShardSplitter.computeSplits(bam, header, shardCount))
+        {
+            shards.add(readShard(bam, header, range));
+        }
+        return shards;
+    }
+
+    private static List<SAMRecord> readShard(final File bam, final SAMFileHeader header, final ShardRange range)
+            throws IOException
+    {
+        List<SAMRecord> records = new ArrayList<>();
+        try(ShardRecordIterator iterator = new ShardRecordIterator(bam, header, range))
+        {
+            iterator.forEachRemaining(records::add);
+        }
+        return records;
     }
 
     private static List<List<SAMRecord>> chunk(final List<SAMRecord> records, final int targetReads) throws InterruptedException
@@ -137,69 +245,6 @@ public class ShardedChunkProducerTest
             String nextName = chunks.get(i + 1).get(0).getReadName();
             assertTrue("fragment split across chunk boundary: " + lastName, !lastName.equals(nextName));
         }
-    }
-
-    @Test
-    public void testCutsOnlyAtNameBoundary() throws InterruptedException
-    {
-        // three records per fragment against a target of 2 reads: every cut must wait for the name to change.
-        List<SAMRecord> records = new ArrayList<>();
-        for(int fragment = 0; fragment < 5; ++fragment)
-        {
-            records.add(unpairedRecord("frag" + fragment));
-            records.add(unpairedRecord("frag" + fragment));
-            records.add(unpairedRecord("frag" + fragment));
-        }
-
-        List<List<SAMRecord>> chunks = chunk(records, 2);
-
-        assertWholeFragments(chunks);
-        assertEquals(records, flatten(chunks));
-    }
-
-    @Test
-    public void testEmitsSingleChunkUnderTarget() throws InterruptedException
-    {
-        List<SAMRecord> records = List.of(unpairedRecord("a"), unpairedRecord("a"), unpairedRecord("b"));
-        List<List<SAMRecord>> chunks = chunk(records, 5000);
-        assertEquals(1, chunks.size());
-        assertEquals(3, chunks.get(0).size());
-    }
-
-    @Test
-    public void testOversizeFragmentStaysWhole() throws InterruptedException
-    {
-        List<SAMRecord> records = new ArrayList<>();
-        for(int i = 0; i < 10; ++i)
-        {
-            records.add(unpairedRecord("big"));
-        }
-        records.add(unpairedRecord("next"));
-
-        List<List<SAMRecord>> chunks = chunk(records, 3);
-        assertWholeFragments(chunks);
-        assertEquals(10, chunks.get(0).size());
-        assertEquals(records, flatten(chunks));
-    }
-
-    @Test(timeout = 15_000)
-    public void testProducerEmitsAllRecordsThenEndOfStream() throws Exception
-    {
-        SAMFileHeader header = header();
-        File bam = writeNameGroupedBam(header, 50);
-        assertEquals(samStringCounts(records(50)), samStringCounts(produce(List.of(bam))));
-    }
-
-    @Test(timeout = 15_000)
-    public void testProducerReadsEveryInputBamAndSignalsOnce() throws Exception
-    {
-        SAMFileHeader header = header();
-        File firstBam = writeNameGroupedBam(header, 50, "lane_01.bam");
-        File secondBam = writeNameGroupedBam(header, 30, "lane_02.bam");
-
-        List<SAMRecord> expected = new ArrayList<>(records(50));
-        expected.addAll(records(30));
-        assertEquals(samStringCounts(expected), samStringCounts(produce(List.of(firstBam, secondBam))));
     }
 
     private List<SAMRecord> produce(final List<File> bams) throws Exception
@@ -270,122 +315,5 @@ public class ShardedChunkProducerTest
             records.addAll(chunk);
         }
         return records;
-    }
-
-    @Test(timeout = 15_000)
-    public void testMultipleShardsPreserveEveryRecordAndKeepNameGroupsWhole() throws Exception
-    {
-        SAMFileHeader header = header();
-        List<SAMRecord> expected = records(5_000);
-        File bam = mFolder.newFile("multi_block.bam");
-        writeBam(bam, header, expected);
-        List<ShardRange> ranges = ShardedChunkProducer.computeSplits(bam, header, 8);
-        assertTrue("fixture must exercise multiple BGZF shard boundaries", ranges.size() > 1);
-
-        List<SAMRecord> actual = new ArrayList<>();
-        Map<String, Integer> shardByName = new HashMap<>();
-        for(int shard = 0; shard < ranges.size(); ++shard)
-        {
-            try(ShardRecordIterator iterator = new ShardRecordIterator(bam, header, ranges.get(shard)))
-            {
-                while(iterator.hasNext())
-                {
-                    SAMRecord record = iterator.next();
-                    Integer previousShard = shardByName.putIfAbsent(record.getReadName(), shard);
-                    if(previousShard != null)
-                    {
-                        assertEquals("fragment split across shards", shard, previousShard.intValue());
-                    }
-                    actual.add(record);
-                }
-            }
-        }
-        assertEquals(samStrings(expected), samStrings(actual));
-        assertEquals(samStringCounts(expected), samStringCounts(produce(List.of(bam))));
-    }
-
-    @Test
-    public void testNameGroupSpanningMultipleBgzfBlocksStaysInOneShard() throws Exception
-    {
-        SAMFileHeader header = header();
-        List<SAMRecord> expected = records(5_000);
-        for(int i = 0; i < 4_000; ++i)
-        {
-            expected.get(i).setReadName("largeGroup");
-        }
-        File bam = mFolder.newFile("large_group.bam");
-        writeBam(bam, header, expected);
-        List<ShardRange> ranges = ShardedChunkProducer.computeSplits(bam, header, 16);
-        assertTrue("fixture must have multiple shards", ranges.size() > 1);
-        List<List<SAMRecord>> shards = new ArrayList<>();
-        for(ShardRange range : ranges)
-        {
-            List<SAMRecord> records = new ArrayList<>();
-            try(ShardRecordIterator iterator = new ShardRecordIterator(bam, header, range))
-            {
-                iterator.forEachRemaining(records::add);
-            }
-            shards.add(records);
-        }
-        assertWholeFragments(shards);
-        assertEquals(samStrings(expected), samStrings(flatten(shards)));
-    }
-
-    private static List<SAMRecord> readShard(final File bam, final SAMFileHeader header, final ShardRange range)
-            throws IOException
-    {
-        List<SAMRecord> records = new ArrayList<>();
-        try(ShardRecordIterator iterator = new ShardRecordIterator(bam, header, range))
-        {
-            iterator.forEachRemaining(records::add);
-        }
-        return records;
-    }
-
-    @Test(expected = IllegalStateException.class)
-    public void testShardEndingInsideRecordFails() throws IOException
-    {
-        SAMFileHeader header = header();
-        File bam = writeNameGroupedBam(header, 5_000);
-        ShardRange first = ShardedChunkProducer.computeSplits(bam, header, 8).get(0);
-
-        readShard(bam, header, new ShardRange(first.startVptr(), first.endVptr() + 1, first.endReadName()));
-    }
-
-    @Test(expected = IllegalStateException.class)
-    public void testShardEndingInsideReadGroupFails() throws IOException
-    {
-        SAMFileHeader header = header();
-        File bam = writeNameGroupedBam(header, 5_000);
-        ShardRange first = ShardedChunkProducer.computeSplits(bam, header, 8).get(0);
-        List<SAMRecord> firstShard = readShard(bam, header, first);
-        String lastReadName = firstShard.get(firstShard.size() - 1).getReadName();
-
-        readShard(bam, header, new ShardRange(first.startVptr(), first.endVptr(), lastReadName));
-    }
-
-    @Test
-    public void testEmptyInputDoesNotEmitChunks() throws Exception
-    {
-        assertTrue(chunk(List.of(), 2).isEmpty());
-    }
-
-    @Test(timeout = 15_000)
-    public void testEmptyBamStillSignalsEveryWorker() throws Exception
-    {
-        File bam = writeNameGroupedBam(header(), 0);
-        assertTrue(produce(List.of(bam)).isEmpty());
-    }
-
-    @Test
-    public void testReadCounterIncludesTheFinalPartialChunk() throws Exception
-    {
-        List<SAMRecord> records = List.of(unpairedRecord("a"), unpairedRecord("a"), unpairedRecord("b"));
-        BlockingQueue<List<SAMRecord>> queue = new LinkedBlockingQueue<>();
-        LongAdder counter = new LongAdder();
-        ShardedChunkProducer.streamChunks(records.iterator(), 2, queue, counter);
-
-        assertEquals(3, counter.sum());
-        assertEquals(records, flatten(queue));
     }
 }

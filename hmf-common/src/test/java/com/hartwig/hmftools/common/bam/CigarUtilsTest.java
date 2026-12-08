@@ -488,7 +488,7 @@ public class CigarUtilsTest
     @Test
     public void testNormalizeDropsZeroLengthAndMergesAdjacentOps()
     {
-        assertEquals("72M2640N79M", CigarUtils.normalize(cigarFromStr("72M102N0M2538N79M")).toString());
+        assertEquals("72M2640N79M", CigarUtils.dropZeroLengthAndMergeSameOps(cigarFromStr("72M102N0M2538N79M")).toString());
     }
 
     @Test

@@ -32,8 +32,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 
 import com.hartwig.hmftools.tars.liftback.TarsTestFixtures.TestGenome;
-import com.hartwig.hmftools.tars.liftback.select.AlignmentSelector;
-import com.hartwig.hmftools.tars.liftback.translate.LiftedRecordBuilder;
+import com.hartwig.hmftools.tars.liftback.translate.AlignmentLifter;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -256,7 +255,7 @@ public class LiftBackPipelineTest
         SAMFileHeader outputHeader = nameGroupedHeader(new SAMSequenceRecord(CHR_1, 2_000));
         EnsemblAnnotationIndex annotationIndex = EnsemblAnnotationIndex.fromContigEntries(List.of(threeExonContig()));
         LiftBackResources resources = new LiftBackResources(
-                new LiftedRecordBuilder(List.of(threeExonContig())), new AlignmentSelector(annotationIndex), annotationIndex,
+                new AlignmentLifter(List.of(threeExonContig())), annotationIndex,
                 reference.getAbsolutePath(), MIN_IMPLIED_INTRON_LENGTH, MAX_IMPLIED_INTRON_LENGTH, null);
         BlockingQueue<List<SAMRecord>> queue = new LinkedBlockingQueue<>(2);
         List<LiftBackWorker> workers = new ArrayList<>();
