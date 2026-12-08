@@ -308,7 +308,6 @@ public class RefBaseExtender
 
         RefSideSoftClip candidateRefSideSoftClip = refSideSoftClips.get(0);
 
-        int nonSoftClipSupport = 0;
         int junctionSoftClipped = 0;
         int junctionNonSoftClipped = 0;
 
@@ -330,6 +329,9 @@ public class RefBaseExtender
             }
         }
 
+        // measure the amount of support for the ref-side soft-clip vs candidates read extending past this position
+        int nonSoftClipSupport;
+
         if(isForwardJunction)
         {
             nonSoftClipSupport = (int)nonJunctionSupport.stream()
@@ -341,8 +343,19 @@ public class RefBaseExtender
                     .filter(x -> !x.isRightClipped()).filter(x -> x.alignmentEnd() > candidateRefSideSoftClip.Position).count();
         }
 
-        int newRefSideSoftClipSupport = (int)candidateSupport.stream()
-                .filter(x -> candidateRefSideSoftClip.readIds().contains(x.id())).count();
+        int softClipSupport;
+
+        if(allowBranching)
+        {
+            // the first link made for this assembly, so factor in all initial reads which soft-clipped on the ref side
+            softClipSupport = candidateRefSideSoftClip.readCount();
+        }
+        else
+        {
+            // reassess for new candidate support only
+            softClipSupport = (int)candidateSupport.stream()
+                    .filter(x -> candidateRefSideSoftClip.readIds().contains(x.id())).count();
+        }
 
         // select the ref position with the most support
         int primaryRefPosition, primaryRefPositionSupport, secondRefPositionSupport;
@@ -350,23 +363,24 @@ public class RefBaseExtender
 
         boolean majorityJuncReadsSoftClipped = junctionSoftClipped > junctionNonSoftClipped;
 
-        boolean applySoftClipRefPositionCap = !allowBranching
-                && (majorityJuncReadsSoftClipped || (newRefSideSoftClipSupport > 0 && nonSoftClipSupport < newRefSideSoftClipSupport));
+        boolean applySoftClipRefPositionCap = majorityJuncReadsSoftClipped || (softClipSupport > 0 && nonSoftClipSupport < softClipSupport);
 
         if(!allowBranching && applySoftClipRefPositionCap)
         {
             int rsscLength = abs(candidateRefSideSoftClip.Position - assembly.junction().Position);
             int existingRefBaseLength = assembly.refBaseLength();
 
+            // don't allow ref side base trimming for secondary link extensions
             if(rsscLength < existingRefBaseLength)
             {
                 applySoftClipRefPositionCap = false;
 
                 int existingNonJuncReads = (int)assembly.support().stream().filter(x -> !x.type().isSplitSupport()).count();
 
-                SV_LOGGER.debug("assembly({}) attempting second ref-side SC trim: majJuncReadsSC({}) nonSCSupport({} pos={}) rsSC({} newSupport={} dist={}) existingNonJuncReads({})",
-                        assembly, majorityJuncReadsSoftClipped, nonSoftClipSupport, nonSoftClipRefPosition, candidateRefSideSoftClip,
-                        newRefSideSoftClipSupport, rsscLength, existingNonJuncReads);
+                SV_LOGGER.debug("assembly({}) second ref-side SC trim ignored: majJuncReadsSC({} juncSC={} juncNonSC={}) nonSCSupport({} pos={}) rsSC({} newSupport={} dist={}) existingNonJuncReads({})",
+                        assembly, majorityJuncReadsSoftClipped, junctionSoftClipped, junctionNonSoftClipped,
+                        nonSoftClipSupport, nonSoftClipRefPosition, candidateRefSideSoftClip,
+                        softClipSupport, rsscLength, existingNonJuncReads);
             }
         }
 
