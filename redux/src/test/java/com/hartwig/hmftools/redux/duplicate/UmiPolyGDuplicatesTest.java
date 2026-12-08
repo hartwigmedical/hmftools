@@ -108,7 +108,6 @@ public class UmiPolyGDuplicatesTest
         flipFirstInPair(mate1);
 
         read2 = cloneSamRecord(read1, readName2);
-        // mate2 = cloneSamRecord(mate1, readName2);
 
         singleFragments = formSingleFragments(List.of(read1, read2));
 
