@@ -35,8 +35,8 @@ import static com.hartwig.hmftools.compar.resource.ResourceType.SAGE_PON;
 
 import java.util.List;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
+
+import com.google.common.collect.Lists;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -186,9 +186,12 @@ public class ResourceDefinition
                 "AF_ESP", "AF_EXAC", "AF_TGP", "ALLELEID", "CLNDN", "CLNDNINCL", "CLNDISDB", "CLNDISDBINCL", "CLNHGVS", "CLNREVSTAT",
                 "CLNSIGINCL", "CLNVC", "CLNVCSO", "CLNVI", "DBVARID", "GENEINFO", "MC", "ORIGIN", "RS");
 
-        List<ResourceField> fields = Stream.concat(
-                Stream.of(compared(CLNSIG, STRING), compared(CLNSIGCONF, STRING)),
-                displayFields.stream().map(ResourceField::displayOnly)).collect(Collectors.toList());
+        List<ResourceField> fields = Lists.newArrayList(compared(CLNSIG, STRING), compared(CLNSIGCONF, STRING));
+
+        for(String displayField : displayFields)
+        {
+            fields.add(displayOnly(displayField));
+        }
 
         return vcf(CLINVAR, "clinvar\\.(37|38)\\.vcf\\.gz", true, fields);
     }

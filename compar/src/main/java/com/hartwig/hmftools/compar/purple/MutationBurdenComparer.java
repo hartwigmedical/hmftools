@@ -1,6 +1,9 @@
 package com.hartwig.hmftools.compar.purple;
 
+import static java.lang.String.format;
+
 import static com.hartwig.hmftools.compar.common.CategoryType.MUTATION_BURDEN;
+import static com.hartwig.hmftools.compar.common.ExpectedCache.FLD_STATUS;
 import static com.hartwig.hmftools.compar.ComparConfig.CMP_LOGGER;
 import static com.hartwig.hmftools.compar.FieldCheckCache.getOrMakeFieldCheck;
 
@@ -103,9 +106,16 @@ public class MutationBurdenComparer extends ItemComparer
     {
         List<ComparableItem> comparableItems = Lists.newArrayList();
 
-        if(valuesByKey.size() == 1)
+        for(Map.Entry<String,List<ExpectedValue>> entry : valuesByKey.entrySet())
         {
-            List<ExpectedValue> expectedValues = valuesByKey.get(MUTATION_BURDEN.toString());
+            if(!entry.getKey().equals(MUTATION_BURDEN.toString()))
+                throw new IllegalArgumentException(format("invalid mutation burden expected key(%s)", entry.getKey()));
+
+            List<ExpectedValue> expectedValues = entry.getValue();
+
+            if(expectedValues.stream().anyMatch(x -> x.FieldName.equals(FLD_STATUS)))
+                throw new IllegalArgumentException("mutation burden expected row has no field values");
+
             MutationBurdenData mutationBurden = new MutationBurdenData(expectedValues, mFields);
             mutationBurden.setRemark(ExpectedValue.remark(expectedValues));
             comparableItems.add(mutationBurden);

@@ -1,6 +1,9 @@
 package com.hartwig.hmftools.compar.purple;
 
+import static java.lang.String.format;
+
 import static com.hartwig.hmftools.compar.common.CategoryType.PURITY;
+import static com.hartwig.hmftools.compar.common.ExpectedCache.FLD_STATUS;
 import static com.hartwig.hmftools.compar.ComparConfig.CMP_LOGGER;
 import static com.hartwig.hmftools.compar.FieldCheckCache.getOrMakeFieldCheck;
 
@@ -131,9 +134,16 @@ public class PurityComparer extends ItemComparer
     {
         List<ComparableItem> comparableItems = Lists.newArrayList();
 
-        if(valuesByKey.size() == 1)
+        for(Map.Entry<String,List<ExpectedValue>> entry : valuesByKey.entrySet())
         {
-            List<ExpectedValue> expectedValues = valuesByKey.get(PURITY.toString());
+            if(!entry.getKey().equals(PURITY.toString()))
+                throw new IllegalArgumentException(format("invalid purity expected key(%s)", entry.getKey()));
+
+            List<ExpectedValue> expectedValues = entry.getValue();
+
+            if(expectedValues.stream().anyMatch(x -> x.FieldName.equals(FLD_STATUS)))
+                throw new IllegalArgumentException("purity expected row has no field values");
+
             PurityData purity = new PurityData(expectedValues, mFields);
             purity.setRemark(ExpectedValue.remark(expectedValues));
             comparableItems.add(purity);

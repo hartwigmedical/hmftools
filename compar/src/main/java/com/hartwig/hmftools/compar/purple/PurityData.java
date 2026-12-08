@@ -13,8 +13,11 @@ import com.hartwig.hmftools.compar.ComparableItem;
 import com.hartwig.hmftools.compar.common.ExpectedValue;
 import com.hartwig.hmftools.compar.common.field.FieldInfo;
 
+import org.jetbrains.annotations.Nullable;
+
 public class PurityData extends ComparableItem
 {
+    @Nullable
     public final PurityContext Purity;
 
     public PurityData(final PurityContext purityContext, final List<FieldInfo> fields)

@@ -210,7 +210,7 @@ An `Absent` row means the run must not find that item. Its field values are not 
 
 ##### Purity and mutation burden
 Each has one record per sample. A sample with no expected findings row is not compared, and a sample with expected findings but no
-pipeline output gives `INVALID_NEW`.
+pipeline output gives `INVALID_NEW`. A row needs at least one field value.
 
 ```tsv
 SampleId	Category	Key	FieldValues	Remark
