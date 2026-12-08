@@ -3,8 +3,8 @@ package com.hartwig.hmftools.tars.liftback;
 import static com.hartwig.hmftools.common.test.GeneTestUtils.CHR_1;
 import static com.hartwig.hmftools.tars.common.TarsConstants.MAX_IMPLIED_INTRON_LENGTH;
 import static com.hartwig.hmftools.tars.common.TarsConstants.MIN_IMPLIED_INTRON_LENGTH;
-import static com.hartwig.hmftools.tars.liftback.LiftBackScenario.ReadRole.MATE;
-import static com.hartwig.hmftools.tars.liftback.LiftBackScenario.ReadRole.PRIMARY;
+import static com.hartwig.hmftools.tars.liftback.LiftBackPipelineTest.ReadRole.MATE;
+import static com.hartwig.hmftools.tars.liftback.LiftBackPipelineTest.ReadRole.PRIMARY;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.TX_CONTIG;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.nameGroupedHeader;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.pairedRecord;
@@ -14,6 +14,7 @@ import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.writeBam;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -67,7 +68,7 @@ public class LiftBackPipelineTest
         List<SAMRecord> multipleWorkers = runPipeline(input, ref, 3, records.size());
         assertEquals(sortedSamStrings(singleWorker), sortedSamStrings(multipleWorkers));
 
-        LiftBackScenario.Result result = new LiftBackScenario.Result(multipleWorkers);
+        EmittedRecords result = new EmittedRecords(multipleWorkers);
         result.assertEmittedCount(28);
         result.assertLifted("merge", PRIMARY, CHR_1, 150, "50M100N50M")
                 .assertSuppCount("merge", 0)
@@ -330,5 +331,133 @@ public class LiftBackPipelineTest
         }
         Collections.sort(samStrings);
         return samStrings;
+    }
+
+    enum ReadRole
+    {
+        PRIMARY,        // first-of-pair primary
+        MATE            // second-of-pair primary
+    }
+
+    // Emitted records keyed by (readName, role), with assertion helpers over the lifted placement.
+    static final class EmittedRecords
+    {
+        private final List<SAMRecord> mEmitted;
+
+        EmittedRecords(final List<SAMRecord> emitted)
+        {
+            mEmitted = emitted;
+        }
+
+        public SAMRecord record(final String readName, final ReadRole role)
+        {
+            SAMRecord match = null;
+            for(SAMRecord record : mEmitted)
+            {
+                if(!record.getReadName().equals(readName))
+                {
+                    continue;
+                }
+                if(matchesRole(record, role))
+                {
+                    assertNull("multiple emitted records for " + readName + "/" + role, match);
+                    match = record;
+                }
+            }
+            return match;
+        }
+
+        private static boolean matchesRole(final SAMRecord record, final ReadRole role)
+        {
+            return switch(role)
+            {
+                case PRIMARY -> !record.getSupplementaryAlignmentFlag()
+                        && (!record.getReadPairedFlag() || record.getFirstOfPairFlag());
+                case MATE -> !record.getSupplementaryAlignmentFlag()
+                        && record.getReadPairedFlag() && record.getSecondOfPairFlag();
+            };
+        }
+
+        public EmittedRecords assertLifted(final String readName, final ReadRole role, final String chrom, final int pos,
+                final String cigar)
+        {
+            SAMRecord record = record(readName, role);
+            assertNotNull("no emitted record for " + readName + "/" + role, record);
+            assertFalse(readName + "/" + role + " should be mapped", record.getReadUnmappedFlag());
+            assertEquals(readName + "/" + role + " chrom", chrom, record.getReferenceName());
+            assertEquals(readName + "/" + role + " pos", pos, record.getAlignmentStart());
+            assertEquals(readName + "/" + role + " cigar", cigar, record.getCigarString());
+            return this;
+        }
+
+        public EmittedRecords assertMapQuality(final String readName, final ReadRole role, final int mapQuality)
+        {
+            SAMRecord record = record(readName, role);
+            assertNotNull("no emitted record for " + readName + "/" + role, record);
+            assertEquals(readName + "/" + role + " mapQuality", mapQuality, record.getMappingQuality());
+            return this;
+        }
+
+        public EmittedRecords assertUnmapped(final String readName, final ReadRole role)
+        {
+            SAMRecord record = record(readName, role);
+            assertNotNull("no emitted record for " + readName + "/" + role, record);
+            assertEquals(readName + "/" + role + " should be unmapped", true, record.getReadUnmappedFlag());
+            return this;
+        }
+
+        // mate cross-pointer, set by LiftedMatePair.patchMateFields against the mate's lifted primary.
+        public EmittedRecords assertMate(final String readName, final ReadRole role, final String mateChrom, final int matePos)
+        {
+            SAMRecord record = record(readName, role);
+            assertNotNull("no emitted record for " + readName + "/" + role, record);
+            assertEquals(readName + "/" + role + " mate chrom", mateChrom, record.getMateReferenceName());
+            assertEquals(readName + "/" + role + " mate pos", matePos, record.getMateAlignmentStart());
+            return this;
+        }
+
+        public EmittedRecords assertMateUnmapped(final String readName, final ReadRole role)
+        {
+            SAMRecord record = record(readName, role);
+            assertNotNull("no emitted record for " + readName + "/" + role, record);
+            assertEquals(readName + "/" + role + " mate should be unmapped", true, record.getMateUnmappedFlag());
+            return this;
+        }
+
+        public EmittedRecords assertProperPair(final String readName, final ReadRole role, final boolean expected)
+        {
+            SAMRecord record = record(readName, role);
+            assertNotNull("no emitted record for " + readName + "/" + role, record);
+            assertEquals(readName + "/" + role + " proper-pair", expected, record.getProperPairFlag());
+            return this;
+        }
+
+        public EmittedRecords assertTag(final String readName, final ReadRole role, final String tag, final Object expected)
+        {
+            SAMRecord record = record(readName, role);
+            assertNotNull("no emitted record for " + readName + "/" + role, record);
+            assertEquals(readName + "/" + role + " " + tag, expected, record.getAttribute(tag));
+            return this;
+        }
+
+        public EmittedRecords assertSuppCount(final String readName, final int expected)
+        {
+            int count = 0;
+            for(SAMRecord record : mEmitted)
+            {
+                if(record.getReadName().equals(readName) && record.getSupplementaryAlignmentFlag())
+                {
+                    ++count;
+                }
+            }
+            assertEquals(readName + " supplementary count", expected, count);
+            return this;
+        }
+
+        public EmittedRecords assertEmittedCount(final int expected)
+        {
+            assertEquals("total emitted records", expected, mEmitted.size());
+            return this;
+        }
     }
 }

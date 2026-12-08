@@ -9,11 +9,13 @@ import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.assertValidCig
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.bases;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.junctionIndex;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.overhangGate;
+import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.pairedRecord;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.pairedUnmappedRecord;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.primaryRecord;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.refGenome;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.secondMateRecord;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.supplementaryMerger;
+import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.supplementaryRecord;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.threeExonContig;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.unpairedPrimaryRecord;
 import static com.hartwig.hmftools.tars.liftback.TarsTestFixtures.unpairedSupplementaryRecord;
@@ -497,6 +499,16 @@ public class LiftBackGroupProcessorTest
         return supplementaryMerger(EnsemblAnnotationIndex.fromContigEntries(List.of(threeExonContig())), refGenome(CHR_1, REF_BASES));
     }
 
+    private static List<SAMRecord> processOnSpliceSiteGenome(final List<SAMRecord> group)
+    {
+        RefGenomeInterface ref = new TestGenome().with(CHR_1, 2000, 'A')
+                .set(CHR_1, 200, "GT").set(CHR_1, 298, "AG")
+                .set(CHR_1, 400, "GT").set(CHR_1, 498, "AG").asRefGenome();
+        SupplementaryMerger supplementaryMerger = supplementaryMerger(
+                EnsemblAnnotationIndex.fromContigEntries(List.of(threeExonContig())), ref);
+        return process(group, supplementaryMerger, ref, null);
+    }
+
     @Test
     public void testOverhangCollapseAlsoRunsOnASupplementary()
     {
@@ -529,5 +541,148 @@ public class LiftBackGroupProcessorTest
         assertEquals(Integer.valueOf(0), emittedSupp.getIntegerAttribute("NM"));
         assertEquals(CHR_1 + ",1001,+,151M,60,0", emittedPrimary.getStringAttribute("SA"));
         assertEquals(CHR_1 + ",5000,+,50M101S,60,0", emittedSupp.getStringAttribute("SA"));
+    }
+
+    @Test
+    public void testSupplementarySaTagRewrittenToGenomicCoords()
+    {
+        // the primary has no terminal soft clip so the supplementary is not merged in; both keep a tx-contig SA to rewrite.
+        SAMRecord primary = primaryRecord("frag8", TX_CONTIG, 51, "100M");
+        primary.setAttribute(SUPPLEMENTARY_ATTRIBUTE, TX_CONTIG + ",197,+,50M,60,0;");
+        primary.setReadBases(bases("A".repeat(100)));
+        SAMRecord supplementary = supplementaryRecord("frag8", TX_CONTIG, 197, "50M");
+        supplementary.setAttribute(SUPPLEMENTARY_ATTRIBUTE, TX_CONTIG + ",51,+,100M,60,0;");
+        supplementary.setReadBases(bases("A".repeat(50)));
+        SAMRecord mateRecord = secondMateRecord("frag8", CHR_1, 600, "50M");
+        mateRecord.setReadBases(bases("A".repeat(50)));
+
+        List<SAMRecord> emitted = processOnSpliceSiteGenome(List.of(primary, supplementary, mateRecord));
+
+        assertEquals(3, emitted.size());
+        SAMRecord emittedPrimary = emitted.get(0);
+        SAMRecord emittedSupplementary = emitted.get(1);
+        assertTrue(emittedSupplementary.getSupplementaryAlignmentFlag());
+        assertEquals(CHR_1 + ",396,+,4M100N46M,60,0", emittedPrimary.getStringAttribute(SUPPLEMENTARY_ATTRIBUTE));
+        assertEquals(CHR_1 + ",150,+,50M100N50M,60,0", emittedSupplementary.getStringAttribute(SUPPLEMENTARY_ATTRIBUTE));
+        assertEquals(CHR_1, emittedSupplementary.getReferenceName());
+        assertEquals(396, emittedSupplementary.getAlignmentStart());
+        assertEquals("4M100N46M", emittedSupplementary.getCigarString());
+        assertEquals(CHR_1, emittedPrimary.getMateReferenceName());
+        assertEquals(600, emittedPrimary.getMateAlignmentStart());
+        assertEquals(CHR_1, emittedSupplementary.getMateReferenceName());
+        assertEquals(600, emittedSupplementary.getMateAlignmentStart());
+    }
+
+    @Test
+    public void testTerminalSoftclipIsPreserved()
+    {
+        // TARS does not opportunistically turn a terminal soft clip into matches.
+        // Liftback preserves a terminal soft clip unless an overhang collapse or supplementary merge changes it.
+        SAMRecord genomic = primaryRecord("genomic", CHR_1, 1000, "50M10S");
+        genomic.setReadBases(bases("A".repeat(60)));
+        SAMRecord genomicMate = secondMateRecord("genomic", CHR_1, 1500, "50M");
+        genomicMate.setReadBases(bases("A".repeat(50)));
+        SAMRecord emittedGenomic = processOnSpliceSiteGenome(List.of(genomic, genomicMate)).get(0);
+        assertEquals(CHR_1, emittedGenomic.getReferenceName());
+        assertEquals(1000, emittedGenomic.getAlignmentStart());
+        assertEquals("50M10S", emittedGenomic.getCigarString());
+
+        SAMRecord transcript = primaryRecord("transcript", TX_CONTIG, 1, "40M10S");
+        transcript.setReadBases(bases("A".repeat(50)));
+        SAMRecord transcriptMate = secondMateRecord("transcript", CHR_1, 1500, "50M");
+        transcriptMate.setReadBases(bases("A".repeat(50)));
+        SAMRecord emittedTranscript = processOnSpliceSiteGenome(List.of(transcript, transcriptMate)).get(0);
+        assertEquals(CHR_1, emittedTranscript.getReferenceName());
+        assertEquals(100, emittedTranscript.getAlignmentStart());
+        assertEquals("40M10S", emittedTranscript.getCigarString());
+    }
+
+    @Test
+    public void testSupplementaryCanMergeWithXaPlacementBeforePrimaryChoice()
+    {
+        // the supported splice is the primary's XA placement plus the supplementary, not the primary placement.
+        SAMRecord primary = primaryRecord("frag7", CHR_1, 900, "50M50S");
+        primary.setMappingQuality(0);
+        primary.setAttribute("XA", CHR_1 + ",+150,50M50S,0");
+        primary.setAttribute(SUPPLEMENTARY_ATTRIBUTE, CHR_1 + ",300,+,50S50M,0,0;");
+        primary.setReadBases(bases("A".repeat(100)));
+        SAMRecord supplementary = supplementaryRecord("frag7", CHR_1, 300, "50S50M");
+        supplementary.setMappingQuality(0);
+        supplementary.setAttribute(SUPPLEMENTARY_ATTRIBUTE, CHR_1 + ",900,+,50M50S,0,0;");
+        supplementary.setReadBases(bases("A".repeat(100)));
+        SAMRecord mateRecord = secondMateRecord("frag7", CHR_1, 400, "50M");
+        mateRecord.setReadBases(bases("A".repeat(50)));
+
+        List<SAMRecord> emitted = processOnSpliceSiteGenome(List.of(primary, supplementary, mateRecord));
+
+        assertEquals(2, emitted.size());
+        SAMRecord emittedPrimary = emitted.get(0);
+        assertEquals(CHR_1, emittedPrimary.getReferenceName());
+        assertEquals(150, emittedPrimary.getAlignmentStart());
+        assertEquals("50M100N50M", emittedPrimary.getCigarString());
+        assertEquals(0, emittedPrimary.getMappingQuality());
+        assertEquals(CHR_1 + ",+900,50M50S,0;", emittedPrimary.getStringAttribute("XA"));
+        assertFalse(emitted.get(1).getSupplementaryAlignmentFlag());
+    }
+
+    @Test
+    public void testPairWithSupplementariesAndXaTakesEveryStep()
+    {
+        SAMRecord r1 = pairedRecord("pair", true, CHR_1, 150, "50M50S", false);
+        r1.setMappingQuality(0);
+        r1.setAttribute("XA", TX_CONTIG + ",+51,50M50S,0;" + TX_CONTIG + ",+56,50M50S,0;" + CHR_1 + ",+1650,50M50S,0;");
+        r1.setAttribute("SA", CHR_1 + ",300,+,50S50M,0,0;");
+        mate(r1, 350, true);
+
+        SAMRecord r1Supplementary = pairedRecord("pair", true, CHR_1, 300, "50S50M", false);
+        r1Supplementary.setSupplementaryAlignmentFlag(true);
+        r1Supplementary.setMappingQuality(0);
+        r1Supplementary.setAttribute("XA", TX_CONTIG + ",+101,50S50M,0;" + CHR_1 + ",+1800,50S50M,0;");
+        r1Supplementary.setAttribute("SA", CHR_1 + ",150,+,50M50S,0,0;");
+        mate(r1Supplementary, 350, true);
+
+        SAMRecord r2 = pairedRecord("pair", false, CHR_1, 350, "50M50S", true);
+        r2.setMappingQuality(0);
+        r2.setAttribute("XA", TX_CONTIG + ",-151,50M50S,0;" + CHR_1 + ",-1200,50M50S,0;");
+        r2.setAttribute("SA", CHR_1 + ",500,-,50S50M,0,0;");
+        mate(r2, 150, false);
+
+        SAMRecord r2Supplementary = pairedRecord("pair", false, CHR_1, 500, "50S50M", true);
+        r2Supplementary.setSupplementaryAlignmentFlag(true);
+        r2Supplementary.setMappingQuality(0);
+        r2Supplementary.setAttribute("XA", TX_CONTIG + ",-201,50S50M,0;" + CHR_1 + ",-1400,50S50M,0;");
+        r2Supplementary.setAttribute("SA", CHR_1 + ",350,-,50M50S,0,0;");
+        mate(r2Supplementary, 150, false);
+
+        List<SAMRecord> written = processOnSpliceSiteGenome(List.of(r1, r1Supplementary, r2, r2Supplementary));
+
+        assertEquals(2, written.size());
+
+        SAMRecord writtenR1 = written.get(0);
+        assertEquals(150, writtenR1.getAlignmentStart());
+        assertEquals("50M100N50M", writtenR1.getCigarString());
+        assertEquals(0, writtenR1.getMappingQuality());
+        assertEquals("1,+1650,50M50S,0;", writtenR1.getStringAttribute("XA"));
+        assertNull(writtenR1.getStringAttribute("SA"));
+        assertEquals(100, (int) writtenR1.getIntegerAttribute("AS"));
+        assertEquals('+', writtenR1.getAttribute("XS"));
+        assertEquals(350, writtenR1.getMateAlignmentStart());
+        assertEquals(400, writtenR1.getInferredInsertSize());
+
+        SAMRecord writtenR2 = written.get(1);
+        assertEquals(350, writtenR2.getAlignmentStart());
+        assertEquals("50M100N50M", writtenR2.getCigarString());
+        assertEquals(0, writtenR2.getMappingQuality());
+        assertEquals("1,-1200,50M50S,0;", writtenR2.getStringAttribute("XA"));
+        assertNull(writtenR2.getStringAttribute("SA"));
+        assertEquals(150, writtenR2.getMateAlignmentStart());
+        assertEquals(-400, writtenR2.getInferredInsertSize());
+    }
+
+    private static void mate(final SAMRecord record, final int matePos, final boolean mateNegativeStrand)
+    {
+        record.setMateReferenceName(CHR_1);
+        record.setMateAlignmentStart(matePos);
+        record.setMateNegativeStrandFlag(mateNegativeStrand);
     }
 }
