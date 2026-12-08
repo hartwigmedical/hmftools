@@ -79,8 +79,8 @@ public class GenomicAlignmentScorerTest
     public void testScoresGenomicPlacementFromCigar()
     {
         assertEquals(5, genomicAlignmentScore(mRefGenome, CHR_1, 1, cigarFromStr("10M"), "AAAACAAAAA".getBytes()));
-        assertEquals(3, genomicAlignmentScore(mRefGenome, CHR_1, 1, cigarFromStr("5M2D5M"), "AAAAAAAAAA".getBytes()));
-        assertEquals(1, genomicAlignmentScore(mRefGenome, CHR_1, 1, cigarFromStr("5M2I3M"), "AAAAAAAAAA".getBytes()));
+        assertEquals(2, genomicAlignmentScore(mRefGenome, CHR_1, 1, cigarFromStr("5M2D5M"), "AAAAAAAAAA".getBytes()));
+        assertEquals(0, genomicAlignmentScore(mRefGenome, CHR_1, 1, cigarFromStr("5M2I3M"), "AAAAAAAAAA".getBytes()));
         assertEquals(10, genomicAlignmentScore(mRefGenome, CHR_1, 1, cigarFromStr("5M100N5M"), "AAAAAAAAAA".getBytes()));
         assertEquals(7, genomicAlignmentScore(mRefGenome, CHR_1, 1, cigarFromStr("3S7M"), "AAAAAAAAAA".getBytes()));
         assertEquals(10, genomicAlignmentScore(mRefGenome, CHR_1, 1, cigarFromStr("10="), "AAAAAAAAAA".getBytes()));

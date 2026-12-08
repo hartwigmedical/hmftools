@@ -147,12 +147,12 @@ public class GenomicAlignmentScorer
                     break;
 
                 case I:
-                    totalScore += GAP_OPEN + (length - 1) * GAP_EXTEND;
+                    totalScore += GAP_OPEN + length * GAP_EXTEND;
                     queryPos += length;
                     break;
 
                 case D:
-                    totalScore += GAP_OPEN + (length - 1) * GAP_EXTEND;
+                    totalScore += GAP_OPEN + length * GAP_EXTEND;
                     refPos += length;
                     break;
 
