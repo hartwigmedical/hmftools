@@ -17,6 +17,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 class ParallelBamReaderTest
 {
@@ -70,6 +71,17 @@ class ParallelBamReaderTest
             val scanned = scan(bamFile, regions, true, false) { it.readName != "B" }
             assertEquals(toSortedSamStrings(expected), toSortedSamStrings(scanned), bamFile.name)
         }
+    }
+
+    @Test
+    fun testCreateTasksUnsortedCram()
+    {
+        // contig 2's container comes before contig 1's, though the header says coordinate sorted
+        val unsorted = listOf(
+            mappedRead("D", true, "2", 100, "2", 100, refBases(100)), mappedRead("A", true, "1", 100, "1", 100, refBases(100)))
+        val cramFile = writeCram(tempFolder.root, unsorted, containersOf(1))
+        val error = assertFailsWith<IllegalArgumentException> { scan(cramFile, listOf(ChrBaseRegion("1", 1, 200)), false, true) { true } }
+        assertEquals("CRAM contigs not in header order, 1 after 2: $cramFile", error.message)
     }
 
     @Test

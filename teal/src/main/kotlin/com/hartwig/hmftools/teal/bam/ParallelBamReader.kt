@@ -64,6 +64,19 @@ class ParallelBamReader(private val bamFile: File, refGenomeFile: File?) : Close
     {
         val indexFile = SamFiles.findIndex(bamFile)
         require(indexFile != null && indexFile.name.endsWith(FileExtensions.CRAM_INDEX)) { "CRAM index must be a CRAI: $bamFile" }
-        return indexFile.inputStream().use { indexStream -> CRAMCRAIIndexer.readIndex(indexStream).craiEntries }
+        val craiEntries = indexFile.inputStream().use { indexStream -> CRAMCRAIIndexer.readIndex(indexStream).craiEntries }
+        checkContigOrder(craiEntries)
+        return craiEntries
+    }
+
+    private fun checkContigOrder(craiEntries: List<CRAIEntry>)
+    {
+        fun isUnmapped(entry: CRAIEntry) = entry.sequenceId == SAMRecord.NO_ALIGNMENT_REFERENCE_INDEX
+        fun orderKey(entry: CRAIEntry) = if (isUnmapped(entry)) Int.MAX_VALUE else entry.sequenceId
+        fun name(entry: CRAIEntry) = if (isUnmapped(entry)) "unmapped" else header.getSequence(entry.sequenceId).sequenceName
+
+        val (previous, next) = craiEntries.sortedBy { it.containerStartByteOffset }.zipWithNext()
+            .firstOrNull { (previous, next) -> orderKey(next) < orderKey(previous) } ?: return
+        throw IllegalArgumentException("CRAM contigs not in header order, ${name(next)} after ${name(previous)}: $bamFile")
     }
 }

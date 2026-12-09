@@ -1,7 +1,7 @@
 package com.hartwig.hmftools.teal.bam
 
 import htsjdk.samtools.CRAMCRAIIndexer
-import htsjdk.samtools.CRAMFileWriter
+import htsjdk.samtools.CRAMContainerStreamWriter
 import htsjdk.samtools.SAMFileHeader
 import htsjdk.samtools.SAMFileWriterFactory
 import htsjdk.samtools.SAMRecord
@@ -52,11 +52,13 @@ object TestBamFiles
     fun writeCram(directory: File, records: List<SAMRecord>, encodingStrategy: CRAMEncodingStrategy, fileName: String = "test.cram"): File
     {
         val cramFile = File(directory, fileName)
+        // writes records in the given order, unchecked, so tests can build CRAMs that break their sort order
         FileOutputStream(cramFile).use { cramStream ->
-            val writer = CRAMFileWriter(
-                encodingStrategy, cramStream, null, true, ReferenceSource(writeReference(directory)), HEADER, cramFile.name)
-            records.forEach(writer::addAlignment)
-            writer.close()
+            val writer = CRAMContainerStreamWriter(
+                encodingStrategy, ReferenceSource(writeReference(directory)), HEADER, cramStream, null, cramFile.name)
+            writer.writeHeader()
+            records.forEach(writer::writeAlignment)
+            writer.finish(true)
         }
         SeekableFileStream(cramFile).use { cramStream ->
             FileOutputStream(File(cramFile.path + ".crai")).use { indexStream -> CRAMCRAIIndexer.writeIndex(cramStream, indexStream) }
