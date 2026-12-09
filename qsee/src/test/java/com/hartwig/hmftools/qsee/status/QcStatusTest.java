@@ -3,6 +3,7 @@ package com.hartwig.hmftools.qsee.status;
 import static org.junit.Assert.assertEquals;
 
 import com.hartwig.hmftools.qsee.feature.NumberFormat;
+import com.hartwig.hmftools.qsee.threshold.ComparisonOperator;
 
 import org.junit.Test;
 

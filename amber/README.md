@@ -70,14 +70,23 @@ java -jar amber.jar \
 If no reference BAM is supplied, Amber will be put into tumor-only mode. In this mode,
 a 'noise floor' is evaluated as follows:
 
-- Frequency peaks in the vaf level are investigated to find those that likely correspond to copy number events or contamination.
-- The lowest amongst such vaf peaks is divided by 3 to determine the noise floor.
-- To be considered as a possible copy number or contamination peak, a peak must:
+- VAF frequency peaks are investigated to find those that likely correspond to copy number events or contamination
+- This is done by evaluating a number of candidate peak levels:
+  * The two hypotheses we are assessing is that there's sample contamination at X% (in which case we expect BAF points at X 
+  and X/2 corresponding to het and hom) or a LOH event in an X% purity sample (in which case we expect BAF points around (1-X)/2 corresponding to het)
+  * Therefore, if we are assessing the candidate peak level 1%, we say that variants that have a RefCount/AltCount that is consistent with a binomial
+  distribution with n=RefCount+AltCount and p=1% OR 0.5% are consistent with this peak
+- To be considered as a valid copy number peak, it must
     * have a distribution of Gnomad frequencies is similar to that of the baseline heterozygous points
-    * be uniformly distributed across mutation classes
+    * be very non-uniformly distributed across chromosomes OR be uniformly distributed across mutation classes
     * be uniformly distributed across chromosomes (for a contamination peak)
-- A minimum noise floor of 0.04 applies.
-- If a contamination peak is found, its vaf value is written to the Amber qc file.
+- To be considered as a valid contamination peak, it must
+  * have a distribution of Gnomad frequencies is similar to that of the baseline heterozygous points
+  * be uniformly distributed across chromosomes
+  * be uniformly distributed across mutation classes
+- The lowest identified valid copy number peak is divided by 3 to determine the noise floor for the sample. A minimum noise floor of 0.04 applies
+- If a contamination peak is found, its vaf value is written to the Amber qc file. If this level exceeds 0.04, Purple will revert to the somatic fit
+as BAF points to be used in the copy-number fit are unreliable.
 
 Once the noise floor is determined, it is used to filter the raw data that is written to output and is used in the segmentation analysis.
 Additionally, in tumor-only mode:
