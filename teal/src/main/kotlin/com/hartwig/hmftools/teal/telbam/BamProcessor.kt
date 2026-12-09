@@ -6,9 +6,11 @@ import com.hartwig.hmftools.common.region.PartitionUtils
 import com.hartwig.hmftools.teal.ReadGroup
 import com.hartwig.hmftools.teal.TealConstants
 import com.hartwig.hmftools.teal.TealUtils.openSamReader
+import htsjdk.samtools.SAMRecord
 import htsjdk.samtools.SAMSequenceRecord
 import htsjdk.samtools.SamReader
 import org.apache.logging.log4j.LogManager
+import java.io.File
 import java.util.*
 import java.util.concurrent.*
 
@@ -26,13 +28,14 @@ class BamProcessor(val config: TelbamParams)
 
     private val incompleteReadNames: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
     private val writer = BamRecordWriter(config, incompleteReadNames)
-    private val samReaderList: MutableList<SamReader> = Collections.synchronizedList(ArrayList<SamReader>())
+    private val isCram: Boolean = openSamReader(config).use { it.type() == SamReader.Type.CRAM_TYPE }
+    private val readersList: MutableList<ThreadReaders> = Collections.synchronizedList(ArrayList<ThreadReaders>())
 
     // One bam reader per thread instead of one per task
-    private val threadBamReader: ThreadLocal<SamReader> = ThreadLocal.withInitial {
-        val samReader: SamReader = openSamReader(config)
-        samReaderList.add(samReader)
-        samReader
+    private val threadReaders: ThreadLocal<ThreadReaders> = ThreadLocal.withInitial {
+        val readers = ThreadReaders(config)
+        readersList.add(readers)
+        readers
     }
 
     fun processBam()
@@ -55,7 +58,7 @@ class BamProcessor(val config: TelbamParams)
         for (partition in partitions)
         {
             val reader = PartitionReader(partition, writer, incompleteReadNames)
-            val task = Runnable { reader.readPartition(threadBamReader.get()) }
+            val task = Runnable { reader.readPartition(threadReaders.get()) }
             bamReaderTasks.add(executorService.submit(task))
         }
 
@@ -80,7 +83,7 @@ class BamProcessor(val config: TelbamParams)
             for (partition in partitions)
             {
                 val reader = PartitionReader(partition, writer, incompleteReadNames)
-                val task = Runnable { reader.readPartition(threadBamReader.get()) }
+                val task = Runnable { reader.readPartition(threadReaders.get()) }
                 bamReaderTasks.add(executorService.submit(task))
             }
             writer.setProcessingMissingReadRegions(true)
@@ -96,9 +99,9 @@ class BamProcessor(val config: TelbamParams)
         writer.finish()
 
         // close all sam readers
-        for (samReader in samReaderList)
+        for (readers in readersList)
         {
-            samReader.close()
+            readers.close()
         }
     }
 
@@ -173,7 +176,15 @@ class BamProcessor(val config: TelbamParams)
         if (incompleteReadGroups.values.any { it.isMissingUnmappedMate() })
         {
             // add unmapped read first cause it is slower to process
-            partitionList.add(BamPartition.ofUnmapped())
+            if (isCram)
+            {
+                // For CRAM, different methodology to decode faster.
+                partitionList.addAll(createCramContainerPartitions(setOf(SAMRecord.NO_ALIGNMENT_REFERENCE_INDEX)))
+            }
+            else
+            {
+                partitionList.add(BamPartition.ofUnmapped())
+            }
         }
         partitionList.addAll(missingReadRegions.map { o -> BamPartition.ofRegion(o) })
         return partitionList
@@ -187,20 +198,31 @@ class BamProcessor(val config: TelbamParams)
             samSequences = samReader.fileHeader.sequenceDictionary.sequences
         }
 
-        val partitions: MutableList<BamPartition> = ArrayList()
-
-        // add unmapped read first cause it is slower to process
-        partitions.add(BamPartition.ofUnmapped())
-
-        val partitionSize = TealConstants.DEFAULT_PARTITION_SIZE
-        for (seq in samSequences)
+        val sequences = samSequences.filter { config.specificChromosomes.isEmpty() || config.specificChromosomes.contains(it.sequenceName) }
+        if (isCram)
         {
-            val chrStr = seq.sequenceName
-            if (config.specificChromosomes.isNotEmpty() && !config.specificChromosomes.contains(chrStr)) continue
-
-            partitions.addAll(PartitionUtils.buildPartitions(chrStr, seq.sequenceLength, partitionSize)
-                .map { o -> BamPartition.ofRegion(o) })
+            // For CRAM, different methodology to decode faster.
+            return createCramContainerPartitions(sequences.map { it.sequenceIndex }.toSet() + SAMRecord.NO_ALIGNMENT_REFERENCE_INDEX)
         }
-        return partitions
+        else
+        {
+            val partitions: MutableList<BamPartition> = ArrayList()
+
+            // add unmapped read first cause it is slower to process
+            partitions.add(BamPartition.ofUnmapped())
+
+            for (seq in sequences) {
+                partitions.addAll(
+                    PartitionUtils.buildPartitions(seq.sequenceName, seq.sequenceLength, TealConstants.DEFAULT_PARTITION_SIZE)
+                        .map { o -> BamPartition.ofRegion(o) })
+            }
+            return partitions
+        }
+    }
+
+    private fun createCramContainerPartitions(refContigIndices: Set<Int>): List<BamPartition>
+    {
+        return CramContainerSpan.split(File(config.bamFile!!), { it.sequenceId in refContigIndices }, TealConstants.CRAM_CONTAINERS_PER_PARTITION)
+            .map { BamPartition.ofCramContainers(it, refContigIndices) }
     }
 }

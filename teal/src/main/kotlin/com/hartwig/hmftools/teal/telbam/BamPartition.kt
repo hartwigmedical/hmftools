@@ -11,7 +11,7 @@ import org.apache.commons.lang3.Validate
 interface BamPartition
 {
     override fun toString(): String
-    fun iterator(samReader: SamReader): SAMRecordIterator
+    fun forEachRecord(readers: ThreadReaders, filter: (SAMRecord) -> Boolean, action: (SAMRecord) -> Unit)
 
     // partition by genomic region. It only return reads where the alignment start is
     // inside the region
@@ -22,7 +22,12 @@ interface BamPartition
             return String.format("%s:%,d-%,d", mBaseRegion.chromosome(), mBaseRegion.start(), mBaseRegion.end())
         }
 
-        override fun iterator(samReader: SamReader): SAMRecordIterator
+        override fun forEachRecord(readers: ThreadReaders, filter: (SAMRecord) -> Boolean, action: (SAMRecord) -> Unit)
+        {
+            iterator(readers.samReader).use { itr -> itr.forEach { record -> if (filter(record)) action(record) } }
+        }
+
+        private fun iterator(samReader: SamReader): SAMRecordIterator
         {
             val overlappingItr = samReader.query(mBaseRegion.chromosome(), mBaseRegion.start(), mBaseRegion.end(), false)
 
@@ -84,23 +89,22 @@ interface BamPartition
             return "unmapped"
         }
 
-        override fun iterator(samReader: SamReader): SAMRecordIterator
+        override fun forEachRecord(readers: ThreadReaders, filter: (SAMRecord) -> Boolean, action: (SAMRecord) -> Unit)
         {
-            return samReader.queryUnmapped()
+            readers.samReader.queryUnmapped().use { itr -> itr.forEach { if (filter(it)) action(it) } }
         }
     }
 
-    // whole bam as one partition
-    class BamPartitionWholeBam : BamPartition
+    class BamPartitionByCramContainers(private val span: CramContainerSpan, private val refContigIndices: Set<Int>) : BamPartition
     {
         override fun toString(): String
         {
-            return "wholeBam"
+            return span.toString()
         }
 
-        override fun iterator(samReader: SamReader): SAMRecordIterator
+        override fun forEachRecord(readers: ThreadReaders, filter: (SAMRecord) -> Boolean, action: (SAMRecord) -> Unit)
         {
-            return samReader.iterator()
+            readers.cramReader.readFiltered(span, { record -> record.referenceIndex in refContigIndices && filter(record) }, action)
         }
     }
 
@@ -117,9 +121,9 @@ interface BamPartition
             return BamPartitionUnmapped()
         }
 
-        fun ofWholeBam(): BamPartition
+        fun ofCramContainers(span: CramContainerSpan, refContigIndices: Set<Int>): BamPartition
         {
-            return BamPartitionWholeBam()
+            return BamPartitionByCramContainers(span, refContigIndices)
         }
     }
 }
