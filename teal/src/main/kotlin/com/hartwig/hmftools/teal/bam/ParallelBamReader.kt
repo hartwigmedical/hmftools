@@ -2,13 +2,7 @@ package com.hartwig.hmftools.teal.bam
 
 import com.hartwig.hmftools.common.bam.BamSlicer
 import com.hartwig.hmftools.common.region.ChrBaseRegion
-import htsjdk.samtools.CRAMCRAIIndexer
-import htsjdk.samtools.QueryInterval
-import htsjdk.samtools.SAMFileHeader
-import htsjdk.samtools.SAMRecord
-import htsjdk.samtools.SamFiles
-import htsjdk.samtools.SamReader
-import htsjdk.samtools.SamReaderFactory
+import htsjdk.samtools.*
 import htsjdk.samtools.cram.CRAIEntry
 import htsjdk.samtools.util.FileExtensions
 import java.io.Closeable
@@ -71,6 +65,9 @@ class ParallelBamReader(private val bamFile: File, refGenomeFile: File?) : Close
 
     private fun checkContigOrder(craiEntries: List<CRAIEntry>)
     {
+        // CRAM reading can drop records if they are not in order of contigs as advertised by the header.
+        // Usually shouldn't occur, but check it explicitly because the bug would be silent.
+
         fun isUnmapped(entry: CRAIEntry) = entry.sequenceId == SAMRecord.NO_ALIGNMENT_REFERENCE_INDEX
         fun orderKey(entry: CRAIEntry) = if (isUnmapped(entry)) Int.MAX_VALUE else entry.sequenceId
         fun name(entry: CRAIEntry) = if (isUnmapped(entry)) "unmapped" else header.getSequence(entry.sequenceId).sequenceName
