@@ -81,13 +81,13 @@ class BamProcessor(val config: TelbamParams)
 
             logger.info("processing {} missing read regions", partitions.size)
 
+            writer.setProcessingMissingReadRegions(true)
             for (partition in partitions)
             {
                 val reader = PartitionReader(partition, writer, incompleteReadNames)
                 val task = Runnable { reader.readPartition(threadReaders.get()) }
                 bamReaderTasks.add(executorService.submit(task))
             }
-            writer.setProcessingMissingReadRegions(true)
 
             // start processing threads and run til completion
             runTasksTillCompletion(bamReaderTasks)
