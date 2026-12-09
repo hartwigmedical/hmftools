@@ -27,42 +27,59 @@ class BamProcessor(val config: TelbamParams)
 
     fun processBam()
     {
-        val numBamReaders = Math.max(config.threadCount - 1, 1)
-        val numDigits = numBamReaders.toString().length
-        val namedThreadFactory = ThreadFactoryBuilder().setNameFormat("thread-%0${numDigits}d").build()
-        val executorService = Executors.newFixedThreadPool(numBamReaders, namedThreadFactory)
-
-        // we create one less for the bam writer
         logger.info("processing bam: {}", config.bamFile)
         writer.setProcessingMissingReadRegions(false)
 
         val refGenomeFile = config.refGenomeFile?.takeIf { it.isNotEmpty() }?.let(::File)
         ParallelBamReader(File(config.bamFile!!), refGenomeFile).use { bamReader ->
-            runTasksTillCompletion(executorService, bamReader.createTasks(createScanRequest(contigRegions(), true)))
-            logger.info("initial BAM file processing complete")
-
-            writer.setProcessingMissingReadRegions(true)
-
-            // we want to process until no new reads have been accepted
-            while (writer.incompleteReadGroups.isNotEmpty())
+            val executorService = createExecutorService()
+            try
             {
-                val numAcceptedReads = writer.numAcceptedReads
-
-                val readGroups = writer.incompleteReadGroups.values
-                val missingReadRegions = missingReadRegions(readGroups)
-                val includeUnmapped = readGroups.any { it.isMissingUnmappedMate() }
-
-                logger.info("processing {} missing read regions", missingReadRegions.size)
-
-                runTasksTillCompletion(executorService, bamReader.createTasks(createScanRequest(missingReadRegions, includeUnmapped)))
-                if (writer.numAcceptedReads == numAcceptedReads)
-                {
-                    // no change, so we did not find any more reads
-                    break
-                }
+                scanBam(bamReader, executorService)
+            }
+            finally
+            {
+                executorService.shutdownNow()
+                executorService.awaitTermination(Long.MAX_VALUE, TimeUnit.NANOSECONDS)
             }
         }
         writer.finish()
+    }
+
+    private fun createExecutorService(): ExecutorService
+    {
+        // we create one less for the bam writer
+        val numBamReaders = Math.max(config.threadCount - 1, 1)
+        val numDigits = numBamReaders.toString().length
+        val namedThreadFactory = ThreadFactoryBuilder().setNameFormat("thread-%0${numDigits}d").build()
+        return Executors.newFixedThreadPool(numBamReaders, namedThreadFactory)
+    }
+
+    private fun scanBam(bamReader: ParallelBamReader, executorService: ExecutorService)
+    {
+        runTasksTillCompletion(executorService, bamReader.createTasks(createScanRequest(contigRegions(), true)))
+        logger.info("initial BAM file processing complete")
+
+        writer.setProcessingMissingReadRegions(true)
+
+        // we want to process until no new reads have been accepted
+        while (writer.incompleteReadGroups.isNotEmpty())
+        {
+            val numAcceptedReads = writer.numAcceptedReads
+
+            val readGroups = writer.incompleteReadGroups.values
+            val missingReadRegions = missingReadRegions(readGroups)
+            val includeUnmapped = readGroups.any { it.isMissingUnmappedMate() }
+
+            logger.info("processing {} missing read regions", missingReadRegions.size)
+
+            runTasksTillCompletion(executorService, bamReader.createTasks(createScanRequest(missingReadRegions, includeUnmapped)))
+            if (writer.numAcceptedReads == numAcceptedReads)
+            {
+                // no change, so we did not find any more reads
+                break
+            }
+        }
     }
 
     private fun createScanRequest(regions: List<ChrBaseRegion>, includeUnmapped: Boolean): ScanRequest

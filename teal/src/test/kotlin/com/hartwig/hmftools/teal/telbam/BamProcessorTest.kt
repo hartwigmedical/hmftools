@@ -39,6 +39,16 @@ class BamProcessorTest
         assertEquals(toSortedSamStrings(expected), toSortedSamStrings(processBam(writeCram(tempFolder.root, records, containersOf(2)))))
     }
 
+    @Test
+    fun testProcessBamThreads()
+    {
+        // the reader threads stop before processBam returns, so none outlive it
+        val threadsBefore = Thread.getAllStackTraces().keys
+        processBam(writeBam(tempFolder.root, records))
+        val newThreads = Thread.getAllStackTraces().keys - threadsBefore
+        assertEquals(emptyList(), newThreads.filter { it.isAlive }.map { it.name })
+    }
+
     private fun processBam(bamFile: File): List<SAMRecord>
     {
         val telbamFile = File(tempFolder.root, bamFile.name + ".telbam.bam")
