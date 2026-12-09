@@ -3,6 +3,7 @@ package com.hartwig.hmftools.compar;
 import static com.hartwig.hmftools.common.utils.config.CommonConfig.CUPPA_DIR_CFG;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.awt.Color;
@@ -70,6 +71,20 @@ public class ComparableImageTest
         Mismatch mismatch = oldImage.findMismatch(comparer, newImage, MatchLevel.DETAILED, false);
 
         assertEquals(MismatchType.VALUE, mismatch.Type);
+    }
+
+    @Test
+    public void testCuppaImageComparerLoadFromFileWithoutImage() throws IOException
+    {
+        CuppaImageComparer comparer = new CuppaImageComparer(new ComparConfig(), Collections.emptyMap());
+        File cuppaDir = temp.newFolder(SourceType.NEW.configStr());
+
+        ConfigBuilder configBuilder = new ConfigBuilder();
+        PipelineSourcePaths.registerConfig(configBuilder);
+        configBuilder.setValue(CUPPA_DIR_CFG + "_" + SourceType.NEW.configStr(), cuppaDir.getAbsolutePath());
+        PipelineSourcePaths paths = PipelineSourcePaths.fromConfig(SourceType.NEW, configBuilder);
+
+        assertNull(comparer.loadFromFile(TEST_SAMPLE_ID, null, paths));
     }
 
     private ComparableItem loadCuppaImage(final CuppaImageComparer comparer, final SourceType sourceType, final Color color)
