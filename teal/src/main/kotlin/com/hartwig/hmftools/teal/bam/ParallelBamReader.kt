@@ -1,0 +1,69 @@
+package com.hartwig.hmftools.teal.bam
+
+import com.hartwig.hmftools.common.bam.BamSlicer
+import com.hartwig.hmftools.common.region.ChrBaseRegion
+import htsjdk.samtools.CRAMCRAIIndexer
+import htsjdk.samtools.QueryInterval
+import htsjdk.samtools.SAMFileHeader
+import htsjdk.samtools.SAMRecord
+import htsjdk.samtools.SamFiles
+import htsjdk.samtools.SamReader
+import htsjdk.samtools.SamReaderFactory
+import htsjdk.samtools.cram.CRAIEntry
+import htsjdk.samtools.util.FileExtensions
+import java.io.Closeable
+import java.io.File
+
+// Records that start in the regions, or are unplaced unmapped if requested. The filter must not depend on base quals.
+data class ScanRequest(
+    val regions: List<ChrBaseRegion>,
+    val includeUnmapped: Boolean,
+    val includeBaseQuals: Boolean,
+    val filterWithoutBaseQuals: (SAMRecord) -> Boolean,
+    val consumer: (SAMRecord) -> Unit)
+
+// Generic, fast BAM/CRAM reader for parallel read.
+// Splits scans of a coordinate-sorted BAM or CRAM into tasks that can run on any threads.
+class ParallelBamReader(private val bamFile: File, refGenomeFile: File?) : Closeable
+{
+    private val threadReaders = ThreadReaders(bamFile, refGenomeFile)
+    private val header: SAMFileHeader
+    private val isCram: Boolean
+    private val craiEntries: List<CRAIEntry> by lazy { readCraiEntries() }
+
+    init
+    {
+        SamReaderFactory.makeDefault().open(bamFile).use { samReader ->
+            header = samReader.fileHeader
+            isCram = samReader.type() == SamReader.Type.CRAM_TYPE
+        }
+        require(header.sortOrder == SAMFileHeader.SortOrder.coordinate) { "BAM must be coordinate sorted: $bamFile" }
+    }
+
+    // Each record the request selects reaches the consumer once across all tasks.
+    fun createTasks(request: ScanRequest): List<ScanTask>
+    {
+        val intervals = requireNotNull(BamSlicer.createIntervals(request.regions, header)) { "region contig not in BAM header: $bamFile" }
+        val optimisedIntervals = QueryInterval.optimizeIntervals(intervals).toList()
+        return if (isCram)
+        {
+            createCramTasks(craiEntries, bamFile.length(), optimisedIntervals, request, threadReaders)
+        }
+        else
+        {
+            createBamTasks(optimisedIntervals, request, threadReaders)
+        }
+    }
+
+    override fun close()
+    {
+        threadReaders.close()
+    }
+
+    private fun readCraiEntries(): List<CRAIEntry>
+    {
+        val indexFile = SamFiles.findIndex(bamFile)
+        require(indexFile != null && indexFile.name.endsWith(FileExtensions.CRAM_INDEX)) { "CRAM index must be a CRAI: $bamFile" }
+        return indexFile.inputStream().use { indexStream -> CRAMCRAIIndexer.readIndex(indexStream).craiEntries }
+    }
+}
