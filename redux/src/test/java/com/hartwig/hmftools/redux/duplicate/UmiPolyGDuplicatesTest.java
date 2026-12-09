@@ -184,7 +184,53 @@ public class UmiPolyGDuplicatesTest
         assertEquals(4, singleFragments.size());
     }
 
-    protected static DuplicateGroup findMatchingGroup(
+    @Test
+    public void testPolyGMergingComplex()
+    {
+        // test 1: A has an unmapped read, B and C don't, and B and C have non-matching upper 5' positions so cannot be merged
+        // in this case A will collapse with B but C will be kept distinct
+        String umiIdPart1 = "A".repeat(7);
+        String umiIdPart2 = "T".repeat(7);
+        String umiIdPart2PolyG = "T".repeat(5) + "GG";
+
+        // test 1: basic case where all mates are unmapped
+        String readName1 = "READ_001:" + umiIdPart1 + DEFAULT_DUPLEX_UMI_DELIM + umiIdPart2PolyG;
+        String readName2 = "READ_002:" + umiIdPart1 + DEFAULT_DUPLEX_UMI_DELIM + umiIdPart2;
+        String readName3 = "READ_003:" + umiIdPart1 + DEFAULT_DUPLEX_UMI_DELIM + umiIdPart2;
+
+        int lowerPosStart = 1000;
+
+        SAMRecord readA = createSamRecord(
+                readName1, CHR_1, lowerPosStart, TEST_READ_BASES, TEST_READ_CIGAR, NO_CHROMOSOME_NAME, NO_POSITION,
+                false, false, null, false, NO_CIGAR);
+        readA.setMateUnmappedFlag(true);
+
+        SAMRecord readB = createSamRecord(
+                readName2, CHR_1, lowerPosStart, TEST_READ_BASES, TEST_READ_CIGAR, CHR_1, 1200,
+                false, false, null, true, TEST_READ_CIGAR);
+
+        SAMRecord readC = createSamRecord(
+                readName3, CHR_1, lowerPosStart, TEST_READ_BASES, TEST_READ_CIGAR, CHR_1, 1300,
+                false, false, null, true, TEST_READ_CIGAR);
+
+        UmiConfig umiConfig = new UmiConfig(true, true, TWIST_DUPEX_DELIM, true, false);
+        PolyGUmiMerger polyGUmiMerger = new PolyGUmiMerger(umiConfig);
+
+        List<ReadInfo> singleFragments = formSingleFragments(List.of(readA, readB, readC));
+
+        List<DuplicateGroup> umiGroups = Lists.newArrayList();
+        polyGUmiMerger.mergeGroups(umiGroups, singleFragments);
+
+        assertEquals(1, umiGroups.size());
+        assertEquals(1, singleFragments.size());
+
+        DuplicateGroup duplicateGroup = findMatchingGroup(umiGroups, List.of(readA, readB), false);
+
+        assertNotNull(duplicateGroup);
+        assertEquals(readC, singleFragments.get(0).read());
+    }
+
+        protected static DuplicateGroup findMatchingGroup(
             final List<DuplicateGroup> duplicateGroups, final List<SAMRecord> reads, boolean checkNonConsensus)
     {
         for(DuplicateGroup duplicateGroup : duplicateGroups)

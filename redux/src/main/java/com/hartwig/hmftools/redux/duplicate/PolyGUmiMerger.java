@@ -42,7 +42,9 @@ public class PolyGUmiMerger
     {
         public final List<String> Umis;
         public final boolean UmiHasPolyGTail;
+        public final boolean HasUnmappedRead;
         public final FragmentCoords FragmentCoords;
+        public final Set<FragmentCoords> AllFragmentCoords;
         public final List<Object> Fragments;
         public boolean Merged;
 
@@ -50,8 +52,9 @@ public class PolyGUmiMerger
         {
             Umis = Lists.newArrayList(trimPolyGTail(umi));
             UmiHasPolyGTail = hasPolyGTail(umi);
-
+            HasUnmappedRead = hasUnmappedRead(fragmentCoords);
             FragmentCoords = fragmentCoords;
+            AllFragmentCoords = Sets.newHashSet(fragmentCoords);
             Fragments = Lists.newArrayList(fragment);
             Merged = false;
         }
@@ -71,8 +74,19 @@ public class PolyGUmiMerger
             if(other.Merged)
                 return false;
 
+            // one or the other must have one of the 2 key conditions met
+            if(!UmiHasPolyGTail && !HasUnmappedRead && !other.UmiHasPolyGTail && !other.HasUnmappedRead)
+                return false;
+
             if(!fragmentCoordinatesMatch(FragmentCoords, other.FragmentCoords))
                 return false;
+
+            // cannot have conflicting fragment coordinates
+            for(FragmentCoords coords : AllFragmentCoords)
+            {
+                if(other.AllFragmentCoords.stream().anyMatch(x -> !upperFragmentCoordinatesMatch(coords, x)))
+                    return false;
+            }
 
             for(String umi : Umis)
             {
@@ -87,6 +101,7 @@ public class PolyGUmiMerger
         {
             Umis.addAll(other.Umis);
             Fragments.addAll(other.Fragments);
+            AllFragmentCoords.add(other.FragmentCoords);
             other.Merged = true;
         }
 
@@ -296,6 +311,14 @@ public class PolyGUmiMerger
             && coords1.UnmappedSourced == coords2.UnmappedSourced
             && coords1.OrientLower == coords2.OrientLower
             && (coords1.SuppReadInfo != null) == (coords2.SuppReadInfo != null);
+    }
+
+    private static boolean upperFragmentCoordinatesMatch(final FragmentCoords coords1, final FragmentCoords coords2)
+    {
+        if(coords1.PositionUpper == 0 || coords2.PositionUpper == 0) // ignore unmapped positions
+            return true;
+
+        return coords1.PositionUpper == coords2.PositionLower && coords1.OrientUpper == coords2.OrientUpper;
     }
 
     private boolean hasCandidateFragments(final List<DuplicateGroup> umiGroups, final List<ReadInfo> singleFragments)
