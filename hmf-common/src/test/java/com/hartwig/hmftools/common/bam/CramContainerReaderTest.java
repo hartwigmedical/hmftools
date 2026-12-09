@@ -15,7 +15,6 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
-import org.jetbrains.annotations.Nullable;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -70,14 +69,14 @@ public class CramContainerReaderTest
     @Test
     public void testRead()
     {
-        File cramFile = writeCram(null);
+        File cramFile = writeCram(pairPerContainer());
         assertEquals(toSamStrings(readWithHtsjdk(cramFile)), toSamStrings(readAllSpans(cramFile, CramContainerReader::read)));
     }
 
     @Test
     public void testReadWithoutBaseQuals()
     {
-        File cramFile = writeCram(null);
+        File cramFile = writeCram(pairPerContainer());
         List<SAMRecord> expected = readWithHtsjdk(cramFile);
         expected.forEach(record -> record.setBaseQualities(SAMRecord.NULL_QUALS));
         assertEquals(toSamStrings(expected), toSamStrings(readAllSpans(cramFile, CramContainerReader::readWithoutBaseQuals)));
@@ -87,7 +86,7 @@ public class CramContainerReaderTest
     public void testReadWithoutBaseQualsSharedBlock()
     {
         // base quals share the read name block, so skipping them would corrupt the read names
-        File cramFile = writeCram(DataSeries.RN_ReadName);
+        File cramFile = writeCram(baseQualsSharingBlock(DataSeries.RN_ReadName));
         List<SAMRecord> expected = readWithHtsjdk(cramFile);
         expected.forEach(record -> record.setBaseQualities(SAMRecord.NULL_QUALS));
         assertEquals(toSamStrings(expected), toSamStrings(readAllSpans(cramFile, CramContainerReader::readWithoutBaseQuals)));
@@ -96,32 +95,44 @@ public class CramContainerReaderTest
     @Test
     public void testReadFiltered()
     {
-        // as in Teal: a telomeric read adds its name in the action, and a later record with that name then passes the filter.
-        // So A's non-telomeric mate in the same container passes, B's container fails without decoding base quals.
-        File cramFile = writeCram(null);
-        Set<String> acceptedNames = new HashSet<>();
+        // A's non-telomeric mate in the same container passes, B's and U's containers fail without decoding base quals
+        File cramFile = writeCram(pairPerContainer());
         List<String> recordsSeenWithBaseQuals = new ArrayList<>();
-        Predicate<SAMRecord> filter = record ->
-        {
-            if(record.getBaseQualities().length > 0)
-            {
-                recordsSeenWithBaseQuals.add(record.getReadName());
-            }
-            return record.getReadString().contains("TTAGGGTTAGGG") || acceptedNames.contains(record.getReadName());
-        };
+        List<SAMRecord> accepted = readTelomericFragments(cramFile, recordsSeenWithBaseQuals);
 
-        List<SAMRecord> accepted = readAllSpans(cramFile, (reader, span, action) ->
-                reader.readFiltered(span, filter, record -> { acceptedNames.add(record.getReadName()); action.accept(record); }));
-
-        List<SAMRecord> expected = readWithHtsjdk(cramFile).stream().filter(record -> record.getReadName().equals("A")).toList();
-        assertEquals(toSamStrings(expected), toSamStrings(accepted));
+        assertEquals(toSamStrings(readFragmentWithHtsjdk(cramFile, "A")), toSamStrings(accepted));
         assertEquals(List.of("A", "A"), recordsSeenWithBaseQuals);
+    }
+
+    @Test
+    public void testReadFilteredSharedBlock()
+    {
+        // base quals can't be skipped, so every container is decoded with them
+        File cramFile = writeCram(baseQualsSharingBlock(DataSeries.RN_ReadName));
+        List<String> recordsSeenWithBaseQuals = new ArrayList<>();
+        List<SAMRecord> accepted = readTelomericFragments(cramFile, recordsSeenWithBaseQuals);
+
+        assertEquals(toSamStrings(readFragmentWithHtsjdk(cramFile, "A")), toSamStrings(accepted));
+        assertEquals(List.of("A", "A", "B", "B", "U", "U"), recordsSeenWithBaseQuals);
+    }
+
+    @Test
+    public void testSplitMultiRefContainer()
+    {
+        // default encoding puts all records in one container, holding both contig 1 and unmapped reads
+        File cramFile = writeCram(new CRAMEncodingStrategy());
+        List<CramContainerSpan> allSpans = CramContainerSpan.split(cramFile, entry -> true, 1);
+
+        assertEquals(1, allSpans.size());
+        assertEquals(allSpans, CramContainerSpan.split(cramFile, entry -> entry.getSequenceId() == 0, 1));
+        assertEquals(allSpans, CramContainerSpan.split(
+                cramFile, entry -> entry.getSequenceId() == SAMRecord.NO_ALIGNMENT_REFERENCE_INDEX, 1));
     }
 
     @Test
     public void testSplit()
     {
-        File cramFile = writeCram(null);
+        File cramFile = writeCram(pairPerContainer());
         assertEquals(3, CramContainerSpan.split(cramFile, entry -> true, 1).size());
         assertEquals(2, CramContainerSpan.split(cramFile, entry -> true, 2).size());
 
@@ -138,6 +149,27 @@ public class CramContainerReaderTest
     private interface SpanRead
     {
         void read(CramContainerReader reader, CramContainerSpan span, Consumer<SAMRecord> action);
+    }
+
+    // reads as Teal does: a telomeric read adds its name in the action, and a later record with that name then passes the filter
+    private List<SAMRecord> readTelomericFragments(File cramFile, List<String> recordsSeenWithBaseQuals)
+    {
+        Set<String> acceptedNames = new HashSet<>();
+        Predicate<SAMRecord> filter = record ->
+        {
+            if(record.getBaseQualities().length > 0)
+            {
+                recordsSeenWithBaseQuals.add(record.getReadName());
+            }
+            return record.getReadString().contains("TTAGGGTTAGGG") || acceptedNames.contains(record.getReadName());
+        };
+        return readAllSpans(cramFile, (reader, span, action) ->
+                reader.readFiltered(span, filter, record -> { acceptedNames.add(record.getReadName()); action.accept(record); }));
+    }
+
+    private List<SAMRecord> readFragmentWithHtsjdk(File cramFile, String readName)
+    {
+        return readWithHtsjdk(cramFile).stream().filter(record -> record.getReadName().equals(readName)).toList();
     }
 
     private List<SAMRecord> readAllSpans(File cramFile, SpanRead spanRead)
@@ -175,21 +207,27 @@ public class CramContainerReaderTest
         return records.stream().map(SAMRecord::getSAMString).toList();
     }
 
-    private File writeCram(@Nullable DataSeries baseQualsShareBlockWith)
+    private static CRAMEncodingStrategy pairPerContainer()
     {
-        CRAMEncodingStrategy encodingStrategy = new CRAMEncodingStrategy()
+        return new CRAMEncodingStrategy()
                 .setMinimumSingleReferenceSliceSize(1)
                 .setReadsPerSlice(RECORDS_PER_CONTAINER)
                 .setSlicesPerContainer(1);
-        if(baseQualsShareBlockWith != null)
-        {
-            CompressionHeaderEncodingMap encodingMap = new CompressionHeaderEncodingMap(encodingStrategy);
-            encodingMap.putExternalEncoding(DataSeries.QS_QualityScore,
-                    new EncodingDescriptor(EncodingID.EXTERNAL, ITF8.writeUnsignedITF8(baseQualsShareBlockWith.getExternalBlockContentId())),
-                    encodingMap.getBestExternalCompressor(new byte[0], encodingStrategy));
-            encodingStrategy.setCustomCompressionHeaderEncodingMap(encodingMap);
-        }
+    }
 
+    private static CRAMEncodingStrategy baseQualsSharingBlock(DataSeries baseQualsShareBlockWith)
+    {
+        CRAMEncodingStrategy encodingStrategy = pairPerContainer();
+        CompressionHeaderEncodingMap encodingMap = new CompressionHeaderEncodingMap(encodingStrategy);
+        encodingMap.putExternalEncoding(DataSeries.QS_QualityScore,
+                new EncodingDescriptor(EncodingID.EXTERNAL, ITF8.writeUnsignedITF8(baseQualsShareBlockWith.getExternalBlockContentId())),
+                encodingMap.getBestExternalCompressor(new byte[0], encodingStrategy));
+        encodingStrategy.setCustomCompressionHeaderEncodingMap(encodingMap);
+        return encodingStrategy;
+    }
+
+    private File writeCram(CRAMEncodingStrategy encodingStrategy)
+    {
         File cramFile = new File(mTempFolder.getRoot(), "test.cram");
         try
         {
