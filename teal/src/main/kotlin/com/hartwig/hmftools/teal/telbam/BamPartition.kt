@@ -1,5 +1,6 @@
 package com.hartwig.hmftools.teal.telbam
 
+import com.hartwig.hmftools.common.bam.CramContainerSpan
 import com.hartwig.hmftools.common.region.ChrBaseRegion
 import htsjdk.samtools.SAMFileHeader
 import htsjdk.samtools.SAMRecord
@@ -104,7 +105,7 @@ interface BamPartition
 
         override fun forEachRecord(readers: ThreadReaders, filter: (SAMRecord) -> Boolean, action: (SAMRecord) -> Unit)
         {
-            readers.cramReader.readFiltered(span, { record -> record.referenceIndex in refContigIndices && filter(record) }, action)
+            readers.cramReader.readFiltered(span, { record -> record.referenceIndex in refContigIndices && filter(record) }, { action(it) })
         }
     }
 

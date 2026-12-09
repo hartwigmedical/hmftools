@@ -1,6 +1,7 @@
 package com.hartwig.hmftools.teal.telbam
 
 import com.google.common.util.concurrent.ThreadFactoryBuilder
+import com.hartwig.hmftools.common.bam.CramContainerSpan
 import com.hartwig.hmftools.common.region.ChrBaseRegion
 import com.hartwig.hmftools.common.region.PartitionUtils
 import com.hartwig.hmftools.teal.ReadGroup
