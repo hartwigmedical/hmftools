@@ -16,9 +16,8 @@ import java.io.File
 import java.util.*
 import java.util.concurrent.*
 
-// use a blocking queue architecture to process a bam file
-// it creates multiple bam reader worker threads to read the bam file, and a writer thread to
-// drain the output
+// Scans a BAM or CRAM for telomeric fragments. Reader threads run scan tasks in parallel and pass candidate reads
+// to the shared record writer.
 class BamProcessor(val config: TelbamParams)
 {
     private val logger = LogManager.getLogger(javaClass)

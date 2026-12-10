@@ -34,7 +34,7 @@ internal class BamIntervalsTask(
     }
 }
 
-// Query all records which in the given CRAM containers which satisfy the request. Handles mapped and unmapped records.
+// Reads the records in the given CRAM containers that satisfy the request. Handles mapped and unmapped records.
 // Only for CRAM. Optimised for faster CRAM decode.
 internal class CramContainerSpanTask(
     private val containers: List<CramContainer>, private val request: ScanRequest, private val threadReaders: ThreadReaders) : ScanTask

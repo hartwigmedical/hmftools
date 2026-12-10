@@ -8,7 +8,8 @@ import htsjdk.samtools.util.FileExtensions
 import java.io.Closeable
 import java.io.File
 
-// Records that start in the regions, or are unplaced unmapped if requested. The filter must not depend on base quals.
+// Records that start in the regions, or are unplaced unmapped if requested. The filter may see a record twice,
+// first without base quals, so it must not depend on base quals or have side effects.
 data class ScanRequest(
     val regions: List<ChrBaseRegion>,
     val includeUnmapped: Boolean,
