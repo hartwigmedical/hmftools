@@ -68,9 +68,6 @@ public class PhaseGroupBuilder
 
         int taskCount = min(mConfig.Threads, junctionGroupCount);
 
-        if(mConfig.PhaseGroupBuildingSingleThreaded)
-            taskCount = 1; // force to a single thread to improve determinism
-
         // stage one is local phase group building
         Queue<JunctionGroup> junctionGroupQueue = new ConcurrentLinkedQueue<>();
 
@@ -110,6 +107,8 @@ public class PhaseGroupBuilder
         threadTasks = new ArrayList<>();
 
         List<RemoteGroupBuilder> remoteBuilderTasks = Lists.newArrayList();
+
+        taskCount = 1; // force to a single thread to ensure determinism
 
         for(int i = 0; i < taskCount; ++i)
         {
