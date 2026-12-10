@@ -25,7 +25,7 @@ class ParallelBamReader(
 ) : Closeable
 {
     private val threadReaders = ThreadReaders(bamFile, refGenomeFile, validationStringency)
-    private val header: SAMFileHeader
+    val header: SAMFileHeader
     private val isCram: Boolean
     private val craiEntries: List<CRAIEntry> by lazy { readCraiEntries() }
 

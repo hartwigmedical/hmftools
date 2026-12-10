@@ -3,7 +3,7 @@ package com.hartwig.hmftools.teal.telbam
 import com.hartwig.hmftools.common.bam.SamRecordUtils
 import com.hartwig.hmftools.teal.ReadGroup
 import com.hartwig.hmftools.teal.TealUtils.hasTelomericContent
-import com.hartwig.hmftools.teal.TealUtils.openSamReader
+import htsjdk.samtools.SAMFileHeader
 import htsjdk.samtools.SAMFileWriter
 import htsjdk.samtools.SAMFileWriterFactory
 import htsjdk.samtools.SAMRecord
@@ -17,7 +17,7 @@ import tech.tablesaw.api.Table
 import tech.tablesaw.io.csv.CsvWriteOptions
 import java.util.zip.GZIPOutputStream
 
-class BamRecordWriter(config: TelbamParams, private val mIncompleteReadNames: MutableSet<String>)
+class BamRecordWriter(config: TelbamParams, header: SAMFileHeader, private val mIncompleteReadNames: MutableSet<String>)
 {
     private val logger = LogManager.getLogger(javaClass)
     
@@ -200,9 +200,8 @@ class BamRecordWriter(config: TelbamParams, private val mIncompleteReadNames: Mu
 
     init
     {
-        val samReader = openSamReader(config)
         val telbamPath = config.telbamFile
-        mBamFileWriter = SAMFileWriterFactory().makeBAMWriter(samReader.fileHeader, false, java.io.File(telbamPath))
+        mBamFileWriter = SAMFileWriterFactory().makeBAMWriter(header, false, java.io.File(telbamPath))
         mReadDataCsvPath = config.tsvFile
         setReadDataTableColumns()
     }
