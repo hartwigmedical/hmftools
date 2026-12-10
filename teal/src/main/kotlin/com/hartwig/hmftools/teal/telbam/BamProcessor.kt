@@ -6,6 +6,7 @@ import com.hartwig.hmftools.common.region.ChrBaseRegion
 import com.hartwig.hmftools.teal.ReadGroup
 import com.hartwig.hmftools.teal.TealUtils
 import com.hartwig.hmftools.teal.bam.ParallelBamReader
+import com.hartwig.hmftools.teal.bam.RecordProcessor
 import com.hartwig.hmftools.teal.bam.ScanRequest
 import com.hartwig.hmftools.teal.bam.ScanTask
 import htsjdk.samtools.SAMFileHeader
@@ -13,7 +14,6 @@ import htsjdk.samtools.SAMRecord
 import htsjdk.samtools.ValidationStringency
 import org.apache.logging.log4j.LogManager
 import java.io.File
-import java.util.*
 import java.util.concurrent.*
 
 // Scans a BAM or CRAM for telomeric fragments. Reader threads run scan tasks in parallel and pass candidate reads
@@ -22,15 +22,13 @@ class BamProcessor(val config: TelbamParams)
 {
     private val logger = LogManager.getLogger(javaClass)
 
-    private val incompleteReadNames: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
-
     fun processBam()
     {
         logger.info("processing bam: {}", config.bamFile)
 
         val refGenomeFile = config.refGenomeFile?.takeIf { it.isNotEmpty() }?.let(::File)
         ParallelBamReader(File(config.bamFile!!), refGenomeFile, ValidationStringency.SILENT).use { bamReader ->
-            val writer = BamRecordWriter(config, bamReader.header, incompleteReadNames)
+            val writer = BamRecordWriter(config, bamReader.header)
             val executorService = createExecutorService()
             try
             {
@@ -57,10 +55,8 @@ class BamProcessor(val config: TelbamParams)
     private fun scanBam(bamReader: ParallelBamReader, writer: BamRecordWriter, executorService: ExecutorService)
     {
         val contigRegions = contigRegions(bamReader.header)
-        runTasksTillCompletion(executorService, bamReader.createTasks(createScanRequest(contigRegions, true, writer)))
+        runTasksTillCompletion(executorService, bamReader.createTasks(ScanRequest(contigRegions, true, true) { SeedProcessor(writer) }))
         logger.info("initial BAM file processing complete")
-
-        writer.setProcessingMissingReadRegions(true)
 
         // we want to process until no new reads have been accepted
         while (writer.incompleteReadGroups.isNotEmpty())
@@ -70,32 +66,18 @@ class BamProcessor(val config: TelbamParams)
             val readGroups = writer.incompleteReadGroups.values
             val missingReadRegions = missingReadRegions(readGroups)
             val includeUnmapped = readGroups.any { it.isMissingUnmappedMate() }
+            val incompleteReadNames = writer.incompleteReadGroups.keys.toHashSet()
 
             logger.info("processing {} missing read regions", missingReadRegions.size)
 
-            runTasksTillCompletion(executorService, bamReader.createTasks(createScanRequest(missingReadRegions, includeUnmapped, writer)))
+            val request = ScanRequest(missingReadRegions, includeUnmapped, true) { MissingReadProcessor(incompleteReadNames, writer) }
+            runTasksTillCompletion(executorService, bamReader.createTasks(request))
             if (writer.numAcceptedReads == numAcceptedReads)
             {
                 // no change, so we did not find any more reads
                 break
             }
         }
-    }
-
-    private fun createScanRequest(regions: List<ChrBaseRegion>, includeUnmapped: Boolean, writer: BamRecordWriter): ScanRequest
-    {
-        return ScanRequest(regions, includeUnmapped, includeBaseQuals = true, ::isCandidateRead) { read -> processRead(read, writer) }
-    }
-
-    private fun isCandidateRead(read: SAMRecord): Boolean
-    {
-        return (TealUtils.hasTelomericContent(read.readString) || incompleteReadNames.contains(read.readName)) &&
-                !read.hasAttribute(SamRecordUtils.CONSENSUS_READ_ATTRIBUTE)
-    }
-
-    private fun processRead(read: SAMRecord, writer: BamRecordWriter)
-    {
-        writer.processReadRecord(read, TealUtils.hasTelomericContent(read.readString))
     }
 
     // run the bam reader and record writer threads till completion
@@ -128,5 +110,51 @@ class BamProcessor(val config: TelbamParams)
     private fun isIncludedChromosome(chromosome: String): Boolean
     {
         return config.specificChromosomes.isEmpty() || config.specificChromosomes.contains(chromosome)
+    }
+}
+
+// Passes telomeric reads, and later reads in the same task with a telomeric read's name. Reads of a fragment that come
+// earlier, or in other tasks, are found by the missing read passes.
+private class SeedProcessor(private val writer: BamRecordWriter) : RecordProcessor
+{
+    private val seedNames = HashSet<String>()
+    private val passedIsSeed = ArrayDeque<Boolean>()
+
+    override fun filterWithoutBaseQuals(record: SAMRecord): Boolean
+    {
+        if (record.hasAttribute(SamRecordUtils.CONSENSUS_READ_ATTRIBUTE))
+        {
+            return false
+        }
+        val isSeed = TealUtils.hasTelomericContent(record.readString)
+        if (isSeed)
+        {
+            seedNames.add(record.readName)
+        }
+        else if (record.readName !in seedNames)
+        {
+            return false
+        }
+        passedIsSeed.addLast(isSeed)
+        return true
+    }
+
+    override fun consume(record: SAMRecord)
+    {
+        writer.processReadRecord(record, passedIsSeed.removeFirst())
+    }
+}
+
+// Passes the reads of groups that were incomplete when the pass started.
+private class MissingReadProcessor(private val incompleteReadNames: Set<String>, private val writer: BamRecordWriter) : RecordProcessor
+{
+    override fun filterWithoutBaseQuals(record: SAMRecord): Boolean
+    {
+        return record.readName in incompleteReadNames && !record.hasAttribute(SamRecordUtils.CONSENSUS_READ_ATTRIBUTE)
+    }
+
+    override fun consume(record: SAMRecord)
+    {
+        writer.processMissingReadRecord(record)
     }
 }

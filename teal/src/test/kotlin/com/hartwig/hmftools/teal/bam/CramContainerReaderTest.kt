@@ -1,6 +1,7 @@
 package com.hartwig.hmftools.teal.bam
 
 import com.hartwig.hmftools.teal.bam.TestBamFiles.TELOMERIC_BASES
+import com.hartwig.hmftools.teal.bam.TestBamFiles.baseQualsSharingBlock
 import com.hartwig.hmftools.teal.bam.TestBamFiles.containersOf
 import com.hartwig.hmftools.teal.bam.TestBamFiles.mappedRead
 import com.hartwig.hmftools.teal.bam.TestBamFiles.readWithHtsjdk
@@ -12,13 +13,9 @@ import com.hartwig.hmftools.teal.bam.TestBamFiles.writeReference
 import htsjdk.samtools.CRAMCRAIIndexer
 import htsjdk.samtools.SAMRecord
 import htsjdk.samtools.ValidationStringency
-import htsjdk.samtools.cram.io.ITF8
 import htsjdk.samtools.cram.ref.ReferenceSource
-import htsjdk.samtools.cram.structure.CRAMEncodingStrategy
-import htsjdk.samtools.cram.structure.CompressionHeaderEncodingMap
+import htsjdk.samtools.cram.structure.Container
 import htsjdk.samtools.cram.structure.DataSeries
-import htsjdk.samtools.cram.structure.EncodingDescriptor
-import htsjdk.samtools.cram.structure.EncodingID
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import java.io.File
@@ -40,84 +37,35 @@ class CramContainerReaderTest
         unmappedRead("U", false, refBases(1).reversed()))
 
     @Test
-    fun testReadWithoutBaseQuals()
+    fun testDecodeWithoutBaseQuals()
     {
         val cramFile = writeCram(tempFolder.root, records, containersOf(2))
         val expected = readWithHtsjdk(tempFolder.root, cramFile).onEach { it.baseQualities = SAMRecord.NULL_QUALS }
-        assertEquals(toSamStrings(expected), toSamStrings(readAllContainers(cramFile, CramContainerReader::readWithoutBaseQuals)))
+        val decoded = decodeEachContainer(cramFile, CramContainerReader::decodeWithoutBaseQuals).flatMap { it!! }
+        assertEquals(toSamStrings(expected), toSamStrings(decoded))
     }
 
     @Test
-    fun testReadWithoutBaseQualsSharedBlock()
+    fun testDecodeWithoutBaseQualsSharedBlock()
     {
         // base quals share the read name block, so skipping them would corrupt the read names
         val cramFile = writeCram(tempFolder.root, records, baseQualsSharingBlock(DataSeries.RN_ReadName))
-        val expected = readWithHtsjdk(tempFolder.root, cramFile).onEach { it.baseQualities = SAMRecord.NULL_QUALS }
-        assertEquals(toSamStrings(expected), toSamStrings(readAllContainers(cramFile, CramContainerReader::readWithoutBaseQuals)))
+        assertEquals(listOf(null, null, null), decodeEachContainer(cramFile, CramContainerReader::decodeWithoutBaseQuals))
     }
 
     @Test
-    fun testReadFiltered()
-    {
-        // A's non-telomeric mate in the same container passes, B's and U's containers fail without decoding base quals
-        val cramFile = writeCram(tempFolder.root, records, containersOf(2))
-        val recordsSeenWithBaseQuals = ArrayList<String>()
-        val accepted = readTelomericFragments(cramFile, recordsSeenWithBaseQuals)
-
-        assertEquals(toSamStrings(readFragmentWithHtsjdk(cramFile, "A")), toSamStrings(accepted))
-        assertEquals(listOf("A", "A"), recordsSeenWithBaseQuals)
-    }
-
-    @Test
-    fun testReadFilteredSharedBlock()
-    {
-        // base quals can't be skipped, so every container is decoded with them
-        val cramFile = writeCram(tempFolder.root, records, baseQualsSharingBlock(DataSeries.RN_ReadName))
-        val recordsSeenWithBaseQuals = ArrayList<String>()
-        val accepted = readTelomericFragments(cramFile, recordsSeenWithBaseQuals)
-
-        assertEquals(toSamStrings(readFragmentWithHtsjdk(cramFile, "A")), toSamStrings(accepted))
-        assertEquals(listOf("A", "A", "B", "B", "U", "U"), recordsSeenWithBaseQuals)
-    }
-
-    @Test
-    fun testReadFilteredAll()
+    fun testDecode()
     {
         val cramFile = writeCram(tempFolder.root, records, containersOf(2))
-        val expected = readWithHtsjdk(tempFolder.root, cramFile)
-        assertEquals(toSamStrings(expected), toSamStrings(readAllContainers(cramFile) { reader, offset, consumer ->
-            reader.readFiltered(offset, { true }, consumer) }))
+        val decoded = decodeEachContainer(cramFile, CramContainerReader::decode).flatMap { it!! }
+        assertEquals(toSamStrings(readWithHtsjdk(tempFolder.root, cramFile)), toSamStrings(decoded))
     }
 
-    // reads as Teal does: a telomeric read adds its name in the consumer, and a later record with that name then passes the filter
-    private fun readTelomericFragments(cramFile: File, recordsSeenWithBaseQuals: MutableList<String>): List<SAMRecord>
+    private fun decodeEachContainer(cramFile: File, decode: (CramContainerReader, Container) -> List<SAMRecord>?): List<List<SAMRecord>?>
     {
-        val acceptedNames = HashSet<String>()
-        val filter = { record: SAMRecord ->
-            if (record.baseQualities.isNotEmpty())
-            {
-                recordsSeenWithBaseQuals.add(record.readName)
-            }
-            record.readString.contains("TTAGGGTTAGGG") || record.readName in acceptedNames
+        return createReader(cramFile).use { reader ->
+            containerOffsets(cramFile).map { offset -> decode(reader, reader.readContainer(offset)) }
         }
-        return readAllContainers(cramFile) { reader, offset, consumer ->
-            reader.readFiltered(offset, filter) { record -> acceptedNames.add(record.readName); consumer(record) }
-        }
-    }
-
-    private fun readFragmentWithHtsjdk(cramFile: File, readName: String): List<SAMRecord>
-    {
-        return readWithHtsjdk(tempFolder.root, cramFile).filter { it.readName == readName }
-    }
-
-    private fun readAllContainers(
-        cramFile: File, readContainer: (CramContainerReader, Long, (SAMRecord) -> Unit) -> Unit): List<SAMRecord>
-    {
-        val records = ArrayList<SAMRecord>()
-        createReader(cramFile).use { reader ->
-            containerOffsets(cramFile).forEach { offset -> readContainer(reader, offset) { records.add(it) } }
-        }
-        return records
     }
 
     private fun containerOffsets(cramFile: File): List<Long>
@@ -130,17 +78,5 @@ class CramContainerReaderTest
     private fun createReader(cramFile: File): CramContainerReader
     {
         return CramContainerReader(cramFile, ReferenceSource(writeReference(tempFolder.root)), ValidationStringency.STRICT)
-    }
-
-    private fun baseQualsSharingBlock(baseQualsShareBlockWith: DataSeries): CRAMEncodingStrategy
-    {
-        val encodingStrategy = containersOf(2)
-        val encodingMap = CompressionHeaderEncodingMap(encodingStrategy)
-        encodingMap.putExternalEncoding(
-            DataSeries.QS_QualityScore,
-            EncodingDescriptor(EncodingID.EXTERNAL, ITF8.writeUnsignedITF8(baseQualsShareBlockWith.externalBlockContentId)),
-            encodingMap.getBestExternalCompressor(ByteArray(0), encodingStrategy))
-        encodingStrategy.setCustomCompressionHeaderEncodingMap(encodingMap)
-        return encodingStrategy
     }
 }

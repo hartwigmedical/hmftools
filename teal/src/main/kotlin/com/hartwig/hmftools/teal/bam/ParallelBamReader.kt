@@ -8,14 +8,25 @@ import htsjdk.samtools.util.FileExtensions
 import java.io.Closeable
 import java.io.File
 
-// Records that start in the regions, or are unplaced unmapped if requested. The filter may see a record twice,
-// first without base quals, so it must not depend on base quals or have side effects.
+// Records that start in the regions, or are unplaced unmapped if requested.
 data class ScanRequest(
     val regions: List<ChrBaseRegion>,
     val includeUnmapped: Boolean,
     val includeBaseQuals: Boolean,
-    val filterWithoutBaseQuals: (SAMRecord) -> Boolean,
-    val consumer: (SAMRecord) -> Unit)
+    // Called once per BAM reader task. Each task runs on one thread.
+    val createProcessor: () -> RecordProcessor)
+
+// Filters and consumes the records of one BAM reader task. It is created once per task and used only on the task's thread,
+// so it may keep state for its task, such as results the filter passes to the consumer.
+interface RecordProcessor
+{
+    // Called once per requested record, in file order. The record may lack base quals, so the filter must not use them.
+    fun filterWithoutBaseQuals(record: SAMRecord): Boolean
+
+    // Called once per passed record, in the order the filter passed them.
+    // For a CRAM this happens after the whole container is filtered.
+    fun consume(record: SAMRecord)
+}
 
 // Generic, fast BAM/CRAM reader for parallel read.
 // Splits scans of a coordinate-sorted BAM or CRAM into tasks that can run on any threads.
@@ -46,11 +57,11 @@ class ParallelBamReader(
         val optimisedIntervals = QueryInterval.optimizeIntervals(intervals).toList()
         return if (isCram)
         {
-            createCramTasks(craiEntries, bamFile.length(), optimisedIntervals, request, threadReaders)
+            createCramTasks(craiEntries, bamFile.length(), optimisedIntervals, header.sequenceDictionary, request, threadReaders)
         }
         else
         {
-            createBamTasks(optimisedIntervals, request, threadReaders)
+            createBamTasks(optimisedIntervals, header.sequenceDictionary, request, threadReaders)
         }
     }
 

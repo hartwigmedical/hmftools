@@ -8,8 +8,13 @@ import htsjdk.samtools.SAMRecord
 import htsjdk.samtools.SAMSequenceDictionary
 import htsjdk.samtools.SAMSequenceRecord
 import htsjdk.samtools.SamReaderFactory
+import htsjdk.samtools.cram.io.ITF8
 import htsjdk.samtools.cram.ref.ReferenceSource
 import htsjdk.samtools.cram.structure.CRAMEncodingStrategy
+import htsjdk.samtools.cram.structure.CompressionHeaderEncodingMap
+import htsjdk.samtools.cram.structure.DataSeries
+import htsjdk.samtools.cram.structure.EncodingDescriptor
+import htsjdk.samtools.cram.structure.EncodingID
 import htsjdk.samtools.reference.FastaSequenceIndexCreator
 import htsjdk.samtools.seekablestream.SeekableFileStream
 import java.io.File
@@ -71,9 +76,32 @@ object TestBamFiles
         return CRAMEncodingStrategy().setMinimumSingleReferenceSliceSize(1).setReadsPerSlice(recordsPerContainer).setSlicesPerContainer(1)
     }
 
+    // two records per container, with the base quals in the same external block as the given data series
+    fun baseQualsSharingBlock(baseQualsShareBlockWith: DataSeries): CRAMEncodingStrategy
+    {
+        val encodingStrategy = containersOf(2)
+        val encodingMap = CompressionHeaderEncodingMap(encodingStrategy)
+        encodingMap.putExternalEncoding(
+            DataSeries.QS_QualityScore,
+            EncodingDescriptor(EncodingID.EXTERNAL, ITF8.writeUnsignedITF8(baseQualsShareBlockWith.externalBlockContentId)),
+            encodingMap.getBestExternalCompressor(ByteArray(0), encodingStrategy))
+        encodingStrategy.setCustomCompressionHeaderEncodingMap(encodingMap)
+        return encodingStrategy
+    }
+
     fun readWithHtsjdk(directory: File, bamFile: File): List<SAMRecord>
     {
         return SamReaderFactory.makeDefault().referenceSequence(writeReference(directory)).open(bamFile).use { reader -> reader.toList() }
+    }
+
+    fun processorOf(filterWithoutBaseQuals: (SAMRecord) -> Boolean, consumer: (SAMRecord) -> Unit): RecordProcessor
+    {
+        return object : RecordProcessor
+        {
+            override fun filterWithoutBaseQuals(record: SAMRecord) = filterWithoutBaseQuals(record)
+
+            override fun consume(record: SAMRecord) = consumer(record)
+        }
     }
 
     fun toSamStrings(records: List<SAMRecord>): List<String> = records.map { it.samString }

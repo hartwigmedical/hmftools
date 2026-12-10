@@ -21,6 +21,7 @@ import java.io.Closeable
 import java.io.File
 import java.nio.ByteBuffer
 
+// Reads and decodes single CRAM containers by file offset.
 internal class CramContainerReader(
     cramFile: File,
     referenceSource: CRAMReferenceSource,
@@ -33,54 +34,31 @@ internal class CramContainerReader(
     private val referenceRegion = CRAMReferenceRegion(referenceSource, header.sequenceDictionary)
     private val compressorCache = CompressorCache()
 
-    // Decodes without base quals and filters. If any record passed, decodes again with base quals and consumes those that pass.
-    fun readFiltered(containerOffset: Long, filterWithoutBaseQuals: (SAMRecord) -> Boolean, consumer: (SAMRecord) -> Unit)
-    {
-        val container = readContainer(containerOffset)
-        val recordsWithoutBaseQuals = decodeWithoutBaseQuals(container)
-        if (recordsWithoutBaseQuals == null || recordsWithoutBaseQuals.any(filterWithoutBaseQuals))
-        {
-            for (record in decode(container))
-            {
-                if (filterWithoutBaseQuals(record))
-                {
-                    consumer(record)
-                }
-            }
-        }
-    }
-
-    fun readWithoutBaseQuals(containerOffset: Long, consumer: (SAMRecord) -> Unit)
-    {
-        val container = readContainer(containerOffset)
-        val records = decodeWithoutBaseQuals(container)
-            ?: decode(container).onEach { record -> record.baseQualities = SAMRecord.NULL_QUALS }
-        records.forEach(consumer)
-    }
-
-    override fun close()
-    {
-        stream.close()
-    }
-
-    private fun readContainer(offset: Long): Container
+    fun readContainer(offset: Long): Container
     {
         stream.seek(offset)
         return Container(version, stream, offset)
     }
 
-    private fun decode(container: Container): List<SAMRecord>
+    // Decodes the container faster by leaving the base quals empty. Returns null if the base quals can't be skipped safely.
+    fun decodeWithoutBaseQuals(container: Container): List<SAMRecord>?
     {
-        return container.getSAMRecords(validationStringency, referenceRegion, compressorCache, header)
-    }
-
-    private fun decodeWithoutBaseQuals(container: Container): List<SAMRecord>?
-    {
+        // If the base quals aren't in their own block, then can't safely decode without them.
         val baseQualBlocks = getBaseQualBlocks(container) ?: return null
         val skipBaseQualCache = SkipBaseQualCompressorCache(compressorCache, baseQualBlocks)
         val records = container.getSAMRecords(validationStringency, referenceRegion, skipBaseQualCache, header)
         records.forEach { record -> record.baseQualities = SAMRecord.NULL_QUALS }
         return records
+    }
+
+    fun decode(container: Container): List<SAMRecord>
+    {
+        return container.getSAMRecords(validationStringency, referenceRegion, compressorCache, header)
+    }
+
+    override fun close()
+    {
+        stream.close()
     }
 
     private class SkipBaseQualCompressorCache(

@@ -1,72 +1,173 @@
 package com.hartwig.hmftools.teal.bam
 
+import com.hartwig.hmftools.common.perf.PerformanceCounter.secondsSinceNow
 import htsjdk.samtools.QueryInterval
 import htsjdk.samtools.SAMRecord
+import org.apache.logging.log4j.LogManager
 
 // Thread task which reads a section of a BAM/CRAM.
-sealed interface ScanTask : Runnable
-
-// Query the fully unmapped record block.
-internal class BamUnmappedTask(private val request: ScanRequest, private val threadReaders: ThreadReaders) : ScanTask
+sealed class ScanTask(
+    private val description: String,
+    protected val request: ScanRequest
+) : Runnable
 {
-    override fun run()
+    final override fun run()
     {
-        threadReaders.get().samReader.queryUnmapped().use { records ->
-            records.forEach { record -> consumeIfPassed(record, request) }
+        val startTimeMs = System.currentTimeMillis()
+        val counts = RecordCounts()
+        read(request.createProcessor(), counts)
+        // Logging these numbers are particularly helpful for performance debugging.
+        logger.debug(
+            "BAM reader task({}) decoded({}) requested({}) consumed({}) in {}s",
+            description, counts.decoded, counts.requested, counts.consumed, String.format("%.1f", secondsSinceNow(startTimeMs)))
+    }
+
+    internal abstract fun read(processor: RecordProcessor, counts: RecordCounts)
+
+    protected abstract fun isRequested(record: SAMRecord): Boolean
+
+    // Determines if the record should go to the consumer function. Also counts the records.
+    internal fun shouldConsume(record: SAMRecord, processor: RecordProcessor, counts: RecordCounts): Boolean
+    {
+        ++counts.decoded
+        if (!isRequested(record))
+        {
+            return false
         }
+        ++counts.requested
+        if (!processor.filterWithoutBaseQuals(record))
+        {
+            return false
+        }
+        ++counts.consumed
+        return true
+    }
+
+    protected fun consume(record: SAMRecord, processor: RecordProcessor)
+    {
+        if (!request.includeBaseQuals)
+        {
+            // Null the base quals to ensure consistency with the CRAM code path.
+            record.baseQualities = SAMRecord.NULL_QUALS
+        }
+        processor.consume(record)
+    }
+
+    companion object
+    {
+        private val logger = LogManager.getLogger(ScanTask::class.java)
     }
 }
 
-// Query all records which start in the given genomic regions.
-internal class BamIntervalsTask(
-    private val intervals: List<QueryInterval>, private val request: ScanRequest, private val threadReaders: ThreadReaders) : ScanTask
+// Counts one task's records at each stage.
+internal data class RecordCounts(
+    // Records the task read from file.
+    var decoded: Long = 0,
+    // Records that were requested by the caller (regions and/or unmapped).
+    var requested: Long = 0,
+    // Records that passed the filter and went to the consumer function.
+    var consumed: Long = 0
+)
+
+// Query the fully unmapped record block.
+internal class BamUnmappedTask(
+    description: String,
+    request: ScanRequest,
+    private val threadReaders: ThreadReaders
+) :
+    ScanTask(description, request)
 {
-    override fun run()
+    override fun read(processor: RecordProcessor, counts: RecordCounts)
     {
-        threadReaders.get().samReader.queryOverlapping(intervals.toTypedArray()).use { records ->
+        threadReaders.get().samReader.queryUnmapped().use { records ->
             records.forEach { record ->
-                if (isStartInIntervals(record, intervals))
+                if (shouldConsume(record, processor, counts))
                 {
-                    consumeIfPassed(record, request)
+                    consume(record, processor)
                 }
             }
         }
     }
+
+    override fun isRequested(record: SAMRecord): Boolean = true
+}
+
+// Query all records which start in the given genomic regions.
+internal class BamIntervalsTask(
+    private val intervals: List<QueryInterval>,
+    description: String,
+    request: ScanRequest,
+    private val threadReaders: ThreadReaders
+) :
+    ScanTask(description, request)
+{
+    override fun read(processor: RecordProcessor, counts: RecordCounts)
+    {
+        threadReaders.get().samReader.queryOverlapping(intervals.toTypedArray()).use { records ->
+            records.forEach { record ->
+                if (shouldConsume(record, processor, counts))
+                {
+                    consume(record, processor)
+                }
+            }
+        }
+    }
+
+    override fun isRequested(record: SAMRecord): Boolean = isStartInIntervals(record, intervals)
 }
 
 // Reads the records in the given CRAM containers that satisfy the request. Handles mapped and unmapped records.
 // Only for CRAM. Optimised for faster CRAM decode.
 internal class CramContainerSpanTask(
-    private val containers: List<CramContainer>, private val request: ScanRequest, private val threadReaders: ThreadReaders) : ScanTask
+    private val containers: List<CramContainer>,
+    description: String,
+    request: ScanRequest,
+    private val threadReaders: ThreadReaders
+) :
+    ScanTask(description, request)
 {
-    override fun run()
+    private val intervals = containers.flatMap { it.intervals }.distinct().sorted()
+
+    override fun read(processor: RecordProcessor, counts: RecordCounts)
     {
         val cramReader = threadReaders.get().cramReader
-        for (container in containers)
+        for (cramContainer in containers)
         {
-            val filter = { record: SAMRecord -> isRecordSelected(record, container) && request.filterWithoutBaseQuals(record) }
-            if (request.includeBaseQuals)
+            val container = cramReader.readContainer(cramContainer.offset)
+            val recordsWithoutBaseQuals = cramReader.decodeWithoutBaseQuals(container)
+            val records = recordsWithoutBaseQuals ?: cramReader.decode(container)
+            val consumeIndices = records.indices.filter { i -> shouldConsume(records[i], processor, counts) }
+            if (consumeIndices.isEmpty())
             {
-                cramReader.readFiltered(container.offset, filter, request.consumer)
+                continue
             }
-            else
+
+            // only containers with records to consume are decoded again with base quals
+            val outputRecords =if (request.includeBaseQuals && recordsWithoutBaseQuals != null) cramReader.decode(container) else records
+            for (i in consumeIndices)
             {
-                cramReader.readWithoutBaseQuals(container.offset) { record -> if (filter(record)) request.consumer(record) }
+                check(outputRecords[i].readName == records[i].readName) { "CRAM container decodes differ at offset ${cramContainer.offset}" }
+                consume(outputRecords[i], processor)
             }
         }
     }
 
-    private fun isRecordSelected(record: SAMRecord, container: CramContainer): Boolean
+    override fun isRequested(record: SAMRecord): Boolean
     {
         return if (record.referenceIndex == SAMRecord.NO_ALIGNMENT_REFERENCE_INDEX)
             request.includeUnmapped
         else
-            isStartInIntervals(record, container.intervals)
+            isStartInIntervals(record, intervals)
     }
 }
 
-internal data class CramContainer(val offset: Long, val endOffset: Long, val intervals: List<QueryInterval>)
+internal data class CramContainer(
+    val offset: Long,
+    val endOffset: Long,
+    val intervals: List<QueryInterval>
+)
 
+// The intervals must be sorted and must not overlap.
 internal fun isStartInIntervals(record: SAMRecord, intervals: List<QueryInterval>): Boolean
 {
     val referenceIndex = record.referenceIndex
@@ -81,17 +182,4 @@ internal fun isStartInIntervals(record: SAMRecord, intervals: List<QueryInterval
         }
     }
     return index >= 0
-}
-
-private fun consumeIfPassed(record: SAMRecord, request: ScanRequest)
-{
-    if (request.filterWithoutBaseQuals(record))
-    {
-        if (!request.includeBaseQuals)
-        {
-            // Null the base quals to ensure consistency with the CRAM code path.
-            record.baseQualities = SAMRecord.NULL_QUALS
-        }
-        request.consumer(record)
-    }
 }

@@ -3,6 +3,7 @@ package com.hartwig.hmftools.teal.bam
 import com.hartwig.hmftools.common.region.ChrBaseRegion
 import com.hartwig.hmftools.teal.bam.TestBamFiles.containersOf
 import com.hartwig.hmftools.teal.bam.TestBamFiles.mappedRead
+import com.hartwig.hmftools.teal.bam.TestBamFiles.processorOf
 import com.hartwig.hmftools.teal.bam.TestBamFiles.readWithHtsjdk
 import com.hartwig.hmftools.teal.bam.TestBamFiles.refBases
 import com.hartwig.hmftools.teal.bam.TestBamFiles.toSortedSamStrings
@@ -14,6 +15,7 @@ import htsjdk.samtools.QueryInterval
 import htsjdk.samtools.SAMFormatException
 import htsjdk.samtools.SAMRecord
 import htsjdk.samtools.ValidationStringency
+import htsjdk.samtools.cram.CRAIEntry
 import htsjdk.samtools.cram.structure.CRAMEncodingStrategy
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
@@ -132,6 +134,28 @@ class ParallelBamReaderTest
         assertEquals(expected, groupNearbyContainers(containers, 100, 1000))
     }
 
+    @Test
+    fun testDescribeTask()
+    {
+        // shows the first and last bases of the intervals, without the gaps between them
+        val dictionary = TestBamFiles.HEADER.sequenceDictionary
+        val contig1Intervals = listOf(QueryInterval(0, 100, 200), QueryInterval(0, 1500, 2000))
+        assertEquals("1:100-2,000", describeTask(contig1Intervals, false, dictionary))
+        assertEquals("1:100-2:50", describeTask(listOf(QueryInterval(0, 100, 200), QueryInterval(1, 10, 50)), false, dictionary))
+        assertEquals("unmapped", describeTask(listOf(), true, dictionary))
+        assertEquals("1:100-2,000 and unmapped", describeTask(contig1Intervals, true, dictionary))
+    }
+
+    @Test
+    fun testDescribeCramSpan()
+    {
+        // shows the bases the containers hold, from the first entry's start to the last entry's end
+        val dictionary = TestBamFiles.HEADER.sequenceDictionary
+        val entries = listOf(craiEntry(0, 100, 101), craiEntry(1, 10, 41), craiEntry(SAMRecord.NO_ALIGNMENT_REFERENCE_INDEX, 0, 0))
+        assertEquals("1:100-2:50 and unmapped", describeCramSpan(entries, true, dictionary))
+        assertEquals("1:100-2:50", describeCramSpan(entries, false, dictionary))
+    }
+
     private fun writeAllFormats(): List<File>
     {
         val bamFile = writeBam(tempFolder.root, records)
@@ -146,12 +170,15 @@ class ParallelBamReaderTest
         filterWithoutBaseQuals: (SAMRecord) -> Boolean): List<SAMRecord>
     {
         val scanned = ArrayList<SAMRecord>()
-        val request = ScanRequest(regions, includeUnmapped, includeBaseQuals, filterWithoutBaseQuals) { scanned.add(it) }
+        val request = ScanRequest(regions, includeUnmapped, includeBaseQuals) { processorOf(filterWithoutBaseQuals) { scanned.add(it) } }
         ParallelBamReader(bamFile, writeReference(tempFolder.root), ValidationStringency.STRICT).use { reader -> reader.createTasks(request).forEach { it.run() } }
         return scanned
     }
 
     private fun container(offset: Long, endOffset: Long) = CramContainer(offset, endOffset, listOf())
+
+    private fun craiEntry(sequenceId: Int, alignmentStart: Int, alignmentSpan: Int) =
+        CRAIEntry(sequenceId, alignmentStart, alignmentSpan, 0, 0, 0)
 
     private fun startsAt(record: SAMRecord, contig: String, vararg starts: Int): Boolean
     {
