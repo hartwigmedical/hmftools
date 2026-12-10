@@ -67,10 +67,10 @@ public class SigIndelLoader
 
             if(bucketIndex == null)
             {
-                SIG_LOGGER.error("sample({}) invalid bucketName({}) from ref({}) alt({})",
+                SIG_LOGGER.debug("sample({}) invalid bucketName({}) from ref({}) alt({})",
                         sampleId, bucketName, variant.Variant.ref(), variant.Variant.alt());
 
-                return;
+                continue;
             }
 
             ++sampleCounts[bucketIndex][sampleIndex];
