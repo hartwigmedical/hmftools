@@ -1,9 +1,16 @@
 package com.hartwig.hmftools.tars.liftback.emit;
 
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.ALIGNMENT_SCORE_ATTRIBUTE;
+import static com.hartwig.hmftools.common.bam.SamRecordUtils.MATE_CIGAR_ATTRIBUTE;
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.MISMATCHES_AND_DELETIONS_ATTRIBUTE;
+import static com.hartwig.hmftools.common.bam.SamRecordUtils.NO_CHROMOSOME_INDEX;
+import static com.hartwig.hmftools.common.bam.SamRecordUtils.NO_CHROMOSOME_NAME;
+import static com.hartwig.hmftools.common.bam.SamRecordUtils.NO_CIGAR;
+import static com.hartwig.hmftools.common.bam.SamRecordUtils.NO_POSITION;
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.NUM_MUTATONS_ATTRIBUTE;
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.SUPPLEMENTARY_ATTRIBUTE;
+import static com.hartwig.hmftools.common.bam.SamRecordUtils.UNMAPP_COORDS_DELIM;
+import static com.hartwig.hmftools.common.bam.SamRecordUtils.UNMAP_ATTRIBUTE;
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.XA_ATTRIBUTE;
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.XS_ATTRIBUTE;
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.getRequiredSamTag;
@@ -64,26 +71,24 @@ public final class BamRecordEmitter
 
     public void emit(final List<LiftedRecord> firstLifted, final List<LiftedRecord> secondLifted, final Consumer<SAMRecord> consumer)
     {
-        List<LiftedRecord> firstFinal = finaliseRecords(firstLifted);
-        List<LiftedRecord> secondFinal = finaliseRecords(secondLifted);
+        List<LiftedRecord> firstRecords = checkUnmapRecords(firstLifted);
+        List<LiftedRecord> secondRecords = checkUnmapRecords(secondLifted);
 
-        LiftedMatePair matePair = new LiftedMatePair(
-                firstFinal.isEmpty() ? null : firstFinal.get(0), secondFinal.isEmpty() ? null : secondFinal.get(0));
-        emitMate(firstFinal, matePair, consumer);
-        emitMate(secondFinal, matePair, consumer);
+        emitRead(firstRecords, secondRecords.isEmpty() ? null : secondRecords.get(0), consumer);
+        emitRead(secondRecords, firstRecords.isEmpty() ? null : firstRecords.get(0), consumer);
     }
 
-    private List<LiftedRecord> finaliseRecords(final List<LiftedRecord> liftedRecords)
+    private List<LiftedRecord> checkUnmapRecords(final List<LiftedRecord> liftedRecords)
     {
-        List<LiftedRecord> finalRecords = new ArrayList<>(liftedRecords.size());
+        List<LiftedRecord> records = new ArrayList<>(liftedRecords.size());
         for(LiftedRecord lifted : liftedRecords)
         {
-            finalRecords.add(finaliseRecord(lifted));
+            records.add(checkUnmapRecord(lifted));
         }
-        return finalRecords;
+        return records;
     }
 
-    private LiftedRecord finaliseRecord(final LiftedRecord lifted)
+    private LiftedRecord checkUnmapRecord(final LiftedRecord lifted)
     {
         SAMRecord record = lifted.record();
         boolean isPrimary = !record.getSupplementaryAlignmentFlag();
@@ -179,7 +184,8 @@ public final class BamRecordEmitter
         return strand != null ? lifted.withChosenAlignment(lifted.chosenAlignment().withTranscriptStrand(strand)) : lifted;
     }
 
-    private static void emitMate(final List<LiftedRecord> liftedRecords, final LiftedMatePair matePair, final Consumer<SAMRecord> consumer)
+    private static void emitRead(
+            final List<LiftedRecord> liftedRecords, @Nullable final LiftedRecord mate, final Consumer<SAMRecord> consumer)
     {
         if(liftedRecords.isEmpty())
         {
@@ -202,7 +208,7 @@ public final class BamRecordEmitter
         {
             if(willEmit[i])
             {
-                writeRecord(liftedRecords, willEmit, i, matePair, consumer);
+                writeRecord(liftedRecords, willEmit, i, mate, consumer);
             }
         }
     }
@@ -236,7 +242,7 @@ public final class BamRecordEmitter
         {
             if(!record.getReadUnmappedFlag())
             {
-                LiftedMatePair.unmapRead(record);
+                unmapRead(record);
             }
             return;
         }
@@ -275,6 +281,30 @@ public final class BamRecordEmitter
         }
     }
 
+    static void unmapRead(final SAMRecord record)
+    {
+        String chromosome = record.getReferenceName().replaceAll(UNMAPP_COORDS_DELIM, "");
+        record.setAttribute(UNMAP_ATTRIBUTE, chromosome + UNMAPP_COORDS_DELIM + record.getAlignmentStart());
+        record.setReadUnmappedFlag(true);
+        record.setMappingQuality(0);
+        record.setProperPairFlag(false);
+        record.setInferredInsertSize(0);
+        record.setCigarString(NO_CIGAR);
+        record.setAttribute(SUPPLEMENTARY_ATTRIBUTE, null);
+
+        if(!record.getReadPairedFlag())
+        {
+            clearReadCoordinates(record);
+        }
+    }
+
+    private static void clearReadCoordinates(final SAMRecord record)
+    {
+        record.setAlignmentStart(NO_POSITION);
+        record.setReferenceIndex(NO_CHROMOSOME_INDEX);
+        record.setReferenceName(NO_CHROMOSOME_NAME);
+    }
+
     @Nullable
     public static String xaTag(final LiftedRecord lifted)
     {
@@ -296,14 +326,14 @@ public final class BamRecordEmitter
 
     private static void writeRecord(
             final List<LiftedRecord> liftedRecords, final boolean[] willEmit, final int recordIndex,
-            final LiftedMatePair matePair, final Consumer<SAMRecord> consumer)
+            @Nullable final LiftedRecord mate, final Consumer<SAMRecord> consumer)
     {
         SAMRecord record = liftedRecords.get(recordIndex).record();
         if(!record.getReadUnmappedFlag())
         {
             record.setAttribute(SUPPLEMENTARY_ATTRIBUTE, buildSaTag(liftedRecords, willEmit, recordIndex));
         }
-        matePair.patchMateFields(record);
+        patchMateFields(record, mate);
         consumer.accept(record);
     }
 
@@ -319,5 +349,88 @@ public final class BamRecordEmitter
             }
         }
         return alignments.isEmpty() ? null : SupplementaryReadData.alignmentsToSamTag(alignments);
+    }
+
+    static void patchMateFields(final SAMRecord record, @Nullable final LiftedRecord mate)
+    {
+        if(!record.getReadPairedFlag())
+        {
+            return;
+        }
+
+        if(mate == null)
+        {
+            throw new IllegalStateException(String.format("read %s: paired read has no mate in its group", record.getReadName()));
+        }
+
+        if(!mate.hasPlacement())
+        {
+            applyUnmappedMate(record);
+            return;
+        }
+
+        applyMappedMate(record, mate);
+    }
+
+    private static void applyUnmappedMate(final SAMRecord record)
+    {
+        record.setMateUnmappedFlag(true);
+        record.setProperPairFlag(false);
+        record.setInferredInsertSize(0);
+        record.setAttribute(MATE_CIGAR_ATTRIBUTE, null);
+
+        if(record.getReadUnmappedFlag())
+        {
+            clearReadCoordinates(record);
+            clearMateCoordinates(record);
+        }
+        else
+        {
+            record.setMateReferenceName(record.getReferenceName());
+            record.setMateAlignmentStart(record.getAlignmentStart());
+        }
+    }
+
+    private static void clearMateCoordinates(final SAMRecord record)
+    {
+        record.setMateAlignmentStart(NO_POSITION);
+        record.setMateReferenceIndex(NO_CHROMOSOME_INDEX);
+        record.setMateReferenceName(NO_CHROMOSOME_NAME);
+    }
+
+    private static void applyMappedMate(final SAMRecord record, final LiftedRecord mate)
+    {
+        record.setMateUnmappedFlag(false);
+        record.setMateReferenceName(mate.chosenChromosome());
+        record.setMateAlignmentStart(mate.chosenPos());
+        record.setMateNegativeStrandFlag(mate.negativeStrand());
+        record.setAttribute(MATE_CIGAR_ATTRIBUTE, mate.chosenCigar());
+
+        if(record.getReadUnmappedFlag())
+        {
+            record.setReferenceName(mate.chosenChromosome());
+            record.setAlignmentStart(mate.chosenPos());
+            record.setInferredInsertSize(0);
+            record.setProperPairFlag(false);
+            return;
+        }
+
+        if(!record.getReferenceName().equals(mate.chosenChromosome()))
+        {
+            record.setInferredInsertSize(0);
+            record.setProperPairFlag(false);
+            return;
+        }
+
+        record.setInferredInsertSize(computeInferredInsertSize(record, mate));
+    }
+
+    private static int computeInferredInsertSize(final SAMRecord record, final LiftedRecord mate)
+    {
+        int readFivePrime = record.getReadNegativeStrandFlag() ? record.getAlignmentEnd() : record.getAlignmentStart();
+        int mateFivePrime = mate.negativeStrand() ? mate.chosenAlignment().alignedEnd() : mate.chosenPos();
+
+        int adjustment = mateFivePrime >= readFivePrime ? 1 : -1;
+        return mateFivePrime - readFivePrime + adjustment;
     }
 }

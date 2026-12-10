@@ -406,7 +406,7 @@ public class LiftBackPipelineTest
             return this;
         }
 
-        // mate cross-pointer, set by LiftedMatePair.patchMateFields against the mate's lifted primary.
+        // mate cross-pointer, set by BamRecordEmitter.patchMateFields against the mate's lifted primary.
         public EmittedRecords assertMate(final String readName, final ReadRole role, final String mateChrom, final int matePos)
         {
             SAMRecord record = record(readName, role);
