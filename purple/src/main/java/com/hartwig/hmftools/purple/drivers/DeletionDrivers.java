@@ -89,6 +89,10 @@ public class DeletionDrivers
             DriverType driverType = DriverType.UNKNOWN;
             ReportedStatus reportedStatus = ReportedStatus.NONE;
 
+            // deletion-type impacts are assessed in order of priority: DEL, then HET_DEL then LOH
+            // but if a lower priority event is reportable and a higher one isn't, then the reportable one is written to the
+            // catalog and gene copy number record
+
             if(geneCopyNumber.minCopyNumber() < MAX_COPY_NUMBER_DEL)
             {
                 driverType = DEL;
@@ -105,10 +109,23 @@ public class DeletionDrivers
                 }
             }
 
-            if(driverType == UNKNOWN && geneCopyNumber.MinMinorAlleleCopyNumber < LOH_MINOR_ALLEL_CN)
+            if(geneCopyNumber.MinMinorAlleleCopyNumber < LOH_MINOR_ALLEL_CN)
             {
-                driverType = LOH;
-                reportedStatus = driverGene.reportLoh() ? ReportedStatus.REPORTED : ReportedStatus.NOT_REPORTED;
+                if(driverType == UNKNOWN)
+                    driverType = LOH;
+
+                if(driverGene.reportLoh())
+                {
+                    if(reportedStatus != ReportedStatus.REPORTED)
+                    {
+                        reportedStatus = ReportedStatus.REPORTED;
+                        driverType = LOH;
+                    }
+                }
+                else if(reportedStatus == ReportedStatus.NONE)
+                {
+                    reportedStatus = ReportedStatus.NOT_REPORTED;
+                }
             }
 
             if(driverType == UNKNOWN)
