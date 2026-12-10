@@ -61,9 +61,5 @@ public class TranscriptContigBuilder
             List<BaseRegion> exonSpans,
             String sequence)
     {
-        public TranscriptContigResult
-        {
-            exonSpans = List.copyOf(exonSpans);
-        }
     }
 }

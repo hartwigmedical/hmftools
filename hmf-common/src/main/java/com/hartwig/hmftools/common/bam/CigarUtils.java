@@ -153,7 +153,8 @@ public final class CigarUtils
 
     public static int leftSoftClipLength(final Cigar cigar)
     {
-        return cigar.isEmpty() ? 0 : leftSoftClipLength(cigar.getCigarElements());
+        CigarElement firstElement = cigar.getFirstCigarElement();
+        return (firstElement != null && firstElement.getOperator() == S) ? firstElement.getLength() : 0;
     }
 
     public static int leftSoftClipLength(final List<CigarElement> elements)
@@ -168,7 +169,8 @@ public final class CigarUtils
 
     public static int rightSoftClipLength(final Cigar cigar)
     {
-        return cigar.isEmpty() ? 0 : rightSoftClipLength(cigar.getCigarElements());
+        CigarElement lastElement = cigar.getLastCigarElement();
+        return (lastElement != null && lastElement.getOperator() == S) ? lastElement.getLength() : 0;
     }
 
     public static int leftHardClipLength(final Cigar cigar)
@@ -612,15 +614,11 @@ public final class CigarUtils
         return merged;
     }
 
-    public static boolean isMatchOrEqualOp(final CigarOperator op)
+    // e.g. 5S30M10I4M6S -> 30 left, 4 right; 5S2I30M -> 0 left
+    public static int matchLengthAdjacentToSoftClip(final List<CigarElement> elements, final boolean isLeft)
     {
-        return op == CigarOperator.M || op == CigarOperator.EQ;
-    }
-
-    public static int terminalMatchedRun(final List<CigarElement> elements, final boolean fromEnd)
-    {
-        int start = fromEnd ? elements.size() - 1 : 0;
-        int step = fromEnd ? -1 : 1;
+        int start = isLeft ? 0 : elements.size() - 1;
+        int step = isLeft ? 1 : -1;
         for(int i = start; i >= 0 && i < elements.size(); i += step)
         {
             CigarOperator op = elements.get(i).getOperator();
@@ -637,13 +635,13 @@ public final class CigarUtils
         return 0;
     }
 
-    public static boolean indelAdjacentToTerminalSoftClip(final List<CigarElement> elements, final boolean leadingSide)
+    public static boolean indelAdjacentToSoftClip(final List<CigarElement> elements, final boolean isLeft)
     {
         if(elements.size() < 2)
         {
             return false;
         }
-        if(leadingSide)
+        if(isLeft)
         {
             if(elements.get(0).getOperator() != CigarOperator.S)
             {
@@ -652,110 +650,15 @@ public final class CigarUtils
             CigarOperator next = elements.get(1).getOperator();
             return next == CigarOperator.I || next == CigarOperator.D;
         }
-
-        int last = elements.size() - 1;
-        if(elements.get(last).getOperator() != CigarOperator.S)
+        else
         {
-            return false;
-        }
-        CigarOperator previous = elements.get(last - 1).getOperator();
-        return previous == CigarOperator.I || previous == CigarOperator.D;
-    }
-
-    @Nullable
-    public static Cigar clampLeadingReferenceToSoftClip(final Cigar cigar, final int overhang)
-    {
-        List<CigarElement> elements = cigar.getCigarElements();
-        int existingLeadingSoftClip = leftSoftClipLength(cigar);
-        int index = existingLeadingSoftClip > 0 ? 1 : 0;
-
-        int remainingOverhang = overhang;
-        int clippedReadBases = 0;
-        List<CigarElement> tail = null;
-
-        while(index < elements.size())
-        {
-            CigarElement element = elements.get(index);
-            CigarOperator op = element.getOperator();
-
-            if(!op.consumesReferenceBases())
+            int last = elements.size() - 1;
+            if(elements.get(last).getOperator() != CigarOperator.S)
             {
-                if(op.consumesReadBases())
-                {
-                    clippedReadBases += element.getLength();
-                }
-                ++index;
-                continue;
+                return false;
             }
-
-            if(element.getLength() <= remainingOverhang)
-            {
-                remainingOverhang -= element.getLength();
-                if(op.consumesReadBases())
-                {
-                    clippedReadBases += element.getLength();
-                }
-                ++index;
-
-                if(remainingOverhang == 0)
-                {
-                    tail = new ArrayList<>(elements.subList(index, elements.size()));
-                    break;
-                }
-                continue;
-            }
-
-            if(op.consumesReadBases())
-            {
-                clippedReadBases += remainingOverhang;
-            }
-
-            tail = new ArrayList<>();
-            tail.add(new CigarElement(element.getLength() - remainingOverhang, op));
-            tail.addAll(elements.subList(index + 1, elements.size()));
-            remainingOverhang = 0;
-            break;
+            CigarOperator previous = elements.get(last - 1).getOperator();
+            return previous == CigarOperator.I || previous == CigarOperator.D;
         }
-
-        if(remainingOverhang > 0)
-        {
-            return null;
-        }
-
-        while(!tail.isEmpty() && (tail.get(0).getOperator() == CigarOperator.I || tail.get(0).getOperator() == CigarOperator.D))
-        {
-            CigarElement edgeIndel = tail.remove(0);
-            if(edgeIndel.getOperator() == CigarOperator.I)
-            {
-                clippedReadBases += edgeIndel.getLength();
-            }
-        }
-
-        if(tail.isEmpty() || tail.get(0).getOperator() != CigarOperator.M)
-        {
-            return null;
-        }
-
-        List<CigarElement> out = new ArrayList<>(tail.size() + 1);
-        out.add(new CigarElement(existingLeadingSoftClip + clippedReadBases, CigarOperator.S));
-        out.addAll(tail);
-        return new Cigar(out);
-    }
-
-    @Nullable
-    public static Cigar clampTrailingReferenceToSoftClip(final Cigar cigar, final int overhang)
-    {
-        List<CigarElement> reversed = new ArrayList<>(cigar.getCigarElements());
-        Collections.reverse(reversed);
-
-        Cigar clamped = clampLeadingReferenceToSoftClip(new Cigar(reversed), overhang);
-        if(clamped == null)
-        {
-            return null;
-        }
-
-        List<CigarElement> out = new ArrayList<>(clamped.getCigarElements());
-        Collections.reverse(out);
-        return new Cigar(out);
     }
 }

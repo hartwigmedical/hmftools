@@ -1,7 +1,7 @@
 package com.hartwig.hmftools.tars.liftback.merge;
 
-import static com.hartwig.hmftools.common.bam.CigarUtils.indelAdjacentToTerminalSoftClip;
-import static com.hartwig.hmftools.common.bam.CigarUtils.terminalMatchedRun;
+import static com.hartwig.hmftools.common.bam.CigarUtils.indelAdjacentToSoftClip;
+import static com.hartwig.hmftools.common.bam.CigarUtils.matchLengthAdjacentToSoftClip;
 import static com.hartwig.hmftools.tars.common.TarsConstants.SUPP_MERGE_MAX_OVERLAP_BASES;
 
 import java.util.ArrayList;
@@ -216,8 +216,8 @@ public class SupplementaryMerger
 
     private boolean canJoin(final Side up, final Side down, final int overlap, final int intronLength)
     {
-        return !indelAdjacentToTerminalSoftClip(up.cigar(), false)
-                && !indelAdjacentToTerminalSoftClip(down.cigar(), true)
+        return !indelAdjacentToSoftClip(up.cigar(), false)
+                && !indelAdjacentToSoftClip(down.cigar(), true)
                 && overlap >= 0
                 && overlap <= SUPP_MERGE_MAX_OVERLAP_BASES
                 && down.start() > up.referenceEnd()
@@ -332,10 +332,6 @@ public class SupplementaryMerger
 
     private record ClampedSupp(int start, List<CigarElement> cigar)
     {
-        private ClampedSupp
-        {
-            cigar = List.copyOf(cigar);
-        }
     }
 
     private record Side(
@@ -343,17 +339,12 @@ public class SupplementaryMerger
             int leadingSoftClip, int trailingSoftClip,
             int leadingMatch, int trailingMatch, int referenceEnd)
     {
-        private Side
-        {
-            cigar = List.copyOf(cigar);
-        }
-
         static Side of(final int start, final List<CigarElement> cigar)
         {
             return new Side(
                     start, cigar,
                     CigarUtils.leftSoftClipLength(cigar), CigarUtils.rightSoftClipLength(cigar),
-                    terminalMatchedRun(cigar, false), terminalMatchedRun(cigar, true),
+                    matchLengthAdjacentToSoftClip(cigar, true), matchLengthAdjacentToSoftClip(cigar, false),
                     start + CigarUtils.cigarAlignedLength(cigar) - 1);
         }
     }

@@ -103,7 +103,7 @@ public final class BamRecordEmitter
 
         // a failed record comes back unmapped; the emitter unmaps a failed primary and drops a failed supplementary
         if(mExcludedRegions != null
-                && mExcludedRegions.excludes(lifted.finalChromosome(), lifted.finalPos(), lifted.chosenAlignment().alignedEnd()))
+                && mExcludedRegions.excludes(lifted.chosenChromosome(), lifted.chosenPos(), lifted.chosenAlignment().alignedEnd()))
         {
             if(isPrimary)
             {
@@ -123,7 +123,7 @@ public final class BamRecordEmitter
             return LiftedRecord.buildUnmappedRecord(record);
         }
 
-        LiftedRecord scored = scoreFinalAlignment(lifted);
+        LiftedRecord scored = scoreChosenAlignment(lifted);
         int alignmentScore = scored.chosenAlignment().genomicScore();
         if(alignmentScore < MIN_ALIGNMENT_SCORE)
         {
@@ -143,29 +143,29 @@ public final class BamRecordEmitter
         return record.getMappingQuality() == 0 && !record.hasAttribute(XA_ATTRIBUTE) && !lifted.chosenAlignment().fromTxContig();
     }
 
-    private LiftedRecord scoreFinalAlignment(final LiftedRecord lifted)
+    private LiftedRecord scoreChosenAlignment(final LiftedRecord lifted)
     {
         SAMRecord record = lifted.record();
-        LiftedAlignment finalAlignment = lifted.chosenAlignment();
+        LiftedAlignment chosenAlignment = lifted.chosenAlignment();
         boolean rescore = GenomicAlignmentScorer.requiresRescore(lifted);
-        if(finalAlignment.genomicScore() == null)
+        if(chosenAlignment.genomicScore() == null)
         {
             int alignmentScore;
             if(rescore)
             {
-                alignmentScore = mAlignmentScorer.scoreRecord(finalAlignment, record);
+                alignmentScore = mAlignmentScorer.scoreRecord(chosenAlignment, record);
             }
             else
             {
                 alignmentScore = getRequiredSamTag(record, ALIGNMENT_SCORE_ATTRIBUTE, SAMRecord::getIntegerAttribute);
             }
-            finalAlignment = finalAlignment.withGenomicScore(alignmentScore);
+            chosenAlignment = chosenAlignment.withGenomicScore(alignmentScore);
         }
         if(rescore)
         {
-            finalAlignment = finalAlignment.withNumMismatches(mAlignmentScorer.editDistance(finalAlignment, record));
+            chosenAlignment = chosenAlignment.withNumMismatches(mAlignmentScorer.editDistance(chosenAlignment, record));
         }
-        return lifted.withChosenAlignment(finalAlignment);
+        return lifted.withChosenAlignment(chosenAlignment);
     }
 
     private LiftedRecord annotateSpliceStrand(final LiftedRecord lifted)
@@ -175,7 +175,7 @@ public final class BamRecordEmitter
             return lifted;
         }
 
-        Orientation strand = mSpliceJunctions.spliceStrand(lifted.finalChromosome(), lifted.finalPos(), lifted.finalCigar());
+        Orientation strand = mSpliceJunctions.spliceStrand(lifted.chosenChromosome(), lifted.chosenPos(), lifted.chosenCigar());
         return strand != null ? lifted.withChosenAlignment(lifted.chosenAlignment().withTranscriptStrand(strand)) : lifted;
     }
 
@@ -241,8 +241,8 @@ public final class BamRecordEmitter
             return;
         }
 
-        LiftedAlignment finalAlignment = result.chosenAlignment();
-        Cigar liftedCigar = CigarUtils.dropZeroLengthAndMergeSameOps(TextCigarCodec.decode(result.finalCigar()));
+        LiftedAlignment chosenAlignment = result.chosenAlignment();
+        Cigar liftedCigar = CigarUtils.dropZeroLengthAndMergeSameOps(TextCigarCodec.decode(result.chosenCigar()));
         if(result.negativeStrand() != record.getReadNegativeStrandFlag())
         {
             record.setReadBases(Nucleotides.reverseComplementBases(record.getReadBases()));
@@ -259,14 +259,14 @@ public final class BamRecordEmitter
             }
         }
 
-        record.setReferenceName(result.finalChromosome());
-        record.setAlignmentStart(result.finalPos());
+        record.setReferenceName(result.chosenChromosome());
+        record.setAlignmentStart(result.chosenPos());
         record.setCigar(liftedCigar);
         record.setReadNegativeStrandFlag(result.negativeStrand());
         record.setMappingQuality(result.mapQuality());
         record.setAttribute(XA_ATTRIBUTE, xaTag(result));
-        record.setAttribute(ALIGNMENT_SCORE_ATTRIBUTE, finalAlignment.genomicScore());
-        record.setAttribute(NUM_MUTATONS_ATTRIBUTE, finalAlignment.numMismatches());
+        record.setAttribute(ALIGNMENT_SCORE_ATTRIBUTE, chosenAlignment.genomicScore());
+        record.setAttribute(NUM_MUTATONS_ATTRIBUTE, chosenAlignment.numMismatches());
         record.setAttribute(MISMATCHES_AND_DELETIONS_ATTRIBUTE, null);
         record.setAttribute(XS_ATTRIBUTE, null);
         if(result.hasNCigar() && result.transcriptStrand() != null)

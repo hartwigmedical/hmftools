@@ -16,7 +16,7 @@ import org.jetbrains.annotations.Nullable;
 
 import htsjdk.samtools.SAMRecord;
 
-// Both mates' final placements, used to set each emitted record's mate fields; unmapped reads follow REDUX conventions.
+// Both mates as emitted, the chosen alignment or unmapped, for each record's mate fields; unmapped reads follow REDUX conventions.
 public record LiftedMatePair(@Nullable LiftedRecord firstInPair, @Nullable LiftedRecord secondInPair)
 {
     @Nullable
@@ -100,21 +100,21 @@ public record LiftedMatePair(@Nullable LiftedRecord firstInPair, @Nullable Lifte
     private static void applyMappedMate(final SAMRecord record, final LiftedRecord mate)
     {
         record.setMateUnmappedFlag(false);
-        record.setMateReferenceName(mate.finalChromosome());
-        record.setMateAlignmentStart(mate.finalPos());
+        record.setMateReferenceName(mate.chosenChromosome());
+        record.setMateAlignmentStart(mate.chosenPos());
         record.setMateNegativeStrandFlag(mate.negativeStrand());
-        record.setAttribute(MATE_CIGAR_ATTRIBUTE, mate.finalCigar());
+        record.setAttribute(MATE_CIGAR_ATTRIBUTE, mate.chosenCigar());
 
         if(record.getReadUnmappedFlag())
         {
-            record.setReferenceName(mate.finalChromosome());
-            record.setAlignmentStart(mate.finalPos());
+            record.setReferenceName(mate.chosenChromosome());
+            record.setAlignmentStart(mate.chosenPos());
             record.setInferredInsertSize(0);
             record.setProperPairFlag(false);
             return;
         }
 
-        if(!record.getReferenceName().equals(mate.finalChromosome()))
+        if(!record.getReferenceName().equals(mate.chosenChromosome()))
         {
             record.setInferredInsertSize(0);
             record.setProperPairFlag(false);
@@ -127,7 +127,7 @@ public record LiftedMatePair(@Nullable LiftedRecord firstInPair, @Nullable Lifte
     private static int computeInferredInsertSize(final SAMRecord record, final LiftedRecord mate)
     {
         int readFivePrime = record.getReadNegativeStrandFlag() ? record.getAlignmentEnd() : record.getAlignmentStart();
-        int mateFivePrime = mate.negativeStrand() ? mate.chosenAlignment().alignedEnd() : mate.finalPos();
+        int mateFivePrime = mate.negativeStrand() ? mate.chosenAlignment().alignedEnd() : mate.chosenPos();
 
         int adjustment = mateFivePrime >= readFivePrime ? 1 : -1;
         return mateFivePrime - readFivePrime + adjustment;

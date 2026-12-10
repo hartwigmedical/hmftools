@@ -24,7 +24,7 @@ public final class LiftedRecord
         mRecord = record;
         mMapQuality = mapQuality;
         mChosenIndex = chosenIndex;
-        mLiftedAlignments = List.copyOf(liftedAlignments);
+        mLiftedAlignments = liftedAlignments;
     }
 
     public static LiftedRecord buildUnmappedRecord(final SAMRecord record)
@@ -47,17 +47,17 @@ public final class LiftedRecord
         return mLiftedAlignments.get(mChosenIndex);
     }
 
-    public String finalChromosome()
+    public String chosenChromosome()
     {
         return chosenAlignment().liftedPosition().Chromosome;
     }
 
-    public int finalPos()
+    public int chosenPos()
     {
         return chosenAlignment().liftedPosition().Position;
     }
 
-    public String finalCigar()
+    public String chosenCigar()
     {
         return chosenAlignment().liftedCigar();
     }

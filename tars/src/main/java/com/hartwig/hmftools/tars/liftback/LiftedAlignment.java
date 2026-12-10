@@ -33,13 +33,6 @@ public record LiftedAlignment(
         @Nullable Integer genomicScore,
         Map<Integer, AlignmentSelector.Selection> supplementaryPicks)
 {
-    public LiftedAlignment
-    {
-        mergedSupplementaryIndices = List.copyOf(mergedSupplementaryIndices);
-        mergedSupplementaryIntrons = List.copyOf(mergedSupplementaryIntrons);
-        supplementaryPicks = Map.copyOf(supplementaryPicks);
-    }
-
     public LiftedAlignment(
             final String liftedChromosome, final int liftedPos, final String liftedCigar, final int numMismatches,
             final boolean fromTxContig, final boolean forwardStrand, @Nullable final Orientation transcriptStrand)

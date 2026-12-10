@@ -27,8 +27,8 @@ public class LiftedRecordTest
         LiftedRecord liftedRecord = new LiftedRecord(record, 60, 1, List.of(first, second));
 
         assertTrue(liftedRecord.hasPlacement());
-        assertEquals(5000, liftedRecord.finalPos());
-        assertEquals("20M100N30M", liftedRecord.finalCigar());
+        assertEquals(5000, liftedRecord.chosenPos());
+        assertEquals("20M100N30M", liftedRecord.chosenCigar());
         assertTrue(liftedRecord.hasNCigar());
 
         LiftedAlignment replacement = new LiftedAlignment(CHR_1, 5000, "50M", 0, false, true, null);

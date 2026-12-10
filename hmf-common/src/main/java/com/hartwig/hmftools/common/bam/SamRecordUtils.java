@@ -278,7 +278,7 @@ public final class SamRecordUtils
         T value = getter.apply(record, tag);
         if(value == null)
         {
-            throw new IllegalStateException(format("aligned read missing %s tag on contig: %s", tag, record.getReferenceName()));
+            throw new IllegalStateException(format("SAMRecord missing %s tag: %s", tag, readToString(record)));
         }
         return value;
     }

@@ -21,7 +21,7 @@ public final class ExcludedRegions
         Map<String, List<BaseRegion>> regions = ChrBaseRegion.loadChrBaseRegions(filename, false);
         if(regions == null)
         {
-            throw new IllegalStateException(String.format("failed to read excluded regions file %s", filename));
+            throw new RuntimeException(String.format("failed to read excluded regions file %s", filename));
         }
         return new ExcludedRegions(regions);
     }

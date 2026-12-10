@@ -14,7 +14,6 @@ import static com.hartwig.hmftools.common.test.SamRecordTestUtils.createSamRecor
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import static htsjdk.samtools.CigarOperator.D;
@@ -492,51 +491,22 @@ public class CigarUtilsTest
     }
 
     @Test
-    public void testTerminalMatchedRunIgnoresTerminalSoftclipOnly()
+    public void testMatchLengthAdjacentToSoftClip()
     {
         List<CigarElement> elements = cigarElementsFromStr("5S30M10I4M6S");
 
-        assertEquals(30, CigarUtils.terminalMatchedRun(elements, false));
-        assertEquals(4, CigarUtils.terminalMatchedRun(elements, true));
-        assertEquals(0, CigarUtils.terminalMatchedRun(cigarElementsFromStr("5S2I30M"), false));
-        assertEquals(30, CigarUtils.terminalMatchedRun(cigarElementsFromStr("5S30X10I4M"), false));
+        assertEquals(30, CigarUtils.matchLengthAdjacentToSoftClip(elements, true));
+        assertEquals(4, CigarUtils.matchLengthAdjacentToSoftClip(elements, false));
+        assertEquals(0, CigarUtils.matchLengthAdjacentToSoftClip(cigarElementsFromStr("5S2I30M"), true));
+        assertEquals(30, CigarUtils.matchLengthAdjacentToSoftClip(cigarElementsFromStr("5S30X10I4M"), true));
     }
 
     @Test
-    public void testMatchOrEqualExcludesMismatchOperator()
+    public void testDetectsIndelNextToSoftclip()
     {
-        assertFalse(CigarUtils.isMatchOrEqualOp(CigarOperator.X));
-    }
-
-    @Test
-    public void testDetectsIndelNextToTerminalSoftclip()
-    {
-        assertTrue(CigarUtils.indelAdjacentToTerminalSoftClip(cigarElementsFromStr("5S2I30M"), true));
-        assertTrue(CigarUtils.indelAdjacentToTerminalSoftClip(cigarElementsFromStr("30M2D5S"), false));
-        assertFalse(CigarUtils.indelAdjacentToTerminalSoftClip(cigarElementsFromStr("5S30M"), true));
-        assertFalse(CigarUtils.indelAdjacentToTerminalSoftClip(cigarElementsFromStr("30M5S"), false));
-    }
-
-    @Test
-    public void testClampReferenceOverhangIntoSoftclip()
-    {
-        assertEquals("1S9M", CigarUtils.clampLeadingReferenceToSoftClip(cigarFromStr("10M"), 1).toString());
-        assertEquals("9S78M", CigarUtils.clampLeadingReferenceToSoftClip(cigarFromStr("6M1I80M"), 8).toString());
-        assertEquals("40M4S", CigarUtils.clampTrailingReferenceToSoftClip(cigarFromStr("40M1D4M"), 5).toString());
-    }
-
-    @Test
-    public void testClampReturnsNullWhenOverhangCannotLeaveValidAlignedStart()
-    {
-        assertNull(CigarUtils.clampLeadingReferenceToSoftClip(cigarFromStr("4M10S"), 6));
-    }
-
-    @Test
-    public void testClampAbsorbsIndelLeftAtTheNewEdge()
-    {
-        assertEquals("3S80M", CigarUtils.clampLeadingReferenceToSoftClip(cigarFromStr("3M1D80M"), 3).toString());
-        assertEquals("5S80M", CigarUtils.clampLeadingReferenceToSoftClip(cigarFromStr("3M2I80M"), 3).toString());
-        assertEquals("80M3S", CigarUtils.clampTrailingReferenceToSoftClip(cigarFromStr("80M1D3M"), 3).toString());
-        assertEquals("80M5S", CigarUtils.clampTrailingReferenceToSoftClip(cigarFromStr("80M2I3M"), 3).toString());
+        assertTrue(CigarUtils.indelAdjacentToSoftClip(cigarElementsFromStr("5S2I30M"), true));
+        assertTrue(CigarUtils.indelAdjacentToSoftClip(cigarElementsFromStr("30M2D5S"), false));
+        assertFalse(CigarUtils.indelAdjacentToSoftClip(cigarElementsFromStr("5S30M"), true));
+        assertFalse(CigarUtils.indelAdjacentToSoftClip(cigarElementsFromStr("30M5S"), false));
     }
 }

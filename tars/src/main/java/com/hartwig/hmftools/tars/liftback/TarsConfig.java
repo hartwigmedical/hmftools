@@ -12,8 +12,10 @@ import static com.hartwig.hmftools.common.utils.config.CommonConfig.SAMPLE_DESC;
 import static com.hartwig.hmftools.common.utils.config.ConfigUtils.CONFIG_FILE_DELIM;
 import static com.hartwig.hmftools.common.utils.config.ConfigUtils.addLoggingOptions;
 import static com.hartwig.hmftools.common.utils.file.FileDelimiters.BAM_EXTENSION;
+import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.OUTPUT_DIR;
+import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.OUTPUT_DIR_DESC;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.OUTPUT_ID;
-import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.addOutputOptions;
+import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.addOutputId;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.checkCreateOutputDir;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.parseOutputDir;
 import static com.hartwig.hmftools.tars.common.TarsConstants.FILE_ID;
@@ -72,25 +74,19 @@ public class TarsConfig
         BamToolPath = configBuilder.getValue(BAMTOOL_PATH);
         Threads = parseThreads(configBuilder);
 
-        if(OutputDir == null || BamToolPath == null)
-        {
-            throw new IllegalStateException(String.format(
-                    "missing config: outputDir(%s) bamTool(%s)", OutputDir != null, BamToolPath != null));
-        }
-
         if(BamToolName.fromPath(BamToolPath) != BamToolName.SAMTOOLS)
         {
-            throw new IllegalStateException(String.format("%s must be samtools: %s", BAMTOOL_PATH, BamToolPath));
+            throw new RuntimeException(String.format("%s must be samtools: %s", BAMTOOL_PATH, BamToolPath));
         }
 
         if(!checkCreateOutputDir(OutputDir))
         {
-            throw new IllegalStateException(String.format("failed to create output directory: %s", OutputDir));
+            throw new RuntimeException(String.format("failed to create output directory: %s", OutputDir));
         }
 
         if(Threads < 1)
         {
-            throw new IllegalStateException(String.format("%s must be >= 1", THREADS));
+            throw new RuntimeException(String.format("%s must be >= 1", THREADS));
         }
     }
 
@@ -125,9 +121,10 @@ public class TarsConfig
                 SUPP_IMPLIED_MAX_INTRON_LENGTH,
                 "Supplementary merge: max implied intron length", MAX_IMPLIED_INTRON_LENGTH);
         configBuilder.addPath(RNA_UNMAP_REGIONS, false, RNA_UNMAP_REGIONS_DESC);
-        BamToolName.addConfig(configBuilder);
+        configBuilder.addPath(BAMTOOL_PATH, true, "Path to samtools for sort/merge");
 
-        addOutputOptions(configBuilder);
+        configBuilder.addConfigItem(OUTPUT_DIR, true, OUTPUT_DIR_DESC);
+        addOutputId(configBuilder);
         addThreadOptions(configBuilder);
         addLoggingOptions(configBuilder);
     }

@@ -22,7 +22,7 @@ public final class EnsemblAnnotationIndex
     EnsemblAnnotationIndex(final Map<String, List<BaseRegion>> exonsByChromosome, final Map<ChrBaseRegion, Integer> junctionStrands)
     {
         mExonsByChromosome = exonsByChromosome;
-        mJunctionStrands = Map.copyOf(junctionStrands);
+        mJunctionStrands = junctionStrands;
     }
 
     public static EnsemblAnnotationIndex fromContigEntries(final List<ContigEntry> entries)

@@ -17,11 +17,6 @@ public record ContigEntry(
         int strand,
         List<BaseRegion> exonSpans)
 {
-    public ContigEntry
-    {
-        exonSpans = List.copyOf(exonSpans);
-    }
-
     // single-exon and N-masked transcripts: exons only, no entry in the transcriptome
     public static ContigEntry annotationOnly(
             final String geneId, final String geneName, final String transName, final String chromosome,

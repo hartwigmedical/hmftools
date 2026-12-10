@@ -14,7 +14,7 @@ import com.hartwig.hmftools.common.utils.file.DelimFileWriter;
 
 // Contig mapping TSV that goes with the transcript FASTA.
 //   - Written by SpliceFastaBuilder, read by TarsApplication.
-//   - One row per Ensembl transcript: its span on the chromosome's _tx contig and its exons on the genome, e.g.
+//   - One row per Ensembl transcript: its span on the chromosome's _tx contig and its exons as genomic start-end pairs, e.g.
 //     ContigName  ContigStart  ContigEnd  GeneId    GeneName  TransName  Chromosome  Strand  ExonSpans
 //     chr1_tx     1            1657       ENSG0001  GENEA     ENST0001   chr1        1       11869-12227;12613-12721;13221-14409
 public final class ContigSidecar

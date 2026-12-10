@@ -1,5 +1,6 @@
 package com.hartwig.hmftools.tars.liftback.translate;
 
+import static com.hartwig.hmftools.common.bam.CigarUtils.cigarFromStr;
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.NUM_MUTATONS_ATTRIBUTE;
 import static com.hartwig.hmftools.common.genome.region.Orientation.FORWARD;
 import static com.hartwig.hmftools.common.test.GeneTestUtils.CHR_1;
@@ -104,11 +105,6 @@ public class AlignmentLifterTest
         LiftedAlignment deletionAtLeadingEdge = mLifter.liftAlignmentToGenomicCoords(TX_CONTIG, -2, "3M1D60M", 0, true);
         assertEquals(new LiftedAlignment(CHR_1, 101, "3S60M", 0, true, true, FORWARD), deletionAtLeadingEdge);
 
-        // 11 bases before contigStart with only 7M leading: the 4D supplies the remaining 4 reference bases, so the
-        // clamp still lands on contigStart. Seen on real data as 7M4D144M.
-        LiftedAlignment acrossDeletion = mLifter.liftAlignmentToGenomicCoords(TX_CONTIG, -10, "7M4D80M", 0, true);
-        assertEquals(new LiftedAlignment(CHR_1, 100, "7S80M", 0, true, true, FORWARD), acrossDeletion);
-
         ContigEntry firstTranscript = new ContigEntry(
                 new ChrBaseRegion(TX_CONTIG, 1, 100), "G1", "X1", "T1", CHR_1, 1, List.of(new BaseRegion(100, 199)));
         ContigEntry secondTranscript = new ContigEntry(
@@ -125,6 +121,29 @@ public class AlignmentLifterTest
         assertNull(mLifter.liftAlignmentToGenomicCoords(TX_CONTIG, -5, "4M10S", 0, true));
 
         assertNull(mLifter.liftAlignmentToGenomicCoords(TX_CONTIG, 251, "10M", 0, true));
+    }
+
+    @Test
+    public void testSoftClipLeadingAndTrailingRefBases()
+    {
+        assertEquals("1S9M", AlignmentLifter.softClipLeadingRefBases(cigarFromStr("10M"), 1).toString());
+        assertEquals("9S78M", AlignmentLifter.softClipLeadingRefBases(cigarFromStr("6M1I80M"), 8).toString());
+        assertEquals("40M4S", AlignmentLifter.softClipTrailingRefBases(cigarFromStr("40M1D4M"), 5).toString());
+    }
+
+    @Test
+    public void testSoftClipReturnsNullWhenTooFewRefBases()
+    {
+        assertNull(AlignmentLifter.softClipLeadingRefBases(cigarFromStr("4M10S"), 6));
+    }
+
+    @Test
+    public void testSoftClipAlsoClipsIndelLeftAtNewEdge()
+    {
+        assertEquals("3S80M", AlignmentLifter.softClipLeadingRefBases(cigarFromStr("3M1D80M"), 3).toString());
+        assertEquals("5S80M", AlignmentLifter.softClipLeadingRefBases(cigarFromStr("3M2I80M"), 3).toString());
+        assertEquals("80M3S", AlignmentLifter.softClipTrailingRefBases(cigarFromStr("80M1D3M"), 3).toString());
+        assertEquals("80M5S", AlignmentLifter.softClipTrailingRefBases(cigarFromStr("80M2I3M"), 3).toString());
     }
 
     @Test

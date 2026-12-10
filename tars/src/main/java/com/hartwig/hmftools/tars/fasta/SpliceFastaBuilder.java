@@ -53,7 +53,7 @@ public class SpliceFastaBuilder
         RefGenomeSource refGenome = RefGenomeSource.loadRefGenome(mConfig.RefGenomeFile);
         if(refGenome == null)
         {
-            throw new IllegalStateException(String.format("failed to load ref genome: %s", mConfig.RefGenomeFile));
+            throw new RuntimeException(String.format("failed to load ref genome: %s", mConfig.RefGenomeFile));
         }
 
         loadEnsemblCache();
@@ -71,7 +71,7 @@ public class SpliceFastaBuilder
         mEnsemblDataCache.setRequiredData(true, false, false, false); // exons only
         if(!mEnsemblDataCache.load(false))
         {
-            throw new IllegalStateException(String.format("failed to load ensembl data cache: %s", mConfig.EnsemblDataDir));
+            throw new RuntimeException(String.format("failed to load ensembl data cache: %s", mConfig.EnsemblDataDir));
         }
     }
 
@@ -131,7 +131,7 @@ public class SpliceFastaBuilder
 
             for(TranscriptData transcript : transcripts)
             {
-                // added to sidecar so liftback does not need ensembl cache
+                // single-exon and all-N transcripts still get a sidecar row for full coverage; liftback then needs no Ensembl cache
                 if(transcript.exons().size() < 2)
                 {
                     ++mSkippedSingleExon;

@@ -69,9 +69,5 @@ public final class SupplementaryAlignmentResolver
 
     private record MergedAlignmentKey(AlignmentKey alignment, List<Integer> absorbedSupplementaries)
     {
-        private MergedAlignmentKey
-        {
-            absorbedSupplementaries = List.copyOf(absorbedSupplementaries);
-        }
     }
 }

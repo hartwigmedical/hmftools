@@ -39,7 +39,7 @@ public final class LiftBackResources
         RefGenomeSource refGenome = RefGenomeSource.loadRefGenome(mRefGenomeFile);
         if(refGenome == null)
         {
-            throw new IllegalStateException(String.format("failed to load ref genome: %s", mRefGenomeFile));
+            throw new RuntimeException(String.format("failed to load ref genome: %s", mRefGenomeFile));
         }
 
         SupplementaryMerger supplementaryMerger = new SupplementaryMerger(

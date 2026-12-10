@@ -1,7 +1,5 @@
 package com.hartwig.hmftools.tars.liftback.translate;
 
-import static com.hartwig.hmftools.common.bam.CigarUtils.clampLeadingReferenceToSoftClip;
-import static com.hartwig.hmftools.common.bam.CigarUtils.clampTrailingReferenceToSoftClip;
 import static com.hartwig.hmftools.common.bam.CigarUtils.dropZeroLengthAndMergeSameOps;
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.NUM_MUTATONS_ATTRIBUTE;
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.XA_ATTRIBUTE;
@@ -9,6 +7,7 @@ import static com.hartwig.hmftools.common.bam.SamRecordUtils.getRequiredSamTag;
 import static com.hartwig.hmftools.tars.common.TarsConstants.TARS_LOGGER;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,7 +28,7 @@ import htsjdk.samtools.CigarOperator;
 import htsjdk.samtools.SAMRecord;
 
 // Lifts a record's alignment and its XA alternates to the genome, see README Step 0.
-//   - finds the transcript at the alignment's position and soft clips any overhang past its ends
+//   - finds the transcript at the alignment's position and soft clips any bases past its ends
 //   - walks the CIGAR across the transcript's exons, turning the gaps between exons into N
 public final class AlignmentLifter
 {
@@ -175,7 +174,7 @@ public final class AlignmentLifter
         int basesBeforeStart = transcript.contigRegion().start() - pos;
         if(basesBeforeStart > 0)
         {
-            clippedCigar = clampLeadingReferenceToSoftClip(cigar, basesBeforeStart);
+            clippedCigar = softClipLeadingRefBases(cigar, basesBeforeStart);
             if(clippedCigar == null)
             {
                 return null;
@@ -188,7 +187,7 @@ public final class AlignmentLifter
         int basesPastEnd = start + clippedCigar.getReferenceLength() - 1 - transcript.contigRegion().end();
         if(basesPastEnd > 0)
         {
-            clippedCigar = clampTrailingReferenceToSoftClip(clippedCigar, basesPastEnd);
+            clippedCigar = softClipTrailingRefBases(clippedCigar, basesPastEnd);
             if(clippedCigar == null)
             {
                 return null;
@@ -196,6 +195,105 @@ public final class AlignmentLifter
         }
 
         return new ContigAlignment(start, clippedCigar);
+    }
+
+    // e.g. 6M1I80M with 8 -> 9S78M; 3M1D80M with 3 -> 3S80M
+    @Nullable
+    static Cigar softClipLeadingRefBases(final Cigar cigar, final int refBaseCount)
+    {
+        List<CigarElement> elements = cigar.getCigarElements();
+        int existingLeadingSoftClip = CigarUtils.leftSoftClipLength(cigar);
+        int index = existingLeadingSoftClip > 0 ? 1 : 0;
+
+        int remainingRefBases = refBaseCount;
+        int clippedReadBases = 0;
+        List<CigarElement> tail = null;
+
+        while(index < elements.size())
+        {
+            CigarElement element = elements.get(index);
+            CigarOperator op = element.getOperator();
+
+            if(!op.consumesReferenceBases())
+            {
+                if(op.consumesReadBases())
+                {
+                    clippedReadBases += element.getLength();
+                }
+                ++index;
+                continue;
+            }
+
+            if(element.getLength() <= remainingRefBases)
+            {
+                remainingRefBases -= element.getLength();
+                if(op.consumesReadBases())
+                {
+                    clippedReadBases += element.getLength();
+                }
+                ++index;
+
+                if(remainingRefBases == 0)
+                {
+                    tail = new ArrayList<>(elements.subList(index, elements.size()));
+                    break;
+                }
+                continue;
+            }
+
+            if(op.consumesReadBases())
+            {
+                clippedReadBases += remainingRefBases;
+            }
+
+            tail = new ArrayList<>();
+            tail.add(new CigarElement(element.getLength() - remainingRefBases, op));
+            tail.addAll(elements.subList(index + 1, elements.size()));
+            remainingRefBases = 0;
+            break;
+        }
+
+        if(remainingRefBases > 0)
+        {
+            return null;
+        }
+
+        while(!tail.isEmpty() && (tail.get(0).getOperator() == CigarOperator.I || tail.get(0).getOperator() == CigarOperator.D))
+        {
+            CigarElement edgeIndel = tail.remove(0);
+            if(edgeIndel.getOperator() == CigarOperator.I)
+            {
+                clippedReadBases += edgeIndel.getLength();
+            }
+        }
+
+        if(tail.isEmpty() || tail.get(0).getOperator() != CigarOperator.M)
+        {
+            return null;
+        }
+
+        List<CigarElement> out = new ArrayList<>(tail.size() + 1);
+        out.add(new CigarElement(existingLeadingSoftClip + clippedReadBases, CigarOperator.S));
+        out.addAll(tail);
+        return new Cigar(out);
+    }
+
+    // e.g. 40M1D4M with 5 -> 40M4S; 80M2I3M with 3 -> 80M5S
+    @Nullable
+    static Cigar softClipTrailingRefBases(final Cigar cigar, final int refBaseCount)
+    {
+        List<CigarElement> reversed = new ArrayList<>(cigar.getCigarElements());
+        Collections.reverse(reversed);
+
+        Cigar clipped = softClipLeadingRefBases(new Cigar(reversed), refBaseCount);
+        if(clipped == null)
+        {
+            return null;
+        }
+
+        List<CigarElement> out = new ArrayList<>(clipped.getCigarElements());
+        Collections.reverse(out);
+        return new Cigar(out);
     }
 
     public List<LiftedAlignment> liftXaAlignments(@Nullable final String xaTag)

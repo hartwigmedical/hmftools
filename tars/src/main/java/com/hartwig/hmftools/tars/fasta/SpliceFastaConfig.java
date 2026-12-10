@@ -7,8 +7,10 @@ import static com.hartwig.hmftools.common.genome.refgenome.RefGenomeSource.addRe
 import static com.hartwig.hmftools.common.genome.refgenome.RefGenomeSource.addRefGenomeVersion;
 import static com.hartwig.hmftools.common.genome.refgenome.RefGenomeVersion.from;
 import static com.hartwig.hmftools.common.utils.config.ConfigUtils.addLoggingOptions;
+import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.OUTPUT_DIR;
+import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.OUTPUT_DIR_DESC;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.OUTPUT_ID;
-import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.addOutputOptions;
+import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.addOutputId;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.checkCreateOutputDir;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.parseOutputDir;
 
@@ -31,14 +33,9 @@ public class SpliceFastaConfig
         OutputDir = parseOutputDir(configBuilder);
         OutputId = configBuilder.getValue(OUTPUT_ID);
 
-        if(OutputDir == null)
-        {
-            throw new IllegalStateException("missing config: outputDir");
-        }
-
         if(!checkCreateOutputDir(OutputDir))
         {
-            throw new IllegalStateException(String.format("failed to create output directory: %s", OutputDir));
+            throw new RuntimeException(String.format("failed to create output directory: %s", OutputDir));
         }
     }
 
@@ -54,7 +51,8 @@ public class SpliceFastaConfig
         addRefGenomeFile(configBuilder, true);
         addRefGenomeVersion(configBuilder);
 
-        addOutputOptions(configBuilder);
+        configBuilder.addConfigItem(OUTPUT_DIR, true, OUTPUT_DIR_DESC);
+        addOutputId(configBuilder);
         addLoggingOptions(configBuilder);
     }
 }

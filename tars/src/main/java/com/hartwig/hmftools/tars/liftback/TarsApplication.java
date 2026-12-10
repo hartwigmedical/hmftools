@@ -123,7 +123,7 @@ public class TarsApplication
             {
                 if(!reader.getFileHeader().getSequenceDictionary().isSameDictionary(dictionary))
                 {
-                    throw new IllegalStateException(String.format(
+                    throw new RuntimeException(String.format(
                             "input BAM %s @SQ differs from %s", inputBam, mConfig.InputBams.get(0)));
                 }
             }
@@ -157,7 +157,7 @@ public class TarsApplication
             return;
         }
 
-        throw new IllegalStateException(String.format(
+        throw new RuntimeException(String.format(
                 "BAM/sidecar mismatch: %d transcript contig(s) in BAM @SQ are absent from sidecar %s - first few: %s",
                 missing.size(), mConfig.ContigSidecarFile,
                 missing.stream().limit(5).collect(Collectors.joining(","))));
@@ -275,18 +275,18 @@ public class TarsApplication
         TARS_LOGGER.info("concatenating {} liftback shards via {}", shardBams.size(), toolName);
         if(!BamOperations.concatenateBams(toolName, mConfig.BamToolPath, unsortedBam, shardBams, 1))
         {
-            throw new IllegalStateException("failed to concatenate liftback BAM shards");
+            throw new RuntimeException("failed to concatenate liftback BAM shards");
         }
 
         TARS_LOGGER.info("sorting BAM via {}: {}", toolName, sortedBam);
         if(!BamOperations.sortBam(toolName, mConfig.BamToolPath, unsortedBam, sortedBam, mConfig.Threads))
         {
-            throw new IllegalStateException("failed to sort lifted BAM");
+            throw new RuntimeException("failed to sort lifted BAM");
         }
 
         if(!BamOperations.indexBam(toolName, mConfig.BamToolPath, sortedBam, mConfig.Threads))
         {
-            throw new IllegalStateException("failed to index lifted BAM");
+            throw new RuntimeException("failed to index lifted BAM");
         }
 
         deleteIntermediateFiles(unsortedBam, shardBams);
