@@ -30,7 +30,7 @@ class BamProcessor(val config: TelbamParams)
         logger.info("processing bam: {}", config.bamFile)
 
         val refGenomeFile = config.refGenomeFile?.takeIf { it.isNotEmpty() }?.let(::File)
-        ParallelBamReader(File(config.bamFile!!), refGenomeFile, ValidationStringency.LENIENT).use { bamReader ->
+        ParallelBamReader(File(config.bamFile!!), refGenomeFile, ValidationStringency.SILENT).use { bamReader ->
             val writer = BamRecordWriter(config, bamReader.header, incompleteReadNames)
             val executorService = createExecutorService()
             try
@@ -90,11 +90,8 @@ class BamProcessor(val config: TelbamParams)
 
     private fun isCandidateRead(read: SAMRecord): Boolean
     {
-        if (read.hasAttribute(SamRecordUtils.CONSENSUS_READ_ATTRIBUTE))
-        {
-            return false
-        }
-        return TealUtils.hasTelomericContent(read.readString) || incompleteReadNames.contains(read.readName)
+        return (TealUtils.hasTelomericContent(read.readString) || incompleteReadNames.contains(read.readName)) &&
+                !read.hasAttribute(SamRecordUtils.CONSENSUS_READ_ATTRIBUTE)
     }
 
     private fun processRead(read: SAMRecord, writer: BamRecordWriter)

@@ -1,5 +1,6 @@
 package com.hartwig.hmftools.teal.telbam
 
+import com.hartwig.hmftools.common.bam.SamRecordUtils
 import com.hartwig.hmftools.teal.bam.TestBamFiles.TELOMERIC_BASES
 import com.hartwig.hmftools.teal.bam.TestBamFiles.containersOf
 import com.hartwig.hmftools.teal.bam.TestBamFiles.mappedRead
@@ -40,6 +41,22 @@ class BamProcessorTest
     }
 
     @Test
+    fun testProcessBamConsensusReads()
+    {
+        // C's reads are telomeric consensus reads, which are left out
+        val consensusRecords = listOf(
+            mappedRead("T", firstOfPair = true, "1", 100, "1", 300, TELOMERIC_BASES),
+            consensusRead(mappedRead("C", firstOfPair = true, "1", 200, "1", 400, TELOMERIC_BASES)),
+            mappedRead("T", firstOfPair = false, "1", 300, "1", 100, refBases(300)),
+            consensusRead(mappedRead("C", firstOfPair = false, "1", 400, "1", 200, TELOMERIC_BASES)))
+        val expected = consensusRecords.filter { it.readName == "T" }
+        val bamFile = writeBam(tempFolder.root, consensusRecords)
+        val cramFile = writeCram(tempFolder.root, consensusRecords, containersOf(2))
+        assertEquals(toSortedSamStrings(expected), toSortedSamStrings(processBam(bamFile)))
+        assertEquals(toSortedSamStrings(expected), toSortedSamStrings(processBam(cramFile)))
+    }
+
+    @Test
     fun testProcessBamThreads()
     {
         // the reader threads stop before processBam returns, so none outlive it
@@ -57,6 +74,12 @@ class BamProcessorTest
             bamFile = bamFile.path, refGenomeFile = writeReference(tempFolder.root).path, telbamFile = telbamFile.path, threadCount = 2)
         BamProcessor(params).processBam()
         return SamReaderFactory.makeDefault().open(telbamFile).use { reader -> reader.toList() }
+    }
+
+    private fun consensusRead(record: SAMRecord): SAMRecord
+    {
+        record.setAttribute(SamRecordUtils.CONSENSUS_READ_ATTRIBUTE, "2;1")
+        return record
     }
 
     private fun toSortedSamStrings(records: List<SAMRecord>): List<String>
