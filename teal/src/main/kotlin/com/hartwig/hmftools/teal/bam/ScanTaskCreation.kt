@@ -10,7 +10,7 @@ import htsjdk.samtools.cram.CRAIEntry
 private const val BAM_MAX_GAP_BASES = 100_000
 private const val BAM_MAX_TASK_BASES = 10_000_000
 private const val CRAM_MAX_GAP_BYTES = 1_000_000L
-private const val CRAM_MAX_TASK_BYTES = 100_000_000L
+private const val CRAM_MAX_TASK_BYTES = 10_000_000L
 
 internal fun createBamTasks(intervals: List<QueryInterval>, request: ScanRequest, threadReaders: ThreadReaders): List<ScanTask>
 {
