@@ -5,6 +5,7 @@ import com.hartwig.hmftools.teal.bam.TestBamFiles.containersOf
 import com.hartwig.hmftools.teal.bam.TestBamFiles.mappedRead
 import com.hartwig.hmftools.teal.bam.TestBamFiles.readWithHtsjdk
 import com.hartwig.hmftools.teal.bam.TestBamFiles.refBases
+import com.hartwig.hmftools.teal.bam.TestBamFiles.toSortedSamStrings
 import com.hartwig.hmftools.teal.bam.TestBamFiles.unmappedRead
 import com.hartwig.hmftools.teal.bam.TestBamFiles.writeBam
 import com.hartwig.hmftools.teal.bam.TestBamFiles.writeCram
@@ -154,10 +155,5 @@ class ParallelBamReaderTest
     private fun startsAt(record: SAMRecord, contig: String, vararg starts: Int): Boolean
     {
         return record.referenceName == contig && record.alignmentStart in starts
-    }
-
-    private fun toSortedSamStrings(records: List<SAMRecord>): List<String>
-    {
-        return records.map { it.samString }.sorted()
     }
 }

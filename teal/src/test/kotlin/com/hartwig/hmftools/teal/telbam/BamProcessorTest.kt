@@ -5,6 +5,7 @@ import com.hartwig.hmftools.teal.bam.TestBamFiles.TELOMERIC_BASES
 import com.hartwig.hmftools.teal.bam.TestBamFiles.containersOf
 import com.hartwig.hmftools.teal.bam.TestBamFiles.mappedRead
 import com.hartwig.hmftools.teal.bam.TestBamFiles.refBases
+import com.hartwig.hmftools.teal.bam.TestBamFiles.toSortedSamStrings
 import com.hartwig.hmftools.teal.bam.TestBamFiles.unmappedRead
 import com.hartwig.hmftools.teal.bam.TestBamFiles.writeBam
 import com.hartwig.hmftools.teal.bam.TestBamFiles.writeCram
@@ -69,7 +70,7 @@ class BamProcessorTest
     private fun processBam(bamFile: File): List<SAMRecord>
     {
         val telbamFile = File(tempFolder.root, bamFile.name + ".telbam.bam")
-        // two threads give one reader thread, which reads the partitions in order
+        // two threads give one reader thread, which runs the scan tasks in order
         val params = TelbamParams(
             bamFile = bamFile.path, refGenomeFile = writeReference(tempFolder.root).path, telbamFile = telbamFile.path, threadCount = 2)
         BamProcessor(params).processBam()
@@ -80,10 +81,5 @@ class BamProcessorTest
     {
         record.setAttribute(SamRecordUtils.CONSENSUS_READ_ATTRIBUTE, "2;1")
         return record
-    }
-
-    private fun toSortedSamStrings(records: List<SAMRecord>): List<String>
-    {
-        return records.map { it.samString }.sorted()
     }
 }

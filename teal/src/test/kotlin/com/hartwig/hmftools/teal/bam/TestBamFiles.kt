@@ -78,6 +78,8 @@ object TestBamFiles
 
     fun toSamStrings(records: List<SAMRecord>): List<String> = records.map { it.samString }
 
+    fun toSortedSamStrings(records: List<SAMRecord>): List<String> = toSamStrings(records).sorted()
+
     fun mappedRead(
         name: String, firstOfPair: Boolean, contig: String, start: Int, mateContig: String, mateStart: Int, bases: String): SAMRecord
     {
