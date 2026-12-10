@@ -36,7 +36,7 @@ internal class Readers(
 ) : Closeable
 {
     private val referenceSource: CRAMReferenceSource =
-        if (refGenomeFile == null) ReferenceSource.getDefaultCRAMReferenceSource() else ReferenceSource(refGenomeFile)
+        if (refGenomeFile == null) ReferenceSource.getDefaultCRAMReferenceSource() else CramRefGenomeSource(refGenomeFile)
 
     private val lazySamReader = lazy {
         SamReaderFactory.makeDefault()
@@ -59,5 +59,6 @@ internal class Readers(
         {
             cramReader.close()
         }
+        (referenceSource as? Closeable)?.close()
     }
 }
