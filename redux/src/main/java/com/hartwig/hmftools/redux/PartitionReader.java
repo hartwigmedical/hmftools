@@ -451,10 +451,7 @@ public class PartitionReader
         // write single fragments and duplicate groups
         for(DuplicateGroup duplicateGroup : duplicateGroups)
         {
-            // NOTE: following logic and comment no longer relevant
-            // do not form consensus if duplicateGroup only contains one non poly-G read, but even if only 1 read is to be used to make
-            // the consensus read (the other being non-consensus), still make it to include its attributes and to mark the others as duplicates
-            if(mConfig.FormConsensus) //  && !duplicateGroup.polyGUnmapped()
+            if(mConfig.FormConsensus)
             {
                 duplicateGroup.formConsensusRead(mConsensusReads);
                 mBamWriter.setBoundaryPosition(duplicateGroup.consensusRead().getAlignmentStart(), false);

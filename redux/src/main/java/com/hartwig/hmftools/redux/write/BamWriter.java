@@ -125,7 +125,7 @@ public abstract class BamWriter
             // if the group was formed from unmapped poly-G reads then mark all reads as duplicates
             FragmentStatus fragmentStatus;
 
-            if(group.isPrimaryRead(read) ) // NOTE: now considered irrelevant: && !group.polyGUnmapped()
+            if(group.isPrimaryRead(read))
             {
                 fragmentStatus = PRIMARY;
 

@@ -37,7 +37,6 @@ public class DuplicateGroup
     private SAMRecord mConsensusRead;
     private SAMRecord mPrimaryRead; // if no consensus is formed, the selected primary read
     private boolean mDualStrand;
-    private boolean mPolyGUnmapped; // comprised only of unmapped duplicate poly-G reads
 
     public DuplicateGroup(final String id, final SAMRecord read, final FragmentCoords fragmentCoords)
     {
@@ -59,7 +58,6 @@ public class DuplicateGroup
         mConsensusRead = null;
         mPrimaryRead = null;
         mDualStrand = false;
-        mPolyGUnmapped = false;
     }
 
     public void addRead(final SAMRecord read) { mReads.add(read); }
@@ -86,9 +84,6 @@ public class DuplicateGroup
 
     public void registerDualStrand() { mDualStrand = true; }
     public boolean hasDualStrand() { return mDualStrand; }
-
-    public void markPolyGUnmapped() { mPolyGUnmapped = true; }
-    public boolean polyGUnmapped() { return mPolyGUnmapped; }
 
     public void formConsensusRead(final ConsensusReads consensusReads)
     {

@@ -71,12 +71,10 @@ public class UmiPolyGDuplicatesTest
         DuplicateGroup duplicateGroup = findMatchingGroup(umiGroups, List.of(read1, read2), false);
 
         assertNotNull(duplicateGroup);
-        assertFalse(duplicateGroup.polyGUnmapped());
 
         duplicateGroup = findMatchingGroup(umiGroups, List.of(mate1, mate2), true);
 
         assertNotNull(duplicateGroup);
-        assertFalse(duplicateGroup.polyGUnmapped());
 
         // test 2: UMIs must have poly-G tail
         readName1 = "READ_001:" + umiIdPart1 + DEFAULT_DUPLEX_UMI_DELIM + "C".repeat(7);
@@ -140,13 +138,11 @@ public class UmiPolyGDuplicatesTest
         duplicateGroup = findMatchingGroup(umiGroups, List.of(read1, read2), false);
 
         assertNotNull(duplicateGroup);
-        assertFalse(duplicateGroup.polyGUnmapped());
 
         // would be converted back to a single read
         duplicateGroup = findMatchingGroup(umiGroups, List.of(mate2), true);
 
         assertNotNull(duplicateGroup);
-        assertTrue(duplicateGroup.polyGUnmapped());
 
         // test 5: do not merge R1 and R2 even if have poly-G tail
         readName1 = "READ_001:" + umiIdPart1 + DEFAULT_DUPLEX_UMI_DELIM + umiId1Part2;

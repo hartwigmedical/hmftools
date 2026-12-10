@@ -1,7 +1,6 @@
 package com.hartwig.hmftools.redux.duplicate;
 
 import static java.lang.Math.min;
-import static java.lang.Math.sin;
 import static java.lang.String.format;
 
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.NO_POSITION;
@@ -9,11 +8,9 @@ import static com.hartwig.hmftools.redux.ReduxConstants.MIN_POLYG_UMI_TAIL_LENGT
 import static com.hartwig.hmftools.redux.duplicate.FragmentCoords.COORD_ORIENT_FORWARD;
 import static com.hartwig.hmftools.redux.duplicate.FragmentCoords.COORD_ORIENT_REVERSE;
 import static com.hartwig.hmftools.redux.duplicate.FragmentCoords.COORD_READ_SUPP_INFO;
-import static com.hartwig.hmftools.redux.duplicate.FragmentCoords.COORD_READ_UNMAPPED;
 import static com.hartwig.hmftools.redux.duplicate.UmiGroupBuilder.checkLogDuplicateGroup;
 import static com.hartwig.hmftools.redux.duplicate.UmiGroupBuilder.checkLogRead;
 
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -256,16 +253,7 @@ public class PolyGUmiMerger
 
                 if(groupsWithMappedMates.stream().anyMatch(x -> x.matches(group.Umis.get(0), group.FragmentCoords)))
                 {
-                    if(group.Fragments.get(0) instanceof DuplicateGroup)
-                    {
-                        DuplicateGroup duplicateGroup = (DuplicateGroup)group.Fragments.get(0);
-
-                        if(duplicateGroup.reads().stream().noneMatch(x -> x.getMateUnmappedFlag()))
-                            continue;
-
-                        duplicateGroup.markPolyGUnmapped();
-                    }
-                    else
+                    if(group.Fragments.get(0) instanceof ReadInfo)
                     {
                         ReadInfo readInfo = (ReadInfo)group.Fragments.get(0);
 
@@ -273,7 +261,6 @@ public class PolyGUmiMerger
                             continue;
 
                         DuplicateGroup duplicateGroup = new DuplicateGroup(readInfo.umi(), readInfo.read(), readInfo.fragCoordinates());
-                        duplicateGroup.markPolyGUnmapped();
                         umiGroups.add(duplicateGroup);
                         singleFragments.remove(readInfo);
 
