@@ -67,9 +67,6 @@ public class UmiGroupBuilder
             allUmiGroups.addAll(umiGroups);
         }
 
-        if(mPolyGMerger != null)
-            mPolyGMerger.mergeGroups(allUmiGroups, singleFragments);
-
         if(formCoordGroups)
         {
             // add in order of descending by fragment count for non-duplex collapsing
@@ -107,6 +104,9 @@ public class UmiGroupBuilder
                 collapseCoordinateGroup(coordGroup, allUmiGroups, singleFragments);
             }
         }
+
+        if(mPolyGMerger != null)
+            mPolyGMerger.mergeGroups(allUmiGroups, singleFragments);
 
         if(mJitterMerger != null)
             mJitterMerger.mergeGroups(allUmiGroups, singleFragments);

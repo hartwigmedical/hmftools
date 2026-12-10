@@ -142,6 +142,7 @@ public class UmiPolyGDuplicatesTest
         assertNotNull(duplicateGroup);
         assertFalse(duplicateGroup.polyGUnmapped());
 
+        // would be converted back to a single read
         duplicateGroup = findMatchingGroup(umiGroups, List.of(mate2), true);
 
         assertNotNull(duplicateGroup);
@@ -228,9 +229,31 @@ public class UmiPolyGDuplicatesTest
 
         assertNotNull(duplicateGroup);
         assertEquals(readC, singleFragments.get(0).read());
+
+        // test 2: ensure mapped R1s and R2s where only one is unmapped are collapsed
+
+        SAMRecord unmappedMateA = createSamRecord(
+                readName1, CHR_1, lowerPosStart, TEST_READ_BASES, NO_CIGAR, CHR_1, lowerPosStart,
+                false, false, null, false, TEST_READ_CIGAR);
+        unmappedMateA.setReadUnmappedFlag(true);
+
+        SAMRecord mateB = createSamRecord(
+                readName2, CHR_1, 1200, TEST_READ_BASES, TEST_READ_CIGAR, CHR_1, lowerPosStart,
+                true, false, null, false, TEST_READ_CIGAR);
+
+        singleFragments = formSingleFragments(List.of(unmappedMateA, mateB));
+
+        umiGroups.clear();
+        polyGUmiMerger.mergeGroups(umiGroups, singleFragments);
+
+        assertEquals(1, umiGroups.size());
+        assertTrue(singleFragments.isEmpty());
+
+        duplicateGroup = findMatchingGroup(umiGroups, List.of(unmappedMateA, mateB), true);
+        assertNotNull(duplicateGroup);
     }
 
-        protected static DuplicateGroup findMatchingGroup(
+    protected static DuplicateGroup findMatchingGroup(
             final List<DuplicateGroup> duplicateGroups, final List<SAMRecord> reads, boolean checkNonConsensus)
     {
         for(DuplicateGroup duplicateGroup : duplicateGroups)

@@ -297,9 +297,8 @@ public class PolyGUmiMerger
 
     private static String formKey(final FragmentCoords coords)
     {
-        return format("%d_%c_%c_%s",
+        return format("%d_%c_%c",
                 coords.PositionLower, coords.OrientLower.isForward() ? COORD_ORIENT_FORWARD : COORD_ORIENT_REVERSE,
-                coords.UnmappedSourced ? COORD_READ_UNMAPPED : 'M',
                 coords.SuppReadInfo != null ? COORD_READ_SUPP_INFO : 'P');
     }
 
@@ -308,7 +307,6 @@ public class PolyGUmiMerger
         // require a match on the lower coordinates
         return coords1.PositionLower == coords2.PositionLower
             && coords1.ReadIsLower == coords2.ReadIsLower
-            && coords1.UnmappedSourced == coords2.UnmappedSourced
             && coords1.OrientLower == coords2.OrientLower
             && (coords1.SuppReadInfo != null) == (coords2.SuppReadInfo != null);
     }
@@ -358,6 +356,8 @@ public class PolyGUmiMerger
             String key = formKey(duplicateGroup.fragCoordinates());
             List<PolyGMergeGroup> groups = groupMap.get(key);
 
+            checkLogDuplicateGroup(duplicateGroup, "form polyG group");
+
             if(groups == null)
             {
                 groups = Lists.newArrayList();
@@ -373,6 +373,8 @@ public class PolyGUmiMerger
 
             String key = formKey(readInfo.fragCoordinates());
             List<PolyGMergeGroup> groups = groupMap.get(key);
+
+            checkLogRead(readInfo, "form polyG group");
 
             if(groups == null)
             {
