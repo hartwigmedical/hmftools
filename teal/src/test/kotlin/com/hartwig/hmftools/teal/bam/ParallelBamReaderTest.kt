@@ -83,8 +83,9 @@ class ParallelBamReaderTest
         val unsorted = listOf(
             mappedRead("D", true, "2", 100, "2", 100, refBases(100)), mappedRead("A", true, "1", 100, "1", 100, refBases(100)))
         val cramFile = writeCram(tempFolder.root, unsorted, containersOf(1))
-        val error = assertFailsWith<IllegalArgumentException> { scan(cramFile, listOf(ChrBaseRegion("1", 1, 200)), false, true) { true } }
-        assertEquals("CRAM contigs not in header order, 1 after 2: $cramFile", error.message)
+        val regions = listOf(ChrBaseRegion("1", 1, 200), ChrBaseRegion("2", 1, 200))
+        val expected = readWithHtsjdk(tempFolder.root, cramFile)
+        assertEquals(toSortedSamStrings(expected), toSortedSamStrings(scan(cramFile, regions, false, true) { true }))
     }
 
     @Test
