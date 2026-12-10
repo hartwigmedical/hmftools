@@ -211,10 +211,9 @@ public class SigSnvLoader
 
             if(bucketIndex == null)
             {
-                SIG_LOGGER.error("sample({}) invalid bucketName({}) from var({}>{}) context={})",
+                SIG_LOGGER.debug("sample({}) ignoring invalid bucketName({}) from var({}>{}) context={})",
                         sampleId, bucketName, variant.ref(), variant.alt(), variant.trinucleotideContext());
-
-                System.exit(1);
+                continue;
             }
 
             ++sampleCounts[bucketIndex][sampleIndex];
