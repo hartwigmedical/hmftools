@@ -10,7 +10,9 @@ import com.hartwig.hmftools.teal.bam.TestBamFiles.writeBam
 import com.hartwig.hmftools.teal.bam.TestBamFiles.writeCram
 import com.hartwig.hmftools.teal.bam.TestBamFiles.writeReference
 import htsjdk.samtools.QueryInterval
+import htsjdk.samtools.SAMFormatException
 import htsjdk.samtools.SAMRecord
+import htsjdk.samtools.ValidationStringency
 import htsjdk.samtools.cram.structure.CRAMEncodingStrategy
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
@@ -85,6 +87,16 @@ class ParallelBamReaderTest
     }
 
     @Test
+    fun testValidationStringency()
+    {
+        // the header's @SQ line has a field without a colon, which STRICT rejects and LENIENT tolerates
+        val samFile = File(tempFolder.root, "bad_header.sam")
+        samFile.writeText("@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:1\tLN:1000\tBAD\n")
+        assertFailsWith<SAMFormatException> { ParallelBamReader(samFile, null, ValidationStringency.STRICT) }
+        ParallelBamReader(samFile, null, ValidationStringency.LENIENT).close()
+    }
+
+    @Test
     fun testGroupNearbyIntervals()
     {
         // gaps of 39 and 139 bases with a maximum gap of 100, then a new contig, then an interval split into 1000 base pieces.
@@ -133,7 +145,7 @@ class ParallelBamReaderTest
     {
         val scanned = ArrayList<SAMRecord>()
         val request = ScanRequest(regions, includeUnmapped, includeBaseQuals, filterWithoutBaseQuals) { scanned.add(it) }
-        ParallelBamReader(bamFile, writeReference(tempFolder.root)).use { reader -> reader.createTasks(request).forEach { it.run() } }
+        ParallelBamReader(bamFile, writeReference(tempFolder.root), ValidationStringency.STRICT).use { reader -> reader.createTasks(request).forEach { it.run() } }
         return scanned
     }
 

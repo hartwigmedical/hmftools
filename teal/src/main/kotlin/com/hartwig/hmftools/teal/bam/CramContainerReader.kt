@@ -23,7 +23,8 @@ import java.nio.ByteBuffer
 
 internal class CramContainerReader(
     cramFile: File,
-    referenceSource: CRAMReferenceSource
+    referenceSource: CRAMReferenceSource,
+    private val validationStringency: ValidationStringency
 ) : Closeable
 {
     private val stream = SeekableFileStream(cramFile)
@@ -70,14 +71,14 @@ internal class CramContainerReader(
 
     private fun decode(container: Container): List<SAMRecord>
     {
-        return container.getSAMRecords(ValidationStringency.LENIENT, referenceRegion, compressorCache, header)
+        return container.getSAMRecords(validationStringency, referenceRegion, compressorCache, header)
     }
 
     private fun decodeWithoutBaseQuals(container: Container): List<SAMRecord>?
     {
         val baseQualBlocks = getBaseQualBlocks(container) ?: return null
         val skipBaseQualCache = SkipBaseQualCompressorCache(compressorCache, baseQualBlocks)
-        val records = container.getSAMRecords(ValidationStringency.LENIENT, referenceRegion, skipBaseQualCache, header)
+        val records = container.getSAMRecords(validationStringency, referenceRegion, skipBaseQualCache, header)
         records.forEach { record -> record.baseQualities = SAMRecord.NULL_QUALS }
         return records
     }

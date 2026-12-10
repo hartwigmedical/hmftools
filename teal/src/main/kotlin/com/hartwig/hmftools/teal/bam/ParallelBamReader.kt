@@ -18,16 +18,20 @@ data class ScanRequest(
 
 // Generic, fast BAM/CRAM reader for parallel read.
 // Splits scans of a coordinate-sorted BAM or CRAM into tasks that can run on any threads.
-class ParallelBamReader(private val bamFile: File, refGenomeFile: File?) : Closeable
+class ParallelBamReader(
+    private val bamFile: File,
+    refGenomeFile: File?,
+    validationStringency: ValidationStringency
+) : Closeable
 {
-    private val threadReaders = ThreadReaders(bamFile, refGenomeFile)
+    private val threadReaders = ThreadReaders(bamFile, refGenomeFile, validationStringency)
     private val header: SAMFileHeader
     private val isCram: Boolean
     private val craiEntries: List<CRAIEntry> by lazy { readCraiEntries() }
 
     init
     {
-        SamReaderFactory.makeDefault().open(bamFile).use { samReader ->
+        SamReaderFactory.makeDefault().validationStringency(validationStringency).open(bamFile).use { samReader ->
             header = samReader.fileHeader
             isCram = samReader.type() == SamReader.Type.CRAM_TYPE
         }

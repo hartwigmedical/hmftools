@@ -11,6 +11,7 @@ import com.hartwig.hmftools.teal.bam.TestBamFiles.writeCram
 import com.hartwig.hmftools.teal.bam.TestBamFiles.writeReference
 import htsjdk.samtools.CRAMCRAIIndexer
 import htsjdk.samtools.SAMRecord
+import htsjdk.samtools.ValidationStringency
 import htsjdk.samtools.cram.io.ITF8
 import htsjdk.samtools.cram.ref.ReferenceSource
 import htsjdk.samtools.cram.structure.CRAMEncodingStrategy
@@ -128,7 +129,7 @@ class CramContainerReaderTest
 
     private fun createReader(cramFile: File): CramContainerReader
     {
-        return CramContainerReader(cramFile, ReferenceSource(writeReference(tempFolder.root)))
+        return CramContainerReader(cramFile, ReferenceSource(writeReference(tempFolder.root)), ValidationStringency.STRICT)
     }
 
     private fun baseQualsSharingBlock(baseQualsShareBlockWith: DataSeries): CRAMEncodingStrategy

@@ -10,6 +10,7 @@ import com.hartwig.hmftools.teal.bam.ParallelBamReader
 import com.hartwig.hmftools.teal.bam.ScanRequest
 import com.hartwig.hmftools.teal.bam.ScanTask
 import htsjdk.samtools.SAMRecord
+import htsjdk.samtools.ValidationStringency
 import org.apache.logging.log4j.LogManager
 import java.io.File
 import java.util.*
@@ -31,7 +32,7 @@ class BamProcessor(val config: TelbamParams)
         writer.setProcessingMissingReadRegions(false)
 
         val refGenomeFile = config.refGenomeFile?.takeIf { it.isNotEmpty() }?.let(::File)
-        ParallelBamReader(File(config.bamFile!!), refGenomeFile).use { bamReader ->
+        ParallelBamReader(File(config.bamFile!!), refGenomeFile, ValidationStringency.LENIENT).use { bamReader ->
             val executorService = createExecutorService()
             try
             {

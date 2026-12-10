@@ -12,12 +12,13 @@ import java.util.Collections
 // Holds BAM/CRAM readers for each thread.
 internal class ThreadReaders(
     private val bamFile: File,
-    private val refGenomeFile: File?
+    private val refGenomeFile: File?,
+    private val validationStringency: ValidationStringency
 ) : Closeable
 {
     private val allReaders: MutableList<Readers> = Collections.synchronizedList(ArrayList())
     private val threadLocalReaders: ThreadLocal<Readers> = ThreadLocal.withInitial {
-        Readers(bamFile, refGenomeFile).also(allReaders::add)
+        Readers(bamFile, refGenomeFile, validationStringency).also(allReaders::add)
     }
 
     fun get(): Readers = threadLocalReaders.get()
@@ -30,7 +31,8 @@ internal class ThreadReaders(
 
 internal class Readers(
     bamFile: File,
-    refGenomeFile: File?
+    refGenomeFile: File?,
+    validationStringency: ValidationStringency
 ) : Closeable
 {
     private val referenceSource: CRAMReferenceSource =
@@ -38,11 +40,11 @@ internal class Readers(
 
     private val lazySamReader = lazy {
         SamReaderFactory.makeDefault()
-            .validationStringency(ValidationStringency.LENIENT)
+            .validationStringency(validationStringency)
             .referenceSource(referenceSource)
             .open(bamFile)
     }
-    private val lazyCramReader = lazy { CramContainerReader(bamFile, referenceSource) }
+    private val lazyCramReader = lazy { CramContainerReader(bamFile, referenceSource, validationStringency) }
 
     val samReader: SamReader by lazySamReader
     val cramReader: CramContainerReader by lazyCramReader
