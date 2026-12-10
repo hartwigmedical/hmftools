@@ -1,9 +1,10 @@
 package com.hartwig.hmftools.tars.liftback.merge;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import com.hartwig.hmftools.common.bam.CigarUtils;
 import com.hartwig.hmftools.common.genome.region.Orientation;
@@ -21,19 +22,14 @@ public class SupplementaryAlignmentSelector
             final LiftedAlignment placement, final List<LiftedRecord> liftedRecords, final int readBasesHash)
     {
         List<CigarElement> placementCigar = CigarUtils.cigarElementsFromStr(placement.liftedCigar());
-        Map<Integer, AlignmentSelector.Selection> picks = new HashMap<>();
-        for(int recordIndex = 1; recordIndex < liftedRecords.size(); ++recordIndex)
-        {
-            LiftedRecord supplementary = liftedRecords.get(recordIndex);
-            if(supplementary.hasPlacement())
-            {
-                picks.put(
-                        recordIndex, pickMainAlignment(
-                                placement, placementCigar, recordIndex, supplementary.mapQuality(),
-                                supplementary.liftedAlignments(), readBasesHash));
-            }
-        }
-        return picks;
+        return IntStream.range(1, liftedRecords.size())
+                .filter(recordIndex -> liftedRecords.get(recordIndex).hasPlacement())
+                .boxed()
+                .collect(Collectors.toMap(
+                        recordIndex -> recordIndex,
+                        recordIndex -> pickMainAlignment(
+                                placement, placementCigar, recordIndex, liftedRecords.get(recordIndex).mapQuality(),
+                                liftedRecords.get(recordIndex).liftedAlignments(), readBasesHash)));
     }
 
     private static AlignmentSelector.Selection pickMainAlignment(

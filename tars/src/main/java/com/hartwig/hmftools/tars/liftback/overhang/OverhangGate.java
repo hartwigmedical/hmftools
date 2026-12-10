@@ -218,44 +218,46 @@ public class OverhangGate
                 placedCigar.add(element);
                 readIndex += element.getOperator().consumesReadBases() ? element.getLength() : 0;
                 refPosition += element.getOperator().consumesReferenceBases() ? element.getLength() : 0;
-                continue;
-            }
-
-            int runEnd = i;
-            int runReadBases = 0;
-            int runRefBases = 0;
-            int runIntronBases = 0;
-            while(cigar.get(runEnd).getOperator().isIndelOrSkippedRegion())
-            {
-                CigarElement runElement = cigar.get(runEnd++);
-                runReadBases += runElement.getOperator() == CigarOperator.I ? runElement.getLength() : 0;
-                runRefBases += runElement.getOperator() != CigarOperator.I ? runElement.getLength() : 0;
-                runIntronBases += runElement.getOperator() == CigarOperator.N ? runElement.getLength() : 0;
-            }
-
-            int leftMatchLength = placedCigar.get(placedCigar.size() - 1).getLength();
-            int rightMatchLength = cigar.get(runEnd).getLength();
-            boolean junctionBesideIndel = runIntronBases > 0 && runReadBases + runRefBases > runIntronBases && runRefBases > runReadBases;
-            Integer junctionReadIndex = junctionBesideIndel
-                    ? bestJunctionReadIndex(
-                    alignment, readBases, readIndex, refPosition, runReadBases, runRefBases, leftMatchLength, rightMatchLength)
-                    : null;
-            if(junctionReadIndex == null)
-            {
-                placedCigar.addAll(cigar.subList(i, runEnd));
-                readIndex += runReadBases;
-                refPosition += runRefBases;
             }
             else
             {
-                int movedBases = junctionReadIndex - readIndex;
-                placedCigar.set(placedCigar.size() - 1, new CigarElement(leftMatchLength + movedBases, CigarOperator.M));
-                placedCigar.add(new CigarElement(runRefBases - runReadBases, CigarOperator.N));
-                cigar.set(runEnd, new CigarElement(rightMatchLength - movedBases + runReadBases, CigarOperator.M));
-                refPosition += movedBases + runRefBases - runReadBases;
-                readIndex = junctionReadIndex;
+                int runEnd = i;
+                int runReadBases = 0;
+                int runRefBases = 0;
+                int runIntronBases = 0;
+                while(cigar.get(runEnd).getOperator().isIndelOrSkippedRegion())
+                {
+                    CigarElement runElement = cigar.get(runEnd++);
+                    runReadBases += runElement.getOperator() == CigarOperator.I ? runElement.getLength() : 0;
+                    runRefBases += runElement.getOperator() != CigarOperator.I ? runElement.getLength() : 0;
+                    runIntronBases += runElement.getOperator() == CigarOperator.N ? runElement.getLength() : 0;
+                }
+
+                int leftMatchLength = placedCigar.get(placedCigar.size() - 1).getLength();
+                int rightMatchLength = cigar.get(runEnd).getLength();
+                boolean junctionBesideIndel = runIntronBases > 0 && runReadBases + runRefBases > runIntronBases
+                        && runRefBases > runReadBases;
+                Integer junctionReadIndex = junctionBesideIndel
+                        ? bestJunctionReadIndex(
+                        alignment, readBases, readIndex, refPosition, runReadBases, runRefBases, leftMatchLength, rightMatchLength)
+                        : null;
+                if(junctionReadIndex == null)
+                {
+                    placedCigar.addAll(cigar.subList(i, runEnd));
+                    readIndex += runReadBases;
+                    refPosition += runRefBases;
+                }
+                else
+                {
+                    int movedBases = junctionReadIndex - readIndex;
+                    placedCigar.set(placedCigar.size() - 1, new CigarElement(leftMatchLength + movedBases, CigarOperator.M));
+                    placedCigar.add(new CigarElement(runRefBases - runReadBases, CigarOperator.N));
+                    cigar.set(runEnd, new CigarElement(rightMatchLength - movedBases + runReadBases, CigarOperator.M));
+                    refPosition += movedBases + runRefBases - runReadBases;
+                    readIndex = junctionReadIndex;
+                }
+                i = runEnd - 1;
             }
-            i = runEnd - 1;
         }
 
         String placedCigarString = CigarUtils.cigarElementsToStr(placedCigar);

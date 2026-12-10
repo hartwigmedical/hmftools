@@ -354,11 +354,7 @@ public class LiftBackPipelineTest
             SAMRecord match = null;
             for(SAMRecord record : mEmitted)
             {
-                if(!record.getReadName().equals(readName))
-                {
-                    continue;
-                }
-                if(matchesRole(record, role))
+                if(record.getReadName().equals(readName) && matchesRole(record, role))
                 {
                     assertNull("multiple emitted records for " + readName + "/" + role, match);
                     match = record;

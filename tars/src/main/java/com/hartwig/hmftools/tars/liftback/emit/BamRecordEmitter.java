@@ -196,12 +196,10 @@ public final class BamRecordEmitter
 
         for(int i = 0; i < liftedRecords.size(); ++i)
         {
-            if(!willEmit[i])
+            if(willEmit[i])
             {
-                continue;
+                applyResultToRecord(liftedRecords.get(i));
             }
-
-            applyResultToRecord(liftedRecords.get(i));
         }
 
         for(int i = 0; i < liftedRecords.size(); ++i)
@@ -232,7 +230,10 @@ public final class BamRecordEmitter
         {
             return false;
         }
-        return emittedSupplementaries.add(result.chosenAlignment().key());
+        else
+        {
+            return emittedSupplementaries.add(result.chosenAlignment().key());
+        }
     }
 
     static void applyResultToRecord(final LiftedRecord result)
@@ -314,11 +315,10 @@ public final class BamRecordEmitter
         for(int i = 0; i < lifted.liftedAlignments().size(); ++i)
         {
             LiftedAlignment alignment = lifted.liftedAlignments().get(i);
-            if(i == lifted.chosenIndex() || alignment.overlaps(chosen))
+            if(i != lifted.chosenIndex() && !alignment.overlaps(chosen))
             {
-                continue;
+                altEntries.add(alignment.toXaEntry());
             }
-            altEntries.add(alignment.toXaEntry());
         }
 
         return altEntries.isEmpty() ? null : String.join("", altEntries);

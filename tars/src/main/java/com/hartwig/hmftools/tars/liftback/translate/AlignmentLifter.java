@@ -131,23 +131,24 @@ public final class AlignmentLifter
             if(!element.getOperator().consumesReferenceBases())
             {
                 genomicElements.add(element);
-                continue;
             }
-
-            int basesLeftInElement = element.getLength();
-            while(basesLeftInElement > 0)
+            else
             {
-                if(genomicPos > exons.get(exonIndex).end())
+                int basesLeftInElement = element.getLength();
+                while(basesLeftInElement > 0)
                 {
-                    ++exonIndex;
-                    genomicElements.add(new CigarElement(exons.get(exonIndex).start() - genomicPos, CigarOperator.N));
-                    genomicPos = exons.get(exonIndex).start();
-                }
+                    if(genomicPos > exons.get(exonIndex).end())
+                    {
+                        ++exonIndex;
+                        genomicElements.add(new CigarElement(exons.get(exonIndex).start() - genomicPos, CigarOperator.N));
+                        genomicPos = exons.get(exonIndex).start();
+                    }
 
-                int basesPlacedInExon = Math.min(basesLeftInElement, exons.get(exonIndex).end() - genomicPos + 1);
-                genomicElements.add(new CigarElement(basesPlacedInExon, element.getOperator()));
-                genomicPos += basesPlacedInExon;
-                basesLeftInElement -= basesPlacedInExon;
+                    int basesPlacedInExon = Math.min(basesLeftInElement, exons.get(exonIndex).end() - genomicPos + 1);
+                    genomicElements.add(new CigarElement(basesPlacedInExon, element.getOperator()));
+                    genomicPos += basesPlacedInExon;
+                    basesLeftInElement -= basesPlacedInExon;
+                }
             }
         }
 
@@ -221,10 +222,8 @@ public final class AlignmentLifter
                     clippedReadBases += element.getLength();
                 }
                 ++index;
-                continue;
             }
-
-            if(element.getLength() <= remainingRefBases)
+            else if(element.getLength() <= remainingRefBases)
             {
                 remainingRefBases -= element.getLength();
                 if(op.consumesReadBases())
@@ -238,19 +237,20 @@ public final class AlignmentLifter
                     tail = new ArrayList<>(elements.subList(index, elements.size()));
                     break;
                 }
-                continue;
             }
-
-            if(op.consumesReadBases())
+            else
             {
-                clippedReadBases += remainingRefBases;
-            }
+                if(op.consumesReadBases())
+                {
+                    clippedReadBases += remainingRefBases;
+                }
 
-            tail = new ArrayList<>();
-            tail.add(new CigarElement(element.getLength() - remainingRefBases, op));
-            tail.addAll(elements.subList(index + 1, elements.size()));
-            remainingRefBases = 0;
-            break;
+                tail = new ArrayList<>();
+                tail.add(new CigarElement(element.getLength() - remainingRefBases, op));
+                tail.addAll(elements.subList(index + 1, elements.size()));
+                remainingRefBases = 0;
+                break;
+            }
         }
 
         if(remainingRefBases > 0)

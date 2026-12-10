@@ -24,6 +24,7 @@ import java.util.TreeSet;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import com.hartwig.hmftools.common.bamops.BamMerger;
 import com.hartwig.hmftools.common.bamops.BamOperations;
@@ -68,11 +69,8 @@ public class TarsApplication
         SAMFileHeader inputHeader = BamMerger.buildCombinedHeader(mConfig.InputBams, mConfig.RefGenomeFile);
         LiftBackResources resources = buildResources(inputHeader);
 
-        List<String> shardBams = new ArrayList<>();
-        for(int i = 0; i < mConfig.Threads; ++i)
-        {
-            shardBams.add(mConfig.formBamFilename("shard_" + i));
-        }
+        List<String> shardBams = IntStream.range(0, mConfig.Threads)
+                .mapToObj(i -> mConfig.formBamFilename("shard_" + i)).collect(Collectors.toList());
 
         LiftBackStats counts = runReadChunkStream(resources, buildOutputHeader(inputHeader), shardBams);
 
@@ -205,19 +203,11 @@ public class TarsApplication
         SAMFileHeader header = inputHeader.clone();
         header.setSortOrder(SAMFileHeader.SortOrder.unsorted);
 
-        List<SAMSequenceRecord> kept = new ArrayList<>();
-        int dropped = 0;
-        for(SAMSequenceRecord sequenceRecord : header.getSequenceDictionary().getSequences())
-        {
-            if(sequenceRecord.getSequenceName().endsWith(TRANSCRIPT_CONTIG_SUFFIX))
-            {
-                ++dropped;
-            }
-            else
-            {
-                kept.add(sequenceRecord);
-            }
-        }
+        List<SAMSequenceRecord> sequences = header.getSequenceDictionary().getSequences();
+        List<SAMSequenceRecord> kept = sequences.stream()
+                .filter(sequenceRecord -> !sequenceRecord.getSequenceName().endsWith(TRANSCRIPT_CONTIG_SUFFIX))
+                .collect(Collectors.toList());
+        int dropped = sequences.size() - kept.size();
 
         header.setSequenceDictionary(new SAMSequenceDictionary(kept));
         TARS_LOGGER.info("dropped {} transcript contig @SQ entries from output header", dropped);

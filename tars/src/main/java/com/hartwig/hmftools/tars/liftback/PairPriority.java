@@ -12,7 +12,10 @@ import com.hartwig.hmftools.common.sv.StructuralVariantType;
 //   - LOCAL: mates under 1 kb apart (Step 3 only)
 //   - then the shortest DEL, DUP, then INV, up to 1 Mb
 //   - OTHER: another chromosome or over 1 Mb
-public record PairPriority(Category category, long length) implements Comparable<PairPriority>
+public record PairPriority(
+        Category category,
+        long length
+) implements Comparable<PairPriority>
 {
     public static final PairPriority OTHER = new PairPriority(Category.OTHER, Long.MAX_VALUE);
 

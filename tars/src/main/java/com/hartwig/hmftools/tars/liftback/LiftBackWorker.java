@@ -41,7 +41,9 @@ public class LiftBackWorker extends Thread
             {
                 List<SAMRecord> chunk = mQueue.take();
                 if(chunk == END_OF_STREAM)
+                {
                     break;
+                }
                 processChunk(chunk);
             }
         }

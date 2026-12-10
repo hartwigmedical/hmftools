@@ -292,17 +292,16 @@ public final class AlignmentSelector
     {
         for(LiftedAlignment junction : contenders)
         {
-            if(!junction.cigarHasN())
+            if(junction.cigarHasN())
             {
-                continue;
-            }
-            for(LiftedAlignment clipped : contenders)
-            {
-                if(clipped.liftedPosition().equals(junction.liftedPosition())
-                        && clipped.cigarHasSoftClip()
-                        && !clipped.cigarHasN())
+                for(LiftedAlignment clipped : contenders)
                 {
-                    return junction;
+                    if(clipped.liftedPosition().equals(junction.liftedPosition())
+                            && clipped.cigarHasSoftClip()
+                            && !clipped.cigarHasN())
+                    {
+                        return junction;
+                    }
                 }
             }
         }
@@ -328,16 +327,14 @@ public final class AlignmentSelector
         for(int i = 1; i < liftedRecords.size(); ++i)
         {
             LiftedRecord supplementary = liftedRecords.get(i);
+            Selection pick = chosen.supplementaryPicks().get(i);
 
             // merged into the chosen alignment; dropped
             if(chosen.mergedSupplementaryIndices().contains(i))
             {
                 liftedRecords.set(i, LiftedRecord.buildUnmappedRecord(supplementary.record()));
-                continue;
             }
-
-            Selection pick = chosen.supplementaryPicks().get(i);
-            if(pick != null)
+            else if(pick != null)
             {
                 liftedRecords.set(i, applySelection(supplementary, pick));
             }

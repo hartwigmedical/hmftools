@@ -61,21 +61,19 @@ public final class BamShardSplitter
         for(int k = 1; k < shardCount; ++k)
         {
             long targetOffset = bam.length() * k / shardCount;
-            if(targetOffset <= lastBlockAddress)
+            if(targetOffset > lastBlockAddress)
             {
-                continue;
-            }
+                Long blockStart = findBlockStart(bam, targetOffset);
+                GroupBoundary boundary = blockStart != null ? firstGroupBoundary(bam, header, blockStart) : null;
+                if(boundary == null)
+                {
+                    // no record or read-name change after this offset, so the rest of the file stays in the last shard
+                    break;
+                }
 
-            Long blockStart = findBlockStart(bam, targetOffset);
-            GroupBoundary boundary = blockStart != null ? firstGroupBoundary(bam, header, blockStart) : null;
-            if(boundary == null)
-            {
-                // no record or read-name change after this offset, so the rest of the file stays in the last shard
-                break;
+                boundaries.add(boundary);
+                lastBlockAddress = getBlockAddress(boundary.vptr());
             }
-
-            boundaries.add(boundary);
-            lastBlockAddress = getBlockAddress(boundary.vptr());
         }
 
         List<ShardRange> ranges = new ArrayList<>();
