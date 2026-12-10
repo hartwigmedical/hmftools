@@ -1,11 +1,4 @@
-FROM mambaorg/micromamba:0.24.0
-
-ARG VERSION
-ARG TOOL_NAME=cobalt
-ARG JAR=/usr/share/java/${TOOL_NAME}_v${VERSION}.jar
-ARG RUN_SCRIPT=/usr/local/bin/${TOOL_NAME}
-
-USER root
+FROM hmftools-conda-base
 
 RUN micromamba install -y -n base -c bioconda -c conda-forge \
     "openjdk>=8,<=21" \
@@ -14,8 +7,6 @@ RUN micromamba install -y -n base -c bioconda -c conda-forge \
     bioconductor-copynumber \
     && micromamba clean --all --yes
 
-ENV PATH="/opt/conda/bin:/opt/conda/condabin:${PATH}"
-
-ADD target/${TOOL_NAME}-${VERSION}-jar-with-dependencies.jar ${JAR}
-ADD target/entrypoint.sh ${RUN_SCRIPT}
-RUN chmod +x ${RUN_SCRIPT}
+ARG JAR
+COPY app.jar ${JAR}
+COPY run_script.sh /usr/local/bin/cobalt

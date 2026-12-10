@@ -1,11 +1,4 @@
-FROM mambaorg/micromamba:0.24.0
-
-ARG VERSION
-ARG TOOL_NAME=cuppa
-ARG JAR=/usr/share/java/${TOOL_NAME}_v${VERSION}.jar
-ARG RUN_SCRIPT=/usr/local/bin/${TOOL_NAME}
-
-USER root
+FROM hmftools-conda-base
 
 RUN micromamba install -y -n base -c bioconda -c conda-forge \
     "openjdk>=8,<=21" \
@@ -18,12 +11,10 @@ RUN micromamba install -y -n base -c bioconda -c conda-forge \
     r-ggh4x \
     && micromamba clean --all --yes
 
-ENV PATH="/opt/conda/bin:/opt/conda/condabin:${PATH}"
+ARG JAR
+COPY app.jar ${JAR}
+COPY run_script.sh /usr/local/bin/cuppa
 
-ADD target/${TOOL_NAME}-${VERSION}-jar-with-dependencies.jar ${JAR}
-ADD target/entrypoint.sh ${RUN_SCRIPT}
-RUN chmod +x ${RUN_SCRIPT}
-
-RUN unzip -n ${JAR} -d /tmp/${TOOL_NAME}_jar
-RUN pip3 install --upgrade pip && pip3 install /tmp/${TOOL_NAME}_jar/pycuppa/
-RUN rm -r /tmp/${TOOL_NAME}_jar
+RUN unzip -n ${JAR} -d /tmp/cuppa_jar
+RUN pip3 install --upgrade pip && pip3 install /tmp/cuppa_jar/pycuppa/
+RUN rm -r /tmp/cuppa_jar
