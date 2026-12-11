@@ -153,7 +153,8 @@ public record LiftedAlignment(
         return liftedPosition.Position + CigarUtils.calcCigarAlignedLength(liftedCigar) - 1;
     }
 
-    public int alignedBlockDistance(final LiftedAlignment other)
+    // nearest gap between aligned blocks, so a mate inside an intron is not overlapping: 10M1000N10M at 100 vs 10M at 500 -> 391
+    public int minimumDistanceBetweenAlignedBlocks(final LiftedAlignment other)
     {
         if(!liftedPosition.Chromosome.equals(other.liftedPosition.Chromosome))
         {

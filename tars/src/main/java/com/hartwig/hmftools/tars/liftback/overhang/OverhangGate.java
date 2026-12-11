@@ -61,8 +61,8 @@ public class OverhangGate
             return liftedRecord;
         }
 
-        // gate each alignment, the record's own first; one landing on a placement the record already has is discarded,
-        // and an alternate the gate stripped of all its junctions is dropped
+        // gate each alignment, the record's own first; a copy of a placement already kept is discarded, e.g. the genome hit
+        // and a transcript hit lifting to the same place; an alternate the gate stripped of all its junctions is dropped
         Map<AlignmentKey, LiftedAlignment> gatedAlignments = new LinkedHashMap<>();
         for(LiftedAlignment alignment : liftedRecord.liftedAlignments())
         {

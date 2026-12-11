@@ -105,7 +105,7 @@ public final class AlignmentLifter
 
         ContigEntry transcript = findTranscript(contig, pos);
 
-        // convert N-spacer bases to soft clips
+        // soft clip bases aligned in the N spacer past the transcript's ends; null when the whole alignment is in the spacer
         ContigAlignment contigAlignment = convertSpacerToSoftClip(transcript, pos, CigarUtils.cigarFromStr(cigarStr));
         if(contigAlignment == null)
         {
@@ -330,6 +330,7 @@ public final class AlignmentLifter
         int pos = record.getAlignmentStart();
         ContigEntry transcript = findTranscript(contig, pos);
 
+        // ignore already known N-spacer bad alignments in transcriptome
         if(pos < transcript.contigRegion().start() || pos > transcript.contigRegion().end())
         {
             return;

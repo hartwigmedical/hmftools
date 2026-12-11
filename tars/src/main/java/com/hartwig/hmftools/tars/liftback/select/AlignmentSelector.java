@@ -195,7 +195,7 @@ public final class AlignmentSelector
 
     private static PairPriority matePairPriority(final LiftedAlignment first, final LiftedAlignment second)
     {
-        long separation = first.alignedBlockDistance(second);
+        long separation = first.minimumDistanceBetweenAlignedBlocks(second);
         if(separation <= LOCAL_PAIR_MAX_SEPARATION)
         {
             return new PairPriority(PairPriority.Category.LOCAL, separation);

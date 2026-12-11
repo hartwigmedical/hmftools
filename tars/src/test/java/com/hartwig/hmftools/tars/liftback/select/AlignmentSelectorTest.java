@@ -194,9 +194,9 @@ public class AlignmentSelectorTest
         LiftedAlignment overlappingExon = new LiftedAlignment(CHR_1, 1115, "10M", 0, false, true, null);
         LiftedAlignment otherChromosome = new LiftedAlignment(CHR_2, 100, "10M", 0, false, true, null);
 
-        assertEquals(391, spliced.alignedBlockDistance(insideIntron));
-        assertEquals(0, spliced.alignedBlockDistance(overlappingExon));
-        assertEquals(Integer.MAX_VALUE, spliced.alignedBlockDistance(otherChromosome));
+        assertEquals(391, spliced.minimumDistanceBetweenAlignedBlocks(insideIntron));
+        assertEquals(0, spliced.minimumDistanceBetweenAlignedBlocks(overlappingExon));
+        assertEquals(Integer.MAX_VALUE, spliced.minimumDistanceBetweenAlignedBlocks(otherChromosome));
     }
 
     @Test
