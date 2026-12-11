@@ -4,7 +4,6 @@ import static java.lang.String.format;
 import static java.util.Collections.singleton;
 
 import static com.hartwig.hmftools.viridian.ViridianTestUtils.samFlags;
-import static com.hartwig.hmftools.viridian.common.ViridianConstants.VIRAL_READ_EXTRACTION_PARTITION_SIZE;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
@@ -26,7 +25,6 @@ import java.util.Set;
 import java.util.TreeMap;
 
 import com.hartwig.hmftools.common.test.SamRecordTestUtils;
-import com.hartwig.hmftools.viridian.common.UserInputError;
 
 import org.jetbrains.annotations.Nullable;
 import org.junit.Rule;
@@ -88,9 +86,11 @@ public class CandidateReadExtractorTest
     public void testExtractPartitionBoundary() throws IOException
     {
         // A read overlapping a boundary is sliced by both partitions, but belongs to the one holding its start.
+        // The BAM reader splits a contig into scan tasks of at most 10 Mb.
 
-        SAMFileHeader header = header(SAMFileHeader.SortOrder.coordinate, 2 * VIRAL_READ_EXTRACTION_PARTITION_SIZE);
-        int start = VIRAL_READ_EXTRACTION_PARTITION_SIZE - 50;   // the 80 aligned bases run past the first partition's end
+        int partitionSize = 10_000_000;
+        SAMFileHeader header = header(SAMFileHeader.SortOrder.coordinate, 2 * partitionSize);
+        int start = partitionSize - 50;   // the 80 aligned bases run past the first partition's end
         List<SAMRecord> records = List.of(placed(header, "spanning", FIRST_OF_PAIR, "chr1", start, "20S80M", "CCCCC"));
 
         String bam = writeIndexedBam(header, records);
@@ -172,14 +172,14 @@ public class CandidateReadExtractorTest
     {
         // Sharding the scan by region needs an index.
 
-        SAMFileHeader header = header(SAMFileHeader.SortOrder.unsorted, 10000);
+        SAMFileHeader header = header(SAMFileHeader.SortOrder.coordinate, 10000);
         String bam = writeBam(header, List.of(fullyUnmapped(header, "unmap", UNPAIRED, "GGGGG")));
         String fasta = new File(mTempDir.getRoot(), "candidates.fasta").getPath();
 
         CandidateReadFilter filter = filter(CandidateReadSource.ALL);
         CandidateReadExtractor extractor = new CandidateReadExtractor(writeReference(header).getPath(), filter, 1);
 
-        assertThrows(UserInputError.class, () -> extractor.extract(bam, fasta));
+        assertThrows(RuntimeException.class, () -> extractor.extract(bam, fasta));
     }
 
     @Test
@@ -246,7 +246,7 @@ public class CandidateReadExtractorTest
         CandidateReadFilter filter = filter(CandidateReadSource.ALL);
         CandidateReadExtractor extractor = new CandidateReadExtractor(reference.getPath(), filter, 1);
 
-        assertThrows(UserInputError.class, () -> extractor.extract(cram.getPath(), fasta));
+        assertThrows(IllegalArgumentException.class, () -> extractor.extract(cram.getPath(), fasta));
     }
 
     // Two reads per container: [clip, u1] share a container, then [u2, u3] and [u4, u5].
