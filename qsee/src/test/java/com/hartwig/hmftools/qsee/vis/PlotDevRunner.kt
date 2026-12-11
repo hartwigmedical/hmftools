@@ -9,6 +9,7 @@ import com.hartwig.hmftools.qsee.vis.feature.FeaturePlot
 import com.hartwig.hmftools.qsee.vis.feature.FragLengthDistributionPlot
 import com.hartwig.hmftools.qsee.vis.feature.GcBiasPlot
 import com.hartwig.hmftools.qsee.vis.feature.MissedGeneVariantPlot
+import com.hartwig.hmftools.qsee.vis.feature.MsIndelErrorPlot
 import org.jetbrains.kotlinx.dataframe.AnyFrame
 import org.jetbrains.letsPlot.Figure
 import org.jetbrains.letsPlot.export.ggsave
@@ -25,6 +26,8 @@ object PlotDevRunner
         "gc_bias" to GcBiasPlot,
         "discordant_frag_frequency" to DiscordantFragFreqPlot,
         "missed_gene_variant" to MissedGeneVariantPlot,
+        "ms_indel_error_rates" to MsIndelErrorPlot.Rates,
+        "ms_indel_error_bias" to MsIndelErrorPlot.Bias,
     )
 
     @JvmStatic
