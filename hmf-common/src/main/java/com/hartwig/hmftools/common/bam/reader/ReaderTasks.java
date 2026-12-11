@@ -1,0 +1,262 @@
+package com.hartwig.hmftools.common.bam.reader;
+
+import static java.lang.Math.min;
+import static java.lang.String.format;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.function.BiPredicate;
+import java.util.function.ToIntFunction;
+import java.util.stream.Collectors;
+
+import htsjdk.samtools.QueryInterval;
+import htsjdk.samtools.SAMRecord;
+import htsjdk.samtools.SAMSequenceDictionary;
+import htsjdk.samtools.cram.CRAIEntry;
+
+final class ReaderTasks
+{
+    // Parameters controlling how nearby regions are grouped into thread tasks.
+    // Sequential read is efficient, so it's efficient to continue scanning forward if the next region is close.
+    // Up to a point where it would be faster to just seek from scratch in a different task.
+    private static final int BAM_MAX_GAP_BASES = 100_000;
+    private static final int BAM_MAX_TASK_BASES = 10_000_000;
+    private static final long CRAM_MAX_GAP_BYTES = 1_000_000L;
+    private static final long CRAM_MAX_TASK_BYTES = 10_000_000L;
+
+    static List<ReaderTask> createBamTasks(
+            List<QueryInterval> intervals, SAMSequenceDictionary dictionary, ReaderRequest request, ThreadReaders threadReaders)
+    {
+        List<ReaderTask> tasks = new ArrayList<>();
+        if(request.includeUnmapped())
+        {
+            tasks.add(new BamUnmappedTask(describeTask(List.of(), true, dictionary), request, threadReaders));
+        }
+        groupNearbyIntervals(intervals, BAM_MAX_GAP_BASES, BAM_MAX_TASK_BASES)
+                .forEach(group -> tasks.add(new BamIntervalsTask(group, describeTask(group, false, dictionary), request, threadReaders)));
+        return tasks;
+    }
+
+    static List<ReaderTask> createCramTasks(
+            List<CRAIEntry> craiEntries, long cramFileSize, List<QueryInterval> intervals, SAMSequenceDictionary dictionary,
+            ReaderRequest request, ThreadReaders threadReaders)
+    {
+        TreeMap<Long, List<CRAIEntry>> containerEntries = craiEntries.stream()
+                .collect(Collectors.groupingBy(CRAIEntry::getContainerStartByteOffset, TreeMap::new, Collectors.toList()));
+        List<CramContainer> selectedContainers = new ArrayList<>();
+        for(Map.Entry<Long, List<CRAIEntry>> entry : containerEntries.entrySet())
+        {
+            Long nextOffset = containerEntries.higherKey(entry.getKey());
+            long endOffset = nextOffset != null ? nextOffset : cramFileSize;
+            CramContainer container = selectContainer(entry.getKey(), endOffset, entry.getValue(), intervals, request.includeUnmapped());
+            if(container != null)
+            {
+                selectedContainers.add(container);
+            }
+        }
+        return groupNearbyContainers(selectedContainers, CRAM_MAX_GAP_BYTES, CRAM_MAX_TASK_BYTES).stream()
+                .map(span ->
+                {
+                    List<CRAIEntry> spanEntries = span.stream()
+                            .flatMap(container -> containerEntries.get(container.offset()).stream())
+                            .toList();
+                    String description = describeCramSpan(spanEntries, request.includeUnmapped(), dictionary);
+                    return (ReaderTask) new CramContainerSpanTask(span, description, request, threadReaders);
+                })
+                .toList();
+    }
+
+    // Describes the bases a CRAM container span holds, from its containers' index entries.
+    static String describeCramSpan(List<CRAIEntry> entries, boolean includeUnmapped, SAMSequenceDictionary dictionary)
+    {
+        List<QueryInterval> mappedExtents = entries.stream()
+                .filter(entry -> entry.getSequenceId() != SAMRecord.NO_ALIGNMENT_REFERENCE_INDEX)
+                .map(entry -> new QueryInterval(
+                        entry.getSequenceId(), entry.getAlignmentStart(), entry.getAlignmentStart() + entry.getAlignmentSpan() - 1))
+                .toList();
+        boolean hasUnmapped = includeUnmapped
+                && entries.stream().anyMatch(entry -> entry.getSequenceId() == SAMRecord.NO_ALIGNMENT_REFERENCE_INDEX);
+        return describeTask(mappedExtents, hasUnmapped, dictionary);
+    }
+
+    // Describes a task's regions for its log line, from the first base to the last, without the gaps between intervals.
+    static String describeTask(List<QueryInterval> intervals, boolean hasUnmapped, SAMSequenceDictionary dictionary)
+    {
+        List<String> parts = new ArrayList<>();
+        if(!intervals.isEmpty())
+        {
+            QueryInterval first = intervals.get(0);
+            QueryInterval last = intervals.get(intervals.size() - 1);
+            String firstContig = dictionary.getSequence(first.referenceIndex).getSequenceName();
+            String lastContig = dictionary.getSequence(last.referenceIndex).getSequenceName();
+            if(first.referenceIndex == last.referenceIndex)
+            {
+                parts.add(format("%s:%,d-%,d", firstContig, first.start, last.end));
+            }
+            else
+            {
+                parts.add(format("%s:%,d-%s:%,d", firstContig, first.start, lastContig, last.end));
+            }
+        }
+        if(hasUnmapped)
+        {
+            parts.add("unmapped");
+        }
+        return String.join(" and ", parts);
+    }
+
+    static List<List<QueryInterval>> groupNearbyIntervals(List<QueryInterval> intervals, int maxGapBases, int maxTaskBases)
+    {
+        return groupNearby(
+                splitLongIntervals(intervals, maxTaskBases), (group, interval) ->
+                {
+                    QueryInterval first = group.get(0);
+                    QueryInterval last = group.get(group.size() - 1);
+                    return interval.referenceIndex == last.referenceIndex
+                            && interval.start - last.end - 1 <= maxGapBases
+                            && interval.end - first.start + 1 <= maxTaskBases;
+                });
+    }
+
+    static List<List<CramContainer>> groupNearbyContainers(List<CramContainer> containers, long maxGapBytes, long maxTaskBytes)
+    {
+        return groupNearby(
+                containers, (group, container) ->
+                        container.offset() - group.get(group.size() - 1).endOffset() <= maxGapBytes
+                                && container.endOffset() - group.get(0).offset() <= maxTaskBytes);
+    }
+
+    // The intervals must be sorted and must not overlap.
+    static boolean isStartInIntervals(SAMRecord record, List<QueryInterval> intervals)
+    {
+        int referenceIndex = record.getReferenceIndex();
+        int start = record.getAlignmentStart();
+        int index = binarySearch(
+                intervals, interval ->
+                {
+                    if(interval.referenceIndex != referenceIndex)
+                    {
+                        return Integer.compare(interval.referenceIndex, referenceIndex);
+                    }
+                    else if(interval.end < start)
+                    {
+                        return -1;
+                    }
+                    else if(interval.start > start)
+                    {
+                        return 1;
+                    }
+                    else
+                    {
+                        return 0;
+                    }
+                });
+        return index >= 0;
+    }
+
+    private static CramContainer selectContainer(
+            long offset, long endOffset, List<CRAIEntry> entries, List<QueryInterval> intervals, boolean includeUnmapped)
+    {
+        List<QueryInterval> overlappingIntervals = entries.stream()
+                .flatMap(entry -> findOverlappingIntervals(entry, intervals).stream())
+                .distinct()
+                .sorted()
+                .toList();
+        boolean hasSelectedUnmapped = includeUnmapped
+                && entries.stream().anyMatch(entry -> entry.getSequenceId() == SAMRecord.NO_ALIGNMENT_REFERENCE_INDEX);
+        return !overlappingIntervals.isEmpty() || hasSelectedUnmapped ? new CramContainer(offset, endOffset, overlappingIntervals) : null;
+    }
+
+    private static List<QueryInterval> findOverlappingIntervals(CRAIEntry entry, List<QueryInterval> intervals)
+    {
+        if(entry.getSequenceId() < SAMRecord.NO_ALIGNMENT_REFERENCE_INDEX)
+        {
+            throw new IllegalArgumentException("CRAI entry has no single contig: " + entry);
+        }
+        if(entry.getSequenceId() == SAMRecord.NO_ALIGNMENT_REFERENCE_INDEX)
+        {
+            return List.of();
+        }
+
+        int entryEnd = entry.getAlignmentStart() + entry.getAlignmentSpan() - 1;
+        int firstIndex = -binarySearch(
+                intervals, interval ->
+                {
+                    if(interval.referenceIndex != entry.getSequenceId())
+                    {
+                        return Integer.compare(interval.referenceIndex, entry.getSequenceId());
+                    }
+                    else
+                    {
+                        return interval.end < entry.getAlignmentStart() ? -1 : 1;
+                    }
+                }) - 1;
+        List<QueryInterval> overlapping = new ArrayList<>();
+        for(QueryInterval interval : intervals.subList(firstIndex, intervals.size()))
+        {
+            if(interval.referenceIndex != entry.getSequenceId() || interval.start > entryEnd)
+            {
+                break;
+            }
+            overlapping.add(interval);
+        }
+        return overlapping;
+    }
+
+    private static List<QueryInterval> splitLongIntervals(List<QueryInterval> intervals, int maxBases)
+    {
+        List<QueryInterval> split = new ArrayList<>();
+        for(QueryInterval interval : intervals)
+        {
+            for(long start = interval.start; start <= interval.end; start += maxBases)
+            {
+                split.add(new QueryInterval(interval.referenceIndex, (int) start, (int) min(start + maxBases - 1, interval.end)));
+            }
+        }
+        return split;
+    }
+
+    private static <T> List<List<T>> groupNearby(List<T> items, BiPredicate<List<T>, T> isNearby)
+    {
+        List<List<T>> groups = new ArrayList<>();
+        for(T item : items)
+        {
+            List<T> group = groups.isEmpty() ? null : groups.get(groups.size() - 1);
+            if(group != null && isNearby.test(group, item))
+            {
+                group.add(item);
+            }
+            else
+            {
+                groups.add(new ArrayList<>(List.of(item)));
+            }
+        }
+        return groups;
+    }
+
+    private static <T> int binarySearch(List<T> items, ToIntFunction<T> comparison)
+    {
+        int low = 0;
+        int high = items.size() - 1;
+        while(low <= high)
+        {
+            int mid = (low + high) >>> 1;
+            int compared = comparison.applyAsInt(items.get(mid));
+            if(compared < 0)
+            {
+                low = mid + 1;
+            }
+            else if(compared > 0)
+            {
+                high = mid - 1;
+            }
+            else
+            {
+                return mid;
+            }
+        }
+        return -(low + 1);
+    }
+}

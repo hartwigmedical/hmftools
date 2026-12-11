@@ -1,0 +1,206 @@
+<svg viewBox="0 0 880 1775" xmlns="http://www.w3.org/2000/svg" role="img">
+<title>The classes that process one read-name group</title>
+<desc>processNameGroup runs README Steps 0-4 through the object it holds for each step. Steps 0-2 run once per mate; Step 0 turns the SAM records into LiftedRecords, which every later step takes in turn.</desc>
+<style>
+svg { font-family: Arial, Helvetica, sans-serif; }
+svg {
+  --dark:#0C447C; --blue:#2F7DC6; --text:#2E2C29; --sub:#625F59; --line:#E4E2DD; --bg:#FFFFFF; --edge:#4A5866;
+}
+.title       { font-size:14px; font-weight:700; fill:var(--dark); }
+.sentence    { font-size:10.5px; fill:var(--sub); }
+.step        { font-size:12px; font-weight:700; fill:var(--dark); }
+.code        { font-family:Menlo, Consolas, monospace; font-size:10px; fill:var(--blue); }
+.boxfill     { fill:#FFFFFF; }
+.boxhead     { fill:#EAF2FA; }
+.boxedge     { fill:none; stroke:#8DB0D3; stroke-width:1.2; }
+.compartment { stroke:#C9DAEC; stroke-width:1; }
+.classname   { font-family:Menlo, Consolas, monospace; font-size:11px; font-weight:700; fill:var(--dark); text-anchor:middle; }
+.stereotype  { font-size:9px; fill:var(--sub); text-anchor:middle; }
+.member      { font-family:Menlo, Consolas, monospace; font-size:10px; fill:var(--text); }
+.ftype       { fill:var(--sub); }
+.vis         { fill:#8C8880; }
+.mname       { fill:var(--blue); }
+.edge        { fill:none; stroke:var(--edge); stroke-width:1.2; }
+.edge.dashed { stroke-dasharray:4 3; }
+.mult        { font-size:9.5px; fill:var(--edge); }
+.keyword     { font-size:9.5px; fill:var(--sub); }
+.rule        { stroke:var(--line); stroke-width:1; }
+</style>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9.5" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto">
+<path d="M1 1.5 L9.5 5 L1 8.5" fill="none" stroke="#4A5866" stroke-width="1.3"/>
+</marker>
+</defs>
+<rect x="0" y="0" width="880" height="1775" fill="var(--bg)"/>
+<path class="edge" d="M52 168 H22 V1560"/>
+<path class="edge" d="M22 662 L52 662" marker-end="url(#arrow)"/>
+<text class="mult" x="44" y="658" text-anchor="end">1</text>
+<path class="edge" d="M22 838 L52 838" marker-end="url(#arrow)"/>
+<text class="mult" x="44" y="834" text-anchor="end">1</text>
+<path class="edge" d="M22 1028 L52 1028" marker-end="url(#arrow)"/>
+<text class="mult" x="44" y="1024" text-anchor="end">1</text>
+<path class="edge" d="M22 1314 L52 1314" marker-end="url(#arrow)"/>
+<text class="mult" x="44" y="1310" text-anchor="end">1</text>
+<path class="edge" d="M22 1560 L52 1560" marker-end="url(#arrow)"/>
+<text class="mult" x="44" y="1556" text-anchor="end">1</text>
+<path class="edge" d="M363 386 L427 386" marker-end="url(#arrow)"/>
+<text class="mult" x="421" y="382" text-anchor="end">*</text>
+<path class="edge dashed" d="M303 1028 L367 1028" marker-end="url(#arrow)"/>
+<text class="keyword" x="335" y="1023" text-anchor="middle">«call»</text>
+<path class="edge" d="M80 1087 L80 1127" marker-end="url(#arrow)"/>
+<text class="mult" x="86" y="1121" text-anchor="start">1</text>
+<rect class="boxfill" x="52" y="106" width="354" height="154" rx="4"/>
+<path class="boxhead" d="M52 128 V110 Q52 106 56 106 H402 Q406 106 406 110 V128 Z"/>
+<text class="classname" x="229" y="121">LiftBackGroupProcessor</text>
+<line class="compartment" x1="52" y1="128" x2="406" y2="128"/>
+<line class="compartment" x1="52" y1="222" x2="406" y2="222"/>
+<text class="member" x="60" y="143.5" xml:space="preserve"><tspan>mAlignmentLifter</tspan><tspan class="ftype"> : AlignmentLifter</tspan></text>
+<text class="member" x="60" y="157.5" xml:space="preserve"><tspan>mAlignmentSelector</tspan><tspan class="ftype"> : AlignmentSelector</tspan></text>
+<text class="member" x="60" y="171.5" xml:space="preserve"><tspan>mSupplementaryResolver</tspan><tspan class="ftype"> : SupplementaryAlignmentResolver</tspan></text>
+<text class="member" x="60" y="185.5" xml:space="preserve"><tspan>mOverhangGate</tspan><tspan class="ftype"> : OverhangGate</tspan></text>
+<text class="member" x="60" y="199.5" xml:space="preserve"><tspan>mBamRecordEmitter</tspan><tspan class="ftype"> : BamRecordEmitter</tspan></text>
+<text class="member" x="60" y="213.5" xml:space="preserve"><tspan>mStats</tspan><tspan class="ftype"> : LiftBackStats</tspan></text>
+<text class="member" x="60" y="237.5" xml:space="preserve"><tspan class="vis">+ </tspan><tspan class="mname">processNameGroup</tspan><tspan>(records, consumer)</tspan></text>
+<text class="member" x="60" y="251.5" xml:space="preserve"><tspan class="vis">− </tspan><tspan class="mname">buildCandidateAlignments</tspan><tspan>(records)</tspan><tspan class="ftype"> : List&lt;LiftedRecord&gt;</tspan></text>
+<rect class="boxedge" x="52" y="106" width="354" height="154" rx="4"/>
+<rect class="boxfill" x="52" y="310" width="311" height="140" rx="4"/>
+<path class="boxhead" d="M52 332 V314 Q52 310 56 310 H359 Q363 310 363 314 V332 Z"/>
+<text class="classname" x="207.5" y="325">LiftedRecord</text>
+<line class="compartment" x1="52" y1="332" x2="363" y2="332"/>
+<line class="compartment" x1="52" y1="398" x2="363" y2="398"/>
+<text class="member" x="60" y="347.5" xml:space="preserve"><tspan>mRecord</tspan><tspan class="ftype"> : SAMRecord</tspan></text>
+<text class="member" x="60" y="361.5" xml:space="preserve"><tspan>mMapQuality</tspan><tspan class="ftype"> : int</tspan></text>
+<text class="member" x="60" y="375.5" xml:space="preserve"><tspan>mChosenIndex</tspan><tspan class="ftype"> : int</tspan></text>
+<text class="member" x="60" y="389.5" xml:space="preserve"><tspan>mLiftedAlignments</tspan><tspan class="ftype"> : List&lt;LiftedAlignment&gt;</tspan></text>
+<text class="member" x="60" y="413.5" xml:space="preserve"><tspan class="vis">+ </tspan><tspan class="mname">chosenAlignment</tspan><tspan>()</tspan><tspan class="ftype"> : LiftedAlignment</tspan></text>
+<text class="member" x="60" y="427.5" xml:space="preserve"><tspan class="vis">+ </tspan><tspan class="mname">withLiftedAlignments</tspan><tspan>(alignments)</tspan><tspan class="ftype"> : LiftedRecord</tspan></text>
+<text class="member" x="60" y="441.5" xml:space="preserve"><tspan class="vis">+ </tspan><tspan class="mname">withChosenAlignment</tspan><tspan>(alignment)</tspan><tspan class="ftype"> : LiftedRecord</tspan></text>
+<rect class="boxedge" x="52" y="310" width="311" height="140" rx="4"/>
+<rect class="boxfill" x="427" y="310" width="390" height="291" rx="4"/>
+<path class="boxhead" d="M427 343 V314 Q427 310 431 310 H813 Q817 310 817 314 V343 Z"/>
+<text class="stereotype" x="622" y="321">«record»</text>
+<text class="classname" x="622" y="336">LiftedAlignment</text>
+<line class="compartment" x1="427" y1="343" x2="817" y2="343"/>
+<line class="compartment" x1="427" y1="507" x2="817" y2="507"/>
+<text class="member" x="435" y="358.5" xml:space="preserve"><tspan>liftedPosition</tspan><tspan class="ftype"> : BasePosition</tspan></text>
+<text class="member" x="435" y="372.5" xml:space="preserve"><tspan>liftedCigar</tspan><tspan class="ftype"> : String</tspan></text>
+<text class="member" x="435" y="386.5" xml:space="preserve"><tspan>numMismatches</tspan><tspan class="ftype"> : int</tspan></text>
+<text class="member" x="435" y="400.5" xml:space="preserve"><tspan>fromTxContig</tspan><tspan class="ftype"> : boolean</tspan></text>
+<text class="member" x="435" y="414.5" xml:space="preserve"><tspan>forwardStrand</tspan><tspan class="ftype"> : boolean</tspan></text>
+<text class="member" x="435" y="428.5" xml:space="preserve"><tspan>transcriptStrand</tspan><tspan class="ftype"> : Orientation [0..1]</tspan></text>
+<text class="member" x="435" y="442.5" xml:space="preserve"><tspan>mergedSupplementaryIndices</tspan><tspan class="ftype"> : List&lt;Integer&gt;</tspan></text>
+<text class="member" x="435" y="456.5" xml:space="preserve"><tspan>mergedSupplementaryIntrons</tspan><tspan class="ftype"> : List&lt;ChrBaseRegion&gt;</tspan></text>
+<text class="member" x="435" y="470.5" xml:space="preserve"><tspan>mergedSupplementaryMapQuality</tspan><tspan class="ftype"> : int</tspan></text>
+<text class="member" x="435" y="484.5" xml:space="preserve"><tspan>genomicScore</tspan><tspan class="ftype"> : Integer [0..1]</tspan></text>
+<text class="member" x="435" y="498.5" xml:space="preserve"><tspan>supplementaryPicks</tspan><tspan class="ftype"> : Map&lt;Integer, AlignmentSelector.Selection&gt;</tspan></text>
+<text class="member" x="435" y="522.5" xml:space="preserve"><tspan class="vis">+ </tspan><tspan class="mname">withLiftedCigar</tspan><tspan>(liftedPos, liftedCigar)</tspan><tspan class="ftype"> : LiftedAlignment</tspan></text>
+<text class="member" x="435" y="536.5" xml:space="preserve"><tspan class="vis">+ </tspan><tspan class="mname">withSupplementaryMerge</tspan><tspan>(…)</tspan><tspan class="ftype"> : LiftedAlignment</tspan></text>
+<text class="member" x="435" y="550.5" xml:space="preserve"><tspan class="vis">+ </tspan><tspan class="mname">withTranscriptStrand</tspan><tspan>(transcriptStrand)</tspan><tspan class="ftype"> : LiftedAlignment</tspan></text>
+<text class="member" x="435" y="564.5" xml:space="preserve"><tspan class="vis">+ </tspan><tspan class="mname">withNumMismatches</tspan><tspan>(newNumMismatches)</tspan><tspan class="ftype"> : LiftedAlignment</tspan></text>
+<text class="member" x="435" y="578.5" xml:space="preserve"><tspan class="vis">+ </tspan><tspan class="mname">withGenomicScore</tspan><tspan>(genomicScore)</tspan><tspan class="ftype"> : LiftedAlignment</tspan></text>
+<text class="member" x="435" y="592.5" xml:space="preserve"><tspan class="vis">+ </tspan><tspan class="mname">withSupplementaryPicks</tspan><tspan>(…)</tspan><tspan class="ftype"> : LiftedAlignment</tspan></text>
+<rect class="boxedge" x="427" y="310" width="390" height="291" rx="4"/>
+<rect class="boxfill" x="52" y="651" width="444" height="126" rx="4"/>
+<path class="boxhead" d="M52 673 V655 Q52 651 56 651 H492 Q496 651 496 655 V673 Z"/>
+<text class="classname" x="274" y="666">AlignmentLifter</text>
+<line class="compartment" x1="52" y1="673" x2="496" y2="673"/>
+<line class="compartment" x1="52" y1="697" x2="496" y2="697"/>
+<text class="member" x="60" y="688.5" xml:space="preserve"><tspan>mTranscriptsByContigAndEnd</tspan><tspan class="ftype"> : Map&lt;String, TreeMap&lt;Integer, ContigEntry&gt;&gt;</tspan></text>
+<text class="member" x="60" y="712.5" xml:space="preserve"><tspan class="vis">+ </tspan><tspan class="mname">liftRecordsToGenomicCoords</tspan><tspan>(records)</tspan><tspan class="ftype"> : List&lt;LiftedRecord&gt;</tspan></text>
+<text class="member" x="60" y="726.5" xml:space="preserve"><tspan class="vis">+ </tspan><tspan class="mname">liftRecordToGenomicCoords</tspan><tspan>(record)</tspan><tspan class="ftype"> : LiftedRecord</tspan></text>
+<text class="member" x="60" y="740.5" xml:space="preserve"><tspan class="vis">+ </tspan><tspan class="mname">liftAlignmentToGenomicCoords</tspan><tspan>(…)</tspan><tspan class="ftype"> : LiftedAlignment [0..1]</tspan></text>
+<text class="member" x="60" y="754.5" xml:space="preserve"><tspan class="vis">− </tspan><tspan class="mname" text-decoration="underline">convertSpacerToSoftClip</tspan><tspan text-decoration="underline">(…)</tspan><tspan class="ftype"> : ContigAlignment [0..1]</tspan></text>
+<text class="member" x="60" y="768.5" xml:space="preserve"><tspan class="vis">+ </tspan><tspan class="mname">liftXaAlignments</tspan><tspan>(xaTag)</tspan><tspan class="ftype"> : List&lt;LiftedAlignment&gt;</tspan></text>
+<rect class="boxedge" x="52" y="651" width="444" height="126" rx="4"/>
+<rect class="boxfill" x="52" y="827" width="342" height="140" rx="4"/>
+<path class="boxhead" d="M52 849 V831 Q52 827 56 827 H390 Q394 827 394 831 V849 Z"/>
+<text class="classname" x="223" y="842">OverhangGate</text>
+<line class="compartment" x1="52" y1="849" x2="394" y2="849"/>
+<line class="compartment" x1="52" y1="887" x2="394" y2="887"/>
+<text class="member" x="60" y="864.5" xml:space="preserve"><tspan>mRefGenome</tspan><tspan class="ftype"> : RefGenomeInterface</tspan></text>
+<text class="member" x="60" y="878.5" xml:space="preserve"><tspan>mSpliceJunctions</tspan><tspan class="ftype"> : SpliceJunctions</tspan></text>
+<text class="member" x="60" y="902.5" xml:space="preserve"><tspan class="vis">+ </tspan><tspan class="mname">collapseWeakOverhangs</tspan><tspan>(liftedRecords)</tspan></text>
+<text class="member" x="60" y="916.5" xml:space="preserve"><tspan class="vis">− </tspan><tspan class="mname">collapseRecordOverhangs</tspan><tspan>(liftedRecord)</tspan><tspan class="ftype"> : LiftedRecord</tspan></text>
+<text class="member" x="60" y="930.5" xml:space="preserve"><tspan class="vis">+ </tspan><tspan class="mname">collapseAlignmentOverhangs</tspan><tspan>(…)</tspan><tspan class="ftype"> : LiftedAlignment</tspan></text>
+<text class="member" x="60" y="944.5" xml:space="preserve"><tspan class="vis">− </tspan><tspan class="mname">collapseOverhangPerEnd</tspan><tspan>(…)</tspan><tspan class="ftype"> : LiftedAlignment</tspan></text>
+<text class="member" x="60" y="958.5" xml:space="preserve"><tspan class="vis">− </tspan><tspan class="mname">placeJunctionsBesideIndels</tspan><tspan>(…)</tspan><tspan class="ftype"> : LiftedAlignment</tspan></text>
+<rect class="boxedge" x="52" y="827" width="342" height="140" rx="4"/>
+<rect class="boxfill" x="52" y="1017" width="251" height="70" rx="4"/>
+<path class="boxhead" d="M52 1039 V1021 Q52 1017 56 1017 H299 Q303 1017 303 1021 V1039 Z"/>
+<text class="classname" x="177.5" y="1032">SupplementaryAlignmentResolver</text>
+<line class="compartment" x1="52" y1="1039" x2="303" y2="1039"/>
+<line class="compartment" x1="52" y1="1063" x2="303" y2="1063"/>
+<text class="member" x="60" y="1054.5" xml:space="preserve"><tspan>mMerger</tspan><tspan class="ftype"> : SupplementaryMerger</tspan></text>
+<text class="member" x="60" y="1078.5" xml:space="preserve"><tspan class="vis">+ </tspan><tspan class="mname">resolveSupplementaries</tspan><tspan>(liftedRecords)</tspan></text>
+<rect class="boxedge" x="52" y="1017" width="251" height="70" rx="4"/>
+<rect class="boxfill" x="367" y="1017" width="420" height="54" rx="4"/>
+<path class="boxhead" d="M367 1039 V1021 Q367 1017 371 1017 H783 Q787 1017 787 1021 V1039 Z"/>
+<text class="classname" x="577" y="1032">SupplementaryAlignmentSelector</text>
+<line class="compartment" x1="367" y1="1039" x2="787" y2="1039"/>
+<line class="compartment" x1="367" y1="1047" x2="787" y2="1047"/>
+<text class="member" x="375" y="1062.5" xml:space="preserve"><tspan class="vis">+ </tspan><tspan class="mname" text-decoration="underline">pickMainAlignments</tspan><tspan text-decoration="underline">(…)</tspan><tspan class="ftype"> : Map&lt;Integer, AlignmentSelector.Selection&gt;</tspan></text>
+<rect class="boxedge" x="367" y="1017" width="420" height="54" rx="4"/>
+<rect class="boxfill" x="52" y="1127" width="330" height="126" rx="4"/>
+<path class="boxhead" d="M52 1149 V1131 Q52 1127 56 1127 H378 Q382 1127 382 1131 V1149 Z"/>
+<text class="classname" x="217" y="1142">SupplementaryMerger</text>
+<line class="compartment" x1="52" y1="1149" x2="382" y2="1149"/>
+<line class="compartment" x1="52" y1="1201" x2="382" y2="1201"/>
+<text class="member" x="60" y="1164.5" xml:space="preserve"><tspan>mSpliceJunctions</tspan><tspan class="ftype"> : SpliceJunctions</tspan></text>
+<text class="member" x="60" y="1178.5" xml:space="preserve"><tspan>mMinIntronLength</tspan><tspan class="ftype"> : int</tspan></text>
+<text class="member" x="60" y="1192.5" xml:space="preserve"><tspan>mMaxIntronLength</tspan><tspan class="ftype"> : int</tspan></text>
+<text class="member" x="60" y="1216.5" xml:space="preserve"><tspan class="vis">+ </tspan><tspan class="mname">mergeAtSoftClip</tspan><tspan>(…)</tspan><tspan class="ftype"> : LiftedAlignment [0..1]</tspan></text>
+<text class="member" x="60" y="1230.5" xml:space="preserve"><tspan class="vis">− </tspan><tspan class="mname">canJoin</tspan><tspan>(up, down, overlap, intronLength)</tspan><tspan class="ftype"> : boolean</tspan></text>
+<text class="member" x="60" y="1244.5" xml:space="preserve"><tspan class="vis">− </tspan><tspan class="mname">findAnnotatedOrMotifJunction</tspan><tspan>(…)</tspan><tspan class="ftype"> : Integer [0..1]</tspan></text>
+<rect class="boxedge" x="52" y="1127" width="330" height="126" rx="4"/>
+<rect class="boxfill" x="52" y="1303" width="378" height="196" rx="4"/>
+<path class="boxhead" d="M52 1325 V1307 Q52 1303 56 1303 H426 Q430 1303 430 1307 V1325 Z"/>
+<text class="classname" x="241" y="1318">AlignmentSelector</text>
+<line class="compartment" x1="52" y1="1325" x2="430" y2="1325"/>
+<line class="compartment" x1="52" y1="1363" x2="430" y2="1363"/>
+<text class="member" x="60" y="1340.5" xml:space="preserve"><tspan>mEnsemblAnnotationIndex</tspan><tspan class="ftype"> : EnsemblAnnotationIndex</tspan></text>
+<text class="member" x="60" y="1354.5" xml:space="preserve"><tspan>mAlignmentScorer</tspan><tspan class="ftype"> : GenomicAlignmentScorer</tspan></text>
+<text class="member" x="60" y="1378.5" xml:space="preserve"><tspan class="vis">+ </tspan><tspan class="mname">chooseAlignments</tspan><tspan>(…)</tspan></text>
+<text class="member" x="60" y="1392.5" xml:space="preserve"><tspan class="vis">− </tspan><tspan class="mname">scorePrimaryAlignments</tspan><tspan>(liftedRecords)</tspan></text>
+<text class="member" x="60" y="1406.5" xml:space="preserve"><tspan class="vis">− </tspan><tspan class="mname" text-decoration="underline">canKeepBwaAlignment</tspan><tspan text-decoration="underline">(alignments, inputMapQuality)</tspan><tspan class="ftype"> : boolean</tspan></text>
+<text class="member" x="60" y="1420.5" xml:space="preserve"><tspan class="vis">− </tspan><tspan class="mname">choosePrimaries</tspan><tspan>(firstLifted, secondLifted)</tspan><tspan class="ftype"> : PairSelection</tspan></text>
+<text class="member" x="60" y="1434.5" xml:space="preserve"><tspan class="vis">~ </tspan><tspan class="mname" text-decoration="underline">choosePair</tspan><tspan text-decoration="underline">(…)</tspan><tspan class="ftype"> : PairSelection</tspan></text>
+<text class="member" x="60" y="1448.5" xml:space="preserve"><tspan class="vis">− </tspan><tspan class="mname">choosePrimaryAlignment</tspan><tspan>(liftedPrimary)</tspan><tspan class="ftype"> : Selection</tspan></text>
+<text class="member" x="60" y="1462.5" xml:space="preserve"><tspan class="vis">− </tspan><tspan class="mname">applySelections</tspan><tspan>(liftedRecords, primarySelection)</tspan></text>
+<text class="member" x="60" y="1476.5" xml:space="preserve"><tspan class="vis">+ </tspan><tspan class="mname">applySelection</tspan><tspan>(lifted, selection)</tspan><tspan class="ftype"> : LiftedRecord</tspan></text>
+<text class="member" x="60" y="1490.5" xml:space="preserve"><tspan class="vis">~ </tspan><tspan class="mname" text-decoration="underline">updatedMapQuality</tspan><tspan text-decoration="underline">(…)</tspan><tspan class="ftype"> : int</tspan></text>
+<rect class="boxedge" x="52" y="1303" width="378" height="196" rx="4"/>
+<rect class="boxfill" x="52" y="1549" width="287" height="210" rx="4"/>
+<path class="boxhead" d="M52 1571 V1553 Q52 1549 56 1549 H335 Q339 1549 339 1553 V1571 Z"/>
+<text class="classname" x="195.5" y="1564">BamRecordEmitter</text>
+<line class="compartment" x1="52" y1="1571" x2="339" y2="1571"/>
+<line class="compartment" x1="52" y1="1637" x2="339" y2="1637"/>
+<text class="member" x="60" y="1586.5" xml:space="preserve"><tspan>mSpliceJunctions</tspan><tspan class="ftype"> : SpliceJunctions</tspan></text>
+<text class="member" x="60" y="1600.5" xml:space="preserve"><tspan>mAlignmentScorer</tspan><tspan class="ftype"> : GenomicAlignmentScorer</tspan></text>
+<text class="member" x="60" y="1614.5" xml:space="preserve"><tspan>mExcludedRegions</tspan><tspan class="ftype"> : ExcludedRegions [0..1]</tspan></text>
+<text class="member" x="60" y="1628.5" xml:space="preserve"><tspan>mStats</tspan><tspan class="ftype"> : LiftBackStats</tspan></text>
+<text class="member" x="60" y="1652.5" xml:space="preserve"><tspan class="vis">+ </tspan><tspan class="mname">emit</tspan><tspan>(firstLifted, secondLifted, consumer)</tspan></text>
+<text class="member" x="60" y="1666.5" xml:space="preserve"><tspan class="vis">− </tspan><tspan class="mname">checkUnmapRecord</tspan><tspan>(lifted)</tspan><tspan class="ftype"> : LiftedRecord</tspan></text>
+<text class="member" x="60" y="1680.5" xml:space="preserve"><tspan class="vis">− </tspan><tspan class="mname">annotateSpliceStrand</tspan><tspan>(lifted)</tspan><tspan class="ftype"> : LiftedRecord</tspan></text>
+<text class="member" x="60" y="1694.5" xml:space="preserve"><tspan class="vis">− </tspan><tspan class="mname" text-decoration="underline">emitRead</tspan><tspan text-decoration="underline">(liftedRecords, mate, consumer)</tspan></text>
+<text class="member" x="60" y="1708.5" xml:space="preserve"><tspan class="vis">~ </tspan><tspan class="mname" text-decoration="underline">applyResultToRecord</tspan><tspan text-decoration="underline">(result)</tspan></text>
+<text class="member" x="60" y="1722.5" xml:space="preserve"><tspan class="vis">+ </tspan><tspan class="mname" text-decoration="underline">xaTag</tspan><tspan text-decoration="underline">(lifted)</tspan><tspan class="ftype"> : String [0..1]</tspan></text>
+<text class="member" x="60" y="1736.5" xml:space="preserve"><tspan class="vis">~ </tspan><tspan class="mname" text-decoration="underline">buildSaTag</tspan><tspan text-decoration="underline">(…)</tspan><tspan class="ftype"> : String [0..1]</tspan></text>
+<text class="member" x="60" y="1750.5" xml:space="preserve"><tspan class="vis">~ </tspan><tspan class="mname" text-decoration="underline">patchMateFields</tspan><tspan text-decoration="underline">(record, mate)</tspan></text>
+<rect class="boxedge" x="52" y="1549" width="287" height="210" rx="4"/>
+<text class="title" x="52" y="28">The classes that process one read-name group</text>
+<text class="sentence" x="52" y="43"><tspan class="code">processNameGroup</tspan> runs README Steps 0-4 through the object it holds for each step. Steps 0-2 run once per mate; Step 0 turns</text>
+<text class="sentence" x="52" y="58">the SAM records into <tspan class="code">LiftedRecord</tspan>s, which every later step takes in turn.</text>
+<text x="52" y="92"><tspan class="step">One read-name group</tspan><tspan class="code" dx="12">liftback/</tspan></text>
+<line class="rule" x1="52" y1="275" x2="856" y2="275"/>
+<text x="52" y="296"><tspan class="step">Passed between the steps</tspan><tspan class="code" dx="12">liftback/</tspan></text>
+<line class="rule" x1="52" y1="616" x2="856" y2="616"/>
+<text x="52" y="637"><tspan class="step">Step 0: Translate to the genome</tspan><tspan class="code" dx="12">translate/</tspan></text>
+<line class="rule" x1="52" y1="792" x2="856" y2="792"/>
+<text x="52" y="813"><tspan class="step">Step 1: Score short overhangs</tspan><tspan class="code" dx="12">overhang/</tspan></text>
+<line class="rule" x1="52" y1="982" x2="856" y2="982"/>
+<text x="52" y="1003"><tspan class="step">Step 2: Resolve supplementary records</tspan><tspan class="code" dx="12">merge/</tspan></text>
+<line class="rule" x1="52" y1="1268" x2="856" y2="1268"/>
+<text x="52" y="1289"><tspan class="step">Step 3: Decide which alignments to keep</tspan><tspan class="code" dx="12">select/</tspan></text>
+<line class="rule" x1="52" y1="1514" x2="856" y2="1514"/>
+<text x="52" y="1535"><tspan class="step">Step 4: Emit records</tspan><tspan class="code" dx="12">emit/</tspan></text>
+</svg>

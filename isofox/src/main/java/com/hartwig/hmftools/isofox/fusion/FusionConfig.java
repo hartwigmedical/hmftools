@@ -36,6 +36,12 @@ public class FusionConfig
 
         KnownFusions = new KnownFusionCache();
         KnownFusions.loadFromFile(configBuilder);
+
+        if(!KnownFusions.hasValidData())
+        {
+            System.exit(1);
+        }
+
         CacheFragments = false;
 
         PerformanceStats = true;
