@@ -2,6 +2,8 @@ package com.hartwig.hmftools.common.bam;
 
 import static com.hartwig.hmftools.common.bam.CigarUtils.calcCigarAlignedLength;
 import static com.hartwig.hmftools.common.bam.CigarUtils.checkLeftAlignment;
+import static com.hartwig.hmftools.common.bam.CigarUtils.cigarElementsFromStr;
+import static com.hartwig.hmftools.common.bam.CigarUtils.cigarFromStr;
 import static com.hartwig.hmftools.common.bam.CigarUtils.getPositionFromReadIndex;
 import static com.hartwig.hmftools.common.bam.CigarUtils.getReadIndexFromPosition;
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.INVALID_READ_INDEX;
@@ -465,5 +467,46 @@ public class CigarUtilsTest
         assertEquals(1, state.RefPosition);
         assertEquals(2, state.ReadIndex);
         assertEquals(M, state.operator());
+    }
+
+    @Test
+    public void testCigarElementLengths()
+    {
+        List<CigarElement> elements = CigarUtils.cigarFromStr("5S20M2I3D1000N10M").getCigarElements();
+        assertEquals(37, CigarUtils.cigarBaseLength(elements));
+        assertEquals(1033, CigarUtils.cigarAlignedLength(elements));
+    }
+
+    @Test
+    public void testRightSoftClipLength()
+    {
+        assertEquals(10, CigarUtils.rightSoftClipLength(CigarUtils.cigarFromStr("85M10S").getCigarElements()));
+        assertEquals(0, CigarUtils.rightSoftClipLength(CigarUtils.cigarFromStr("5S95M").getCigarElements()));
+    }
+
+    @Test
+    public void testNormalizeDropsZeroLengthAndMergesAdjacentOps()
+    {
+        assertEquals("72M2640N79M", CigarUtils.dropZeroLengthAndMergeSameOps(cigarFromStr("72M102N0M2538N79M")).toString());
+    }
+
+    @Test
+    public void testMatchLengthAdjacentToSoftClip()
+    {
+        List<CigarElement> elements = cigarElementsFromStr("5S30M10I4M6S");
+
+        assertEquals(30, CigarUtils.matchLengthAdjacentToSoftClip(elements, true));
+        assertEquals(4, CigarUtils.matchLengthAdjacentToSoftClip(elements, false));
+        assertEquals(0, CigarUtils.matchLengthAdjacentToSoftClip(cigarElementsFromStr("5S2I30M"), true));
+        assertEquals(30, CigarUtils.matchLengthAdjacentToSoftClip(cigarElementsFromStr("5S30X10I4M"), true));
+    }
+
+    @Test
+    public void testDetectsIndelNextToSoftclip()
+    {
+        assertTrue(CigarUtils.indelAdjacentToSoftClip(cigarElementsFromStr("5S2I30M"), true));
+        assertTrue(CigarUtils.indelAdjacentToSoftClip(cigarElementsFromStr("30M2D5S"), false));
+        assertFalse(CigarUtils.indelAdjacentToSoftClip(cigarElementsFromStr("5S30M"), true));
+        assertFalse(CigarUtils.indelAdjacentToSoftClip(cigarElementsFromStr("30M5S"), false));
     }
 }

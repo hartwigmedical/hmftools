@@ -637,6 +637,7 @@ public class FusionFinder
             return;
 
         boolean requireInKnownExons = false;
+        boolean inKnownExons = false;
 
         int[] knownExonRange = isFiveGene ? knownFusionData.fiveGeneExonRange() : knownFusionData.threeGeneExonRange();
 
@@ -655,13 +656,14 @@ public class FusionFinder
             if(breakendExon >= knownExonRange[SE_START] && breakendExon <= knownExonRange[SE_END]
             && fusedExon >= knownExonRange[SE_START] && fusedExon <= knownExonRange[SE_END])
             {
+                inKnownExons = true;
                 geneFusion.setKnownExons();
             }
         }
 
         if(knownFusionData.isHighImpactPromiscuous())
         {
-            if((requireInKnownExons && geneFusion.knownExons()) || !requireInKnownExons)
+            if((requireInKnownExons && inKnownExons) || !requireInKnownExons)
                 geneFusion.setHighImpactPromiscuous();
         }
     }

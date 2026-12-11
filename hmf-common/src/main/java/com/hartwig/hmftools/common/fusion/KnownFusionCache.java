@@ -226,14 +226,14 @@ public class KnownFusionCache
 
         try
         {
-            final List<String> fileContents = Files.readAllLines(new File(filename).toPath());
+            List<String> fileContents = Files.readAllLines(new File(filename).toPath());
 
             if(fileContents.isEmpty())
             {
                 return false;
             }
 
-            final Map<String,Integer> fieldIndexMap = createFieldsIndexMap(fileContents.get(0), FILE_DELIMITER);
+            Map<String,Integer> fieldIndexMap = createFieldsIndexMap(fileContents.get(0), FILE_DELIMITER);
             fileContents.remove(0);
 
             for(String data : fileContents)

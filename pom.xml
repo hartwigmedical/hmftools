@@ -39,6 +39,7 @@
         <module>sage</module>
         <module>sigs</module>
         <module>sv-tools</module>
+        <module>tars</module>
         <module>taur</module>
         <module>teal</module>
         <module>virus-interpreter</module>
@@ -91,6 +92,7 @@
         <sage.version>5.1-SNAPSHOT</sage.version>
         <sigs.version>1.3-SNAPSHOT</sigs.version>
         <sv-tools.version>1.0-SNAPSHOT</sv-tools.version>
+        <tars.version>1.0-SNAPSHOT</tars.version>
         <taur.version>1.0-SNAPSHOT</taur.version>
         <teal.version>1.4-SNAPSHOT</teal.version>
         <virus-interpreter.version>1.7.1-SNAPSHOT</virus-interpreter.version>
