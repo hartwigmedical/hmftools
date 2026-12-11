@@ -1,6 +1,9 @@
+import shutil
 import subprocess
+import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import TextIO
 
 ### Call by module name ###
 
@@ -19,7 +22,7 @@ def export(dockerfile: Path, context: Path, build_args: Mapping[str, str], targe
 
 
 def run(*args: str) -> None:
-    subprocess.run(["docker", *args], check=True)
+    _run(["docker", *args], sys.stderr)
 
 
 def output(*args: str) -> bytes:
@@ -40,6 +43,7 @@ def _build(
         "docker",
         "buildx",
         "build",
+        "--progress=plain",
         f"--platform={PLATFORM}",
         f"--file={dockerfile}",
         *target_args,
@@ -47,4 +51,27 @@ def _build(
         *output_args,
         str(context),
     ]
-    subprocess.run(command, check=True)
+    _run(command, sys.stderr)
+
+
+def _run(command: Sequence[str], terminal: TextIO) -> None:
+    if not terminal.isatty():
+        subprocess.run(command, check=True)
+        return
+    lines = []
+    with subprocess.Popen(
+        command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace"
+    ) as process:
+        assert process.stdout is not None
+        for line in process.stdout:
+            lines.append(line)
+            terminal.write(_REPLACE_LINE + line.rstrip().expandtabs()[: shutil.get_terminal_size().columns - 1])
+            terminal.flush()
+    terminal.write(_REPLACE_LINE)
+    terminal.flush()
+    if process.returncode != 0:
+        terminal.writelines(lines)
+        raise subprocess.CalledProcessError(process.returncode, command)
+
+
+_REPLACE_LINE = "\r\033[K"
