@@ -32,11 +32,11 @@ public class BaseQualRecalibrationPrep implements CategoryPrep
 
     private static final SourceTool SOURCE_TOOL = SourceTool.REDUX;
 
-    private static final String FIELD_READ_TYPE = "ReadType";
-    private static final String FIELD_STANDARD_MUTATION = "StandardMutation";
-    private static final String FIELD_STANDARD_TRINUC_CONTEXT = "StandardTrinucContext";
-    private static final String FIELD_READ_ORIENTATION = "ReadOrientation";
-    private static final String FIELD_ORIGINAL_QUAL_BIN = "OriginalQualBin";
+    public static final String FIELD_READ_TYPE = "ReadType";
+    public static final String FIELD_STANDARD_MUTATION = "StandardMutation";
+    public static final String FIELD_STANDARD_TRINUC_CONTEXT = "StandardTrinucContext";
+    public static final String FIELD_READ_ORIENTATION = "ReadOrientation";
+    public static final String FIELD_ORIGINAL_QUAL_BIN = "OriginalQualBin";
 
     // Field value used when records are not grouped by that field
     private static final String ANY = "ANY";
@@ -91,7 +91,7 @@ public class BaseQualRecalibrationPrep implements CategoryPrep
     }
 
     @VisibleForTesting
-    static List<Feature> aggregateChangeInQualPerTrinucContext(List<StandardBqrRecord> bqrRecords, BaseQualBinner baseQualBinner)
+    static List<Feature> aggregateChangeInQualByTrinucleotideContext(List<StandardBqrRecord> bqrRecords, BaseQualBinner baseQualBinner)
     {
         byte hiQualThreshold = baseQualBinner.binRanges().get(BaseQualBin.HIGH).lowerBound();
         bqrRecords = bqrRecords.stream().filter(x -> x.OriginalQuality() >= hiQualThreshold).toList();
@@ -118,7 +118,7 @@ public class BaseQualRecalibrationPrep implements CategoryPrep
     }
 
     @VisibleForTesting
-    static List<Feature> aggregateChangeInQualPerOriginalQual(List<StandardBqrRecord> bqrRecords, BaseQualBinner baseQualBinner)
+    static List<Feature> aggregateChangeInQualByOriginalQual(List<StandardBqrRecord> bqrRecords, BaseQualBinner baseQualBinner)
     {
         Map<FeatureKey, List<StandardBqrRecord>> bqrRecordGroups = new LinkedHashMap<>();
         for(StandardBqrRecord bqrRecord : bqrRecords)
@@ -174,8 +174,8 @@ public class BaseQualRecalibrationPrep implements CategoryPrep
         List<StandardBqrRecord> bqrRecords = loadSnvBqrRecords(sampleId, sampleType);
 
         List<Feature> features = new ArrayList<>();
-        features.addAll(aggregateChangeInQualPerOriginalQual(bqrRecords, mBaseQualBinner));
-        features.addAll(aggregateChangeInQualPerTrinucContext(bqrRecords, mBaseQualBinner));
+        features.addAll(aggregateChangeInQualByOriginalQual(bqrRecords, mBaseQualBinner));
+        features.addAll(aggregateChangeInQualByTrinucleotideContext(bqrRecords, mBaseQualBinner));
 
         return features;
     }
