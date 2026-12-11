@@ -275,10 +275,12 @@ public class PurpleApplication
         // run resegmentation
         if(!mConfig.TargetRegionsMode)
         {
-            // for now log regions prior to resegmentation
-            String preResegFile = mConfig.OutputDir + tumorId + ".purple.pre_resegmented_regions.tsv";
-            List<PurpleSegment> rawSegments = observedRegions.stream().map(ObservedRegion::toSegment).collect(Collectors.toList());
-            PurpleSegment.write(preResegFile, rawSegments);
+            if(mConfig.WritePreResegmentation)
+            {
+                String preResegFile = mConfig.OutputDir + tumorId + ".purple.pre_resegmented_regions.tsv";
+                List<PurpleSegment> rawSegments = observedRegions.stream().map(ObservedRegion::toSegment).collect(Collectors.toList());
+                PurpleSegment.write(preResegFile, rawSegments);
+            }
 
             List<ObservedRegion> resegmentedRegions = Resegmentation.run(observedRegions, mConfig.Threads);
 
