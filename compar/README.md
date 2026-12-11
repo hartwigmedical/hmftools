@@ -188,6 +188,7 @@ Use `N/A` in a field column for a value that should not be compared.
 | RNA_NOVEL_SPLICE_JUNCTION | `GeneName:Chromosome:JunctionStart:JunctionEnd`                       |
 | RNA_FUSION                | `GeneUp:GeneDown:ChromosomeUp:PositionUp:ChromosomeDown:PositionDown` |
 | RNA_FUSION                | `GeneUp:GeneDown`                                                     |
+| PEACH                     | `GeneName Haplotype`, separated by a space, e.g. `DPYD *2A`           |
 
 - Field names are in [Data Categories, Fields and Thresholds](#data-categories-fields-and-thresholds).
 - Every row counts as passing and reported. A row is `OLD_ONLY` when no pipeline row matches it, or at REPORTABLE when the matching
@@ -268,6 +269,21 @@ SampleId	Category	Key	Status	FieldValues	Remark
 DEMO_001	RNA_FUSION	EML4:ALK:chr2:3000:chr2:4000		KnownType=KNOWN_PAIR;SplitFrags=12	confirmed by RT-PCR
 DEMO_002	RNA_FUSION	TMPRSS2:ERG			
 DEMO_002	RNA_FUSION	BCR:ABL1	Absent		negative by FISH
+```
+
+##### PEACH haplotypes
+- The key is the gene and the haplotype as PEACH names it, separated by a space, such as `DPYD *2A` or `UGT1A1 *28`. A pipeline row
+  must match both.
+- `AlleleCount` is the number of times the haplotype is called for the gene: `2` for a homozygous call, `1` for each haplotype of a
+  heterozygous one. `Function`, `Drugs` and `PrescriptionUrls` are compared only when given.
+- Only the genes the file lists for a sample are compared: a haplotype of such a gene that the file doesn't list is `NEW_ONLY`,
+  and the haplotypes of other genes are left out.
+
+```tsv
+SampleId	Category	Key	AlleleCount	Remark
+DEMO_001	PEACH	DPYD *1	2	
+DEMO_001	PEACH	UGT1A1 *1	1	*1/*28 by genotyping array
+DEMO_001	PEACH	UGT1A1 *28	1	*1/*28 by genotyping array
 ```
 
 
