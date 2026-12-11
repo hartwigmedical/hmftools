@@ -497,6 +497,9 @@ Data key: SampleId, GeneId, TranscriptId, Driver-type
 | Chromosome       | Exact                   |
 | ChromosomeBand   | Exact                   |
 
+`ReportedStatus`, `Purity` and `Ploidy` are shown in `OldValues` and `NewValues` but not compared. At REPORTABLE, a driver that is
+reported in one run only is `OLD_ONLY` or `NEW_ONLY`, with both runs' values.
+
 ### Fusions
 Data key: SampleId, Fusion name
 
@@ -764,7 +767,8 @@ Data key: SampleId, Chromosome, StartPosition, EndPosition
 | Method                | Exact                   |
 
 ### Gene Copy Number
-At REPORTABLE, only genes that Purple reports are compared.
+At REPORTABLE, only genes that Purple reports are compared. A gene that Purple reports in one run only is `OLD_ONLY` or `NEW_ONLY`,
+with both runs' values.
 
 Data key: SampleId, Gene
 
@@ -774,4 +778,5 @@ Data key: SampleId, Gene
 | MaxCopyNumber | Threshold [0.5, 15%]    |
 | DriverType    | Exact                   |
 
-`MinRegionStart`, `MinRegionEnd`, `TranscriptId` and `IsCanonical` are shown in `OldValues` and `NewValues` but not compared.
+`ReportedStatus`, `MinRegionStart`, `MinRegionEnd`, `TranscriptId` and `IsCanonical` are shown in `OldValues` and `NewValues` but not
+compared.

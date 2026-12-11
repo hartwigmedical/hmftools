@@ -32,6 +32,7 @@ public class GeneCopyNumberComparer extends ItemComparer
         MinCopyNumber,
         MaxCopyNumber,
         DriverType,
+        ReportedStatus,
         MinRegionStart,
         MinRegionEnd,
         TranscriptId,
@@ -55,6 +56,7 @@ public class GeneCopyNumberComparer extends ItemComparer
         mFields.add(new FieldInfo(
                 Fields.DriverType.toString(), getOrMakeFieldCheck(fieldCheckMap, Fields.DriverType.toString()), null));
 
+        mFields.add(FieldInfo.displayOnly(Fields.ReportedStatus.toString(), null));
         mFields.add(FieldInfo.displayOnly(Fields.MinRegionStart.toString(), null));
         mFields.add(FieldInfo.displayOnly(Fields.MinRegionEnd.toString(), null));
         mFields.add(FieldInfo.displayOnly(Fields.TranscriptId.toString(), null));
