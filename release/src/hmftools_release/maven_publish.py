@@ -39,9 +39,10 @@ def deploy_files(staging_repo: Path) -> Sequence[DeployFile]:
     return [staged[coordinates] for coordinates in TopologicalSorter(graph).static_order()]
 
 
-def publish(repo: Path, staging_repo: Path, maven: targets.MavenRepo, network: str | None) -> None:
+def publish(repo: Path, staging_repo: Path, maven: targets.MavenRepo, network: str | None) -> Sequence[DeployFile]:
     """Uploads every staged artifact to the Maven repo with deploy-file, in the pinned build environment."""
-    commands = [_command(deploy_file, staging_repo, maven) for deploy_file in deploy_files(staging_repo)]
+    files = deploy_files(staging_repo)
+    commands = [_command(deploy_file, staging_repo, maven) for deploy_file in files]
     script = " && ".join(shlex.join(command) for command in commands)
     network_args = [] if network is None else [f"--network={network}"]
     image = java_build.build_env_image(repo)
@@ -55,6 +56,7 @@ def publish(repo: Path, staging_repo: Path, maven: targets.MavenRepo, network: s
         docker.run("start", "--attach", container_id)
     finally:
         docker.output("rm", container_id)
+    return files
 
 
 _SOURCE = PurePosixPath("/src")
