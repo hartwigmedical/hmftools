@@ -8,6 +8,7 @@ import com.hartwig.hmftools.qsee.vis.feature.DuplicateFreqPlot
 import com.hartwig.hmftools.qsee.vis.feature.FeaturePlot
 import com.hartwig.hmftools.qsee.vis.feature.FragLengthDistributionPlot
 import com.hartwig.hmftools.qsee.vis.feature.GcBiasPlot
+import com.hartwig.hmftools.qsee.vis.feature.MissedGeneVariantPlot
 import org.jetbrains.kotlinx.dataframe.AnyFrame
 import org.jetbrains.letsPlot.Figure
 import org.jetbrains.letsPlot.export.ggsave
@@ -23,6 +24,7 @@ object PlotDevRunner
         "duplicate_frequency" to DuplicateFreqPlot,
         "gc_bias" to GcBiasPlot,
         "discordant_frag_frequency" to DiscordantFragFreqPlot,
+        "missed_gene_variant" to MissedGeneVariantPlot,
     )
 
     @JvmStatic
