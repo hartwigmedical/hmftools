@@ -3,6 +3,7 @@ package com.hartwig.hmftools.qsee.vis
 import com.hartwig.hmftools.qsee.common.QseeConstants.QC_LOGGER
 import com.hartwig.hmftools.qsee.vis.data.VisDataLoader
 import com.hartwig.hmftools.qsee.vis.feature.CoverageDistributionPlot
+import com.hartwig.hmftools.qsee.vis.feature.DiscordantFragFreqPlot
 import com.hartwig.hmftools.qsee.vis.feature.DuplicateFreqPlot
 import com.hartwig.hmftools.qsee.vis.feature.FeaturePlot
 import com.hartwig.hmftools.qsee.vis.feature.FragLengthDistributionPlot
@@ -21,6 +22,7 @@ object PlotDevRunner
         "fragment_length" to FragLengthDistributionPlot,
         "duplicate_frequency" to DuplicateFreqPlot,
         "gc_bias" to GcBiasPlot,
+        "discordant_frag_frequency" to DiscordantFragFreqPlot,
     )
 
     @JvmStatic
