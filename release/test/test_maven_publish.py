@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -43,6 +44,25 @@ def test_deploy_files(tmp_path: Path):
     ]
 
 
+# Reactor order: the parent first, then each artifact after those it depends on, so a failed upload never leaves an
+# artifact whose parent or dependency is missing. Path order would put paddle before patient-db and hmf-common first.
+def test_deploy_files_order(tmp_path: Path):
+    _stage(tmp_path, "hmftools", "paddle-1.1", [], packaging="pom")
+    _stage(tmp_path, "hmf-common", "paddle-1.1", ["hmf-common-paddle-1.1.jar"], parent="hmftools")
+    common_dependency = ["hmf-common"]
+    _stage(
+        tmp_path,
+        "patient-db",
+        "paddle-1.1",
+        ["patient-db-paddle-1.1.jar"],
+        parent="hmftools",
+        dependencies=common_dependency,
+    )
+    paddle_dependencies = ["hmf-common", "patient-db", "junit"]
+    _stage(tmp_path, "paddle", "1.1", ["paddle-1.1.jar"], parent="hmftools", dependencies=paddle_dependencies)
+    assert [file.artifact_id for file in deploy_files(tmp_path)] == ["hmftools", "hmf-common", "patient-db", "paddle"]
+
+
 @pytest.mark.parametrize("files", [["sage-5.1-sources.jar"], ["sage-5.1.jar", "other.txt"]])
 def test_deploy_files_unexpected(tmp_path: Path, files: list[str]):
     _stage(tmp_path, "sage", "5.1", files)
@@ -73,12 +93,29 @@ def test_command(tmp_path: Path):
     ]
 
 
-def _stage(staging_repo: Path, artifact: str, version: str, files: list[str], packaging: str = "jar") -> Path:
+def _stage(
+    staging_repo: Path,
+    artifact: str,
+    version: str,
+    files: list[str],
+    packaging: str = "jar",
+    parent: str | None = None,
+    dependencies: Sequence[str] = (),
+) -> Path:
     version_dir = staging_repo / GROUP / artifact / version
     version_dir.mkdir(parents=True)
     packaging_element = "" if packaging == "jar" else f"<packaging>{packaging}</packaging>"
-    pom = f'<project xmlns="http://maven.apache.org/POM/4.0.0">{packaging_element}</project>'
+    parent_element = "" if parent is None else f"<parent>{_coordinates_xml(parent)}</parent>"
+    dependency_elements = "".join(f"<dependency>{_coordinates_xml(name)}</dependency>" for name in dependencies)
+    pom = (
+        f'<project xmlns="http://maven.apache.org/POM/4.0.0">{parent_element}{packaging_element}'
+        f"<dependencies>{dependency_elements}</dependencies></project>"
+    )
     (version_dir / f"{artifact}-{version}.pom").write_text(pom)
     for name in files:
         (version_dir / name).write_bytes(b"content")
     return version_dir
+
+
+def _coordinates_xml(artifact: str) -> str:
+    return f"<groupId>com.hartwig</groupId><artifactId>{artifact}</artifactId>"

@@ -1,6 +1,7 @@
 import shlex
 from collections.abc import Sequence
 from dataclasses import dataclass
+from graphlib import TopologicalSorter
 from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree
 
@@ -28,8 +29,14 @@ class DeployFile:
 
 
 def deploy_files(staging_repo: Path) -> Sequence[DeployFile]:
-    """Returns one deploy-file call per staged POM, with coordinates taken from the staging repo layout."""
-    return [_deploy_file(staging_repo, pom) for pom in sorted(staging_repo.rglob("*.pom"))]
+    """Returns one deploy-file call per staged POM, with coordinates taken from the staging repo layout.
+
+    Each comes after its parent and the staged artifacts it depends on, as in the Maven reactor.
+    """
+    files = [_deploy_file(staging_repo, pom) for pom in sorted(staging_repo.rglob("*.pom"))]
+    staged = {(file.group_id, file.artifact_id): file for file in files}
+    graph = {coordinates: _references(file.pom) & staged.keys() for coordinates, file in staged.items()}
+    return [staged[coordinates] for coordinates in TopologicalSorter(graph).static_order()]
 
 
 def publish(repo: Path, staging_repo: Path, maven: targets.MavenRepo, network: str | None) -> None:
@@ -92,6 +99,15 @@ def _attached_file(path: Path, base_name: str) -> AttachedFile:
     if not classifier:
         raise ValueError(f"Staged file {path} has no classifier")
     return AttachedFile(path, classifier, file_type)
+
+
+def _references(pom: Path) -> set[tuple[str, str]]:
+    root = ElementTree.parse(pom).getroot()
+    referenced = root.findall("pom:parent", _NAMESPACE) + root.findall("pom:dependencies/pom:dependency", _NAMESPACE)
+    return {
+        (element.findtext("pom:groupId", "", _NAMESPACE), element.findtext("pom:artifactId", "", _NAMESPACE))
+        for element in referenced
+    }
 
 
 def _command(deploy_file: DeployFile, staging_repo: Path, maven: targets.MavenRepo) -> Sequence[str]:
