@@ -1,7 +1,10 @@
 package com.hartwig.hmftools.teal
 
 import com.hartwig.hmftools.teal.ReadGroup.Companion.suppAlignmentPositions
+import htsjdk.samtools.SAMFileHeader
 import htsjdk.samtools.SAMRecord
+import htsjdk.samtools.SAMSequenceDictionary
+import htsjdk.samtools.SAMSequenceRecord
 import htsjdk.samtools.SAMTag
 import junit.framework.TestCase
 import kotlin.test.*
@@ -116,5 +119,33 @@ class ReadGroupTest
         rg.mutableSupplementaryReads.add(record)
         TestCase.assertTrue(rg.isComplete())
         TestCase.assertTrue(rg.invariant())
+    }
+
+    @Test
+    fun testIsMissingUnmappedMate()
+    {
+        // a single read whose mate has no reference is missing a mate from the unmapped reads
+        val unmappedPair = ReadGroup("ReadGroup")
+        unmappedPair.mutableReads.add(pairedRead(unmappedPair.name, firstOfPair = true, mateReferenceName = "*"))
+        assertTrue(unmappedPair.isMissingUnmappedMate())
+
+        unmappedPair.mutableReads.add(pairedRead(unmappedPair.name, firstOfPair = false, mateReferenceName = "*"))
+        assertFalse(unmappedPair.isMissingUnmappedMate())
+
+        val mappedMate = ReadGroup("ReadGroup")
+        mappedMate.mutableReads.add(pairedRead(mappedMate.name, firstOfPair = true, mateReferenceName = "2"))
+        assertFalse(mappedMate.isMissingUnmappedMate())
+    }
+
+    private fun pairedRead(name: String, firstOfPair: Boolean, mateReferenceName: String): SAMRecord
+    {
+        val header = SAMFileHeader(SAMSequenceDictionary(listOf(SAMSequenceRecord("1", 1000), SAMSequenceRecord("2", 1000))))
+        val record = SAMRecord(header)
+        record.readName = name
+        record.readPairedFlag = true
+        record.firstOfPairFlag = firstOfPair
+        record.secondOfPairFlag = !firstOfPair
+        record.mateReferenceName = mateReferenceName
+        return record
     }
 }

@@ -3,7 +3,7 @@ package com.hartwig.hmftools.teal.telbam
 import com.hartwig.hmftools.common.bam.SamRecordUtils
 import com.hartwig.hmftools.teal.ReadGroup
 import com.hartwig.hmftools.teal.TealUtils.hasTelomericContent
-import com.hartwig.hmftools.teal.TealUtils.openSamReader
+import htsjdk.samtools.SAMFileHeader
 import htsjdk.samtools.SAMFileWriter
 import htsjdk.samtools.SAMFileWriterFactory
 import htsjdk.samtools.SAMRecord
@@ -17,7 +17,7 @@ import tech.tablesaw.api.Table
 import tech.tablesaw.io.csv.CsvWriteOptions
 import java.util.zip.GZIPOutputStream
 
-class BamRecordWriter(config: TelbamParams, private val mIncompleteReadNames: MutableSet<String>)
+class BamRecordWriter(config: TelbamParams, header: SAMFileHeader)
 {
     private val logger = LogManager.getLogger(javaClass)
     
@@ -28,17 +28,10 @@ class BamRecordWriter(config: TelbamParams, private val mIncompleteReadNames: Mu
     var numAcceptedReads = 0
         private set
 
-    @Volatile
-    private var mProcessingMateRegions = false
     private val mReadDataCsvPath: String?
 
     val incompleteReadGroups: Map<String, ReadGroup>
         get() = mIncompleteReadGroups
-
-    @Synchronized fun setProcessingMissingReadRegions(b: Boolean)
-    {
-        mProcessingMateRegions = b
-    }
 
     @Synchronized fun finish()
     {
@@ -70,29 +63,33 @@ class BamRecordWriter(config: TelbamParams, private val mIncompleteReadNames: Mu
             mNumCompletedGroups, mIncompleteReadGroups.size)
     }
 
+    // Adds the read to its group. Only a telomeric read can start a new group.
     @Synchronized fun processReadRecord(record: SAMRecord, hasTelomereContent: Boolean)
     {
         var readGroup = mIncompleteReadGroups[record.readName]
         if (readGroup == null)
         {
-            if (mProcessingMateRegions)
-            {
-                // do not create a new group if we are doing mate regions
-                // the group would have already been created and written out
-                return
-            }
-            if (hasTelomereContent)
-            {
-                // cache if new
-                readGroup = ReadGroup(record.readName)
-                mIncompleteReadGroups[record.readName] = readGroup
-                mIncompleteReadNames.add(readGroup.name)
-            }
-            else
+            if (!hasTelomereContent)
             {
                 return
             }
+            // cache if new
+            readGroup = ReadGroup(record.readName)
+            mIncompleteReadGroups[record.readName] = readGroup
         }
+        addToReadGroup(readGroup, record)
+    }
+
+    @Synchronized fun processMissingReadRecord(record: SAMRecord)
+    {
+        // do not create a new group if we are doing mate regions
+        // the group would have already been created and written out
+        val readGroup = mIncompleteReadGroups[record.readName] ?: return
+        addToReadGroup(readGroup, record)
+    }
+
+    private fun addToReadGroup(readGroup: ReadGroup, record: SAMRecord)
+    {
         if (!readGroup.contains(record))
         {
             acceptRead(readGroup, record)
@@ -114,7 +111,6 @@ class BamRecordWriter(config: TelbamParams, private val mIncompleteReadNames: Mu
     {
         if (mIncompleteReadGroups.remove(readGroup.name) != null)
         {
-            mIncompleteReadNames.remove(readGroup.name)
             if (readGroup.reads.size > 2)
             {
                 logger.debug("read group size: {}", readGroup.reads.size)
@@ -200,9 +196,8 @@ class BamRecordWriter(config: TelbamParams, private val mIncompleteReadNames: Mu
 
     init
     {
-        val samReader = openSamReader(config)
         val telbamPath = config.telbamFile
-        mBamFileWriter = SAMFileWriterFactory().makeBAMWriter(samReader.fileHeader, false, java.io.File(telbamPath))
+        mBamFileWriter = SAMFileWriterFactory().makeBAMWriter(header, false, java.io.File(telbamPath))
         mReadDataCsvPath = config.tsvFile
         setReadDataTableColumns()
     }
