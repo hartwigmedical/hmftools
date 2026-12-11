@@ -63,6 +63,7 @@ public class DriverComparer extends ItemComparer
         MaxCopyNumber,
         Chromosome,
         ChromosomeBand,
+        ReportedStatus,
         Purity,
         Ploidy;
     }
@@ -95,6 +96,7 @@ public class DriverComparer extends ItemComparer
         mFields.add(new FieldInfo(
                 Fields.ChromosomeBand.toString(), getOrMakeFieldCheck(fieldCheckMap, Fields.ChromosomeBand.toString()), null));
 
+        mFields.add(FieldInfo.displayOnly(Fields.ReportedStatus.toString(), null));
         mFields.add(FieldInfo.displayOnly(Fields.Purity.toString(), "%.2f"));
         mFields.add(FieldInfo.displayOnly(Fields.Ploidy.toString(), "%.2f"));
 

@@ -46,6 +46,7 @@ public class DriverData extends ComparableItem
             addStringValue(DriverComparer.Fields.ChromosomeBand.toString(), driverCatalog.chromosomeBand(), fields);
         }
 
+        addStringValue(DriverComparer.Fields.ReportedStatus.toString(), driverCatalog.reportedStatus().toString(), fields);
         addDoubleValue(DriverComparer.Fields.Purity.toString(), purity.Purity, fields);
         addDoubleValue(DriverComparer.Fields.Ploidy.toString(), purity.Ploidy, fields);
     }

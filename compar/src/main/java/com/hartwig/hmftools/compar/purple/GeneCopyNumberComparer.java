@@ -17,15 +17,11 @@ import com.google.common.collect.Lists;
 import com.hartwig.hmftools.common.purple.GeneCopyNumber;
 import com.hartwig.hmftools.common.purple.GeneCopyNumberFile;
 import com.hartwig.hmftools.compar.common.CategoryType;
-import com.hartwig.hmftools.compar.common.CommonUtils;
 import com.hartwig.hmftools.compar.ComparConfig;
 import com.hartwig.hmftools.compar.ComparableItem;
 import com.hartwig.hmftools.compar.common.ExpectedValue;
-import com.hartwig.hmftools.compar.common.MatchLevel;
-import com.hartwig.hmftools.compar.common.Mismatch;
 import com.hartwig.hmftools.compar.common.PipelineSourcePaths;
 import com.hartwig.hmftools.compar.ItemComparer;
-import com.hartwig.hmftools.compar.common.SourceType;
 import com.hartwig.hmftools.compar.common.field.FieldCheck;
 import com.hartwig.hmftools.compar.common.field.FieldInfo;
 
@@ -36,6 +32,7 @@ public class GeneCopyNumberComparer extends ItemComparer
         MinCopyNumber,
         MaxCopyNumber,
         DriverType,
+        ReportedStatus,
         MinRegionStart,
         MinRegionEnd,
         TranscriptId,
@@ -59,6 +56,7 @@ public class GeneCopyNumberComparer extends ItemComparer
         mFields.add(new FieldInfo(
                 Fields.DriverType.toString(), getOrMakeFieldCheck(fieldCheckMap, Fields.DriverType.toString()), null));
 
+        mFields.add(FieldInfo.displayOnly(Fields.ReportedStatus.toString(), null));
         mFields.add(FieldInfo.displayOnly(Fields.MinRegionStart.toString(), null));
         mFields.add(FieldInfo.displayOnly(Fields.MinRegionEnd.toString(), null));
         mFields.add(FieldInfo.displayOnly(Fields.TranscriptId.toString(), null));
@@ -115,16 +113,5 @@ public class GeneCopyNumberComparer extends ItemComparer
         }
 
         return items;
-    }
-
-    @Override
-    public void compareItems(
-            final List<Mismatch> mismatches, final MatchLevel matchLevel, final boolean includeMatches,
-            final boolean includesExpected, final List<ComparableItem> oldItems, final List<ComparableItem> newItems)
-    {
-        if(mConfig.isExpectedSourced(SourceType.OLD))
-            newItems.removeIf(x -> oldItems.stream().noneMatch(y -> y.matches(x)));
-
-        CommonUtils.compareItems(this, mismatches, matchLevel, includeMatches, includesExpected, oldItems, newItems);
     }
 }
