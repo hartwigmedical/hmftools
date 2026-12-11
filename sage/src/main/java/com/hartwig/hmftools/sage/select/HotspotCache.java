@@ -126,14 +126,12 @@ public class HotspotCache
         int variantPosStart = variant.Position;
         int variantPosEnd = variant.positionEnd();
 
-        // if(isNear(mMinPosition, variantPosStart) || isNear(mMaxPosition, variantPosStart))
-        //    return true;
-
         if(mHotspots.get(mIndex).Position <= variantPosStart)
         {
             if(isNear(mHotspots.get(mIndex), variantPosStart, variantPosEnd))
                 return true;
 
+            // move forwards in the list of hotspots
             ++mIndex;
 
             while(mIndex < mHotspots.size())
@@ -177,7 +175,7 @@ public class HotspotCache
 
     private static boolean isNear(final SimpleVariant hotspot, final int variantPosStart, final int variantPosEnd)
     {
-        int hotspotStart = hotspot.position() + - NEAR_HOTSPOT_DISTANCE;
+        int hotspotStart = hotspot.position() - NEAR_HOTSPOT_DISTANCE;
         int hotspotEnd = hotspot.position() + hotspot.ref().length() - 1 + NEAR_HOTSPOT_DISTANCE;
         return positionsOverlap(hotspotStart, hotspotEnd, variantPosStart, variantPosEnd);
     }
