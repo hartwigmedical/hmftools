@@ -10,7 +10,10 @@ import static java.lang.String.format;
 import static com.hartwig.hmftools.common.utils.file.FileDelimiters.ITEM_DELIM;
 import static com.hartwig.hmftools.wisp.ResultsWriter.formatPurityValue;
 import static com.hartwig.hmftools.wisp.WispConstants.HIGH_PROBABILITY;
+import static com.hartwig.hmftools.wisp.WispConstants.MOSAIC_PLAUSIBILITY_FACTOR_1;
+import static com.hartwig.hmftools.wisp.WispConstants.MOSAIC_PLAUSIBILITY_FACTOR_2;
 import static com.hartwig.hmftools.wisp.WispConstants.OUTLIER_MIN_ALLELE_FRAGS;
+import static com.hartwig.hmftools.wisp.WispConstants.OUTLIER_MIN_ALLELE_FRAGS_DUAL;
 import static com.hartwig.hmftools.wisp.WispConstants.OUTLIER_MIN_ALLELE_FRAGS_WITH_DUAL;
 import static com.hartwig.hmftools.wisp.WispConstants.OUTLIER_MIN_AVG_VAF_MULTIPLE;
 import static com.hartwig.hmftools.wisp.WispConstants.OUTLIER_MIN_SAMPLE_PERC;
@@ -154,22 +157,49 @@ public final class MosaicRoutines
     }
 
     public static MosaicData assessMosaics(
-            final String sampleId, final List<SomaticVariant> filteredVariants, int outlierVariantCount,
+            final String sampleId, final List<SomaticVariant> filteredVariants, List<SomaticVariant> outlierVariants,
             int mosaicEligibleVariantCount, double sampleTotalAD, double sampleAfTotal)
     {
-        int preOutlierFilteredCount = filteredVariants.size() + outlierVariantCount;
+        int preOutlierFilteredCount = filteredVariants.size() + outlierVariants.size();
         boolean checkOutlierFrags = preOutlierFilteredCount > OUTLIER_MIN_AVG_VAF_MULTIPLE;
 
         // start at the lower percentage as in outlier identification
-        double minOutlierSamplePerc = outlierVariantCount == 0 ? OUTLIER_MIN_SAMPLE_PERC : OUTLIER_MIN_SAMPLE_RETEST_PERC;
+        double minOutlierSamplePerc = outlierVariants.isEmpty() ? OUTLIER_MIN_SAMPLE_PERC : OUTLIER_MIN_SAMPLE_RETEST_PERC;
 
         // track expected mosaic fragments per cell generation
+        Map<Integer,Double> totalOutlierLikelihoodMap = Maps.newHashMap();
         Map<Integer,Double> totalExpectedMosaicFragsMap = Maps.newHashMap();
         Map<Integer,Double> totalExpectedDualMosaicFragsMap = Maps.newHashMap();
         Map<Integer,Double> likelihoodMap = Maps.newHashMap();
         Map<String,Map<Integer, Double>> variantLikelihoodMap = Maps.newHashMap();
 
-        for(SomaticVariant variant : filteredVariants)
+        for(SomaticVariant variant : outlierVariants)
+        {
+            GenotypeFragments sampleFragData = variant.findSampleFragmentData(sampleId);
+            int cellGeneration = 1;
+            int sampleAd = sampleFragData.AlleleCount;
+            int sampleDp = sampleFragData.Depth;
+
+            // start with cell generation 1 and continue until expectedAD < 1e-3, which will depend on site sample depth
+            while(true)
+            {
+                // for cell generation n, the expected AF of a mosaic variant is 2^-n. Expected AD is expected AF * sampleDP
+                double expectedAf = pow(2, -cellGeneration);
+                double expectedAd = sampleDp * expectedAf;
+
+                if(expectedAd < 0.001)
+                    break;
+
+                double lowerPlausibility = new BinomialDistribution(sampleDp, expectedAf).cumulativeProbability(sampleAd);
+                double plausibility = MOSAIC_PLAUSIBILITY_FACTOR_1 * Math.min(lowerPlausibility, 1 - lowerPlausibility);
+                double existingLikelihood = totalOutlierLikelihoodMap.getOrDefault(cellGeneration, 0.0);
+                totalOutlierLikelihoodMap.put(cellGeneration, existingLikelihood + MOSAIC_PLAUSIBILITY_FACTOR_2 * plausibility);
+
+                ++cellGeneration;
+            }
+        }
+
+            for(SomaticVariant variant : filteredVariants)
         {
             GenotypeFragments sampleFragData = variant.findSampleFragmentData(sampleId);
 
@@ -249,8 +279,10 @@ public final class MosaicRoutines
                 variantGenerationMap.put(cellGeneration, plausibility);
                 likelihoodMap.put(cellGeneration, likelihoodMap.getOrDefault(cellGeneration, 0.0) + plausibility);
 
+                double outlierPlausibility = Math.min(totalOutlierLikelihoodMap.getOrDefault(cellGeneration, 0.0), 1.0);
+
                 // the expected number of mosaic frags for that variant, given that cell generation, is:
-                double expectedMosaicFrags = expectedAd * zeroGermlineADProb * notOutlierFilteredProb;
+                double expectedMosaicFrags = expectedAd * zeroGermlineADProb * notOutlierFilteredProb * (1 - outlierPlausibility);
 
                 // since one prob is based on random sampling of germlineDP and the other is random sampling of ctDNA sampleDP,
                 // they are largely orthogonal and can be multiplied in this way. Call this expectedFrags
@@ -355,5 +387,92 @@ public final class MosaicRoutines
                 mosaicEligibleVariantCount,
                 totalExpectedMosaicFrags * siteSelectionUncertaintyAdjustment,
                 totalExpectedDualMosaicFrags * siteSelectionUncertaintyAdjustment);
+    }
+
+    public static void findDualOutlierVariants(final String sampleId, final List<SomaticVariant> filteredVariants)
+    {
+        // repeat the outlier test on dual fragments only, for variants which survived the standard outlier filter
+        // dual outliers are not removed from the filtered variants, but their dual support is excluded
+        List<SomaticVariant> dualVariants = Lists.newArrayList();
+
+        double sampleTotalDualAD = 0;
+        double dualVafTotal = 0;
+
+        for(SomaticVariant variant : filteredVariants)
+        {
+            GenotypeFragments sampleFragData = variant.findSampleFragmentData(sampleId);
+
+            if(sampleFragData.isDualFiltered())
+                continue;
+
+            dualVariants.add(variant);
+
+            sampleTotalDualAD += sampleFragData.UmiCounts.AlleleDual / variant.variantCnFloored();
+            dualVafTotal += dualVaf(sampleFragData);
+        }
+
+        if(dualVariants.isEmpty() || sampleTotalDualAD == 0)
+            return;
+
+        List<SomaticVariant> allOutlierVariants = Lists.newArrayList();
+
+        double averageDualVaf = dualVafTotal / (double)dualVariants.size();
+
+        List<SomaticVariant> outlierVariants = Lists.newArrayList();
+        double minSamplePerc = OUTLIER_MIN_SAMPLE_PERC;
+
+        while(true)
+        {
+            for(SomaticVariant variant : dualVariants)
+            {
+                GenotypeFragments sampleFragData = variant.findSampleFragmentData(sampleId);
+
+                if(sampleFragData.UmiCounts.AlleleDual < OUTLIER_MIN_ALLELE_FRAGS_DUAL)
+                    continue;
+
+                if(dualVaf(sampleFragData) < OUTLIER_MIN_AVG_VAF_MULTIPLE * averageDualVaf)
+                    continue;
+
+                double afVsTotal = sampleFragData.UmiCounts.AlleleDual / variant.variantCnFloored() / sampleTotalDualAD;
+                if(afVsTotal > minSamplePerc)
+                {
+                    sampleFragData.addDualFilterReason(FilterReason.DUAL_OUTLIER);
+                    outlierVariants.add(variant);
+                }
+            }
+
+            if(outlierVariants.isEmpty())
+                break;
+
+            allOutlierVariants.addAll(outlierVariants);
+
+            for(SomaticVariant variant : outlierVariants)
+            {
+                CT_LOGGER.debug(format("sample(%s) dual outlier variant(%s) normalised dual ad(%.1f) vs sampleTotal(%.1f)",
+                        sampleId, variant, variant.findSampleFragmentData(sampleId).UmiCounts.AlleleDual / variant.variantCnFloored(),
+                        sampleTotalDualAD));
+
+                dualVariants.remove(variant);
+            }
+
+            outlierVariants.clear();
+
+            minSamplePerc = OUTLIER_MIN_SAMPLE_RETEST_PERC;
+
+            sampleTotalDualAD = 0;
+            for(SomaticVariant variant : dualVariants)
+            {
+                GenotypeFragments sampleFragData = variant.findSampleFragmentData(sampleId);
+                sampleTotalDualAD += sampleFragData.UmiCounts.AlleleDual / variant.variantCnFloored();
+            }
+
+            if(sampleTotalDualAD == 0)
+                break;
+        }
+    }
+
+    private static double dualVaf(final GenotypeFragments sampleFragData)
+    {
+        return sampleFragData.UmiCounts.TotalDual > 0 ? sampleFragData.UmiCounts.AlleleDual / (double)sampleFragData.UmiCounts.TotalDual : 0;
     }
 }

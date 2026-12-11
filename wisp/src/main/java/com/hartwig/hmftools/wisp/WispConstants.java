@@ -71,10 +71,14 @@ public class WispConstants
     public static final double FRAGMENT_DAMPENING_FACTOR = 0.9;
 
     public static final int OUTLIER_MIN_ALLELE_FRAGS = 4;
+    public static final int OUTLIER_MIN_ALLELE_FRAGS_DUAL = 3;
     public static final int OUTLIER_MIN_ALLELE_FRAGS_WITH_DUAL = 2;
     public static final double OUTLIER_MIN_SAMPLE_PERC = 0.15;
     public static final int OUTLIER_MIN_AVG_VAF_MULTIPLE = 8;
     public static final double OUTLIER_MIN_SAMPLE_RETEST_PERC = 0.3;
+
+    public static final double MOSAIC_PLAUSIBILITY_FACTOR_1 = 2;
+    public static final double MOSAIC_PLAUSIBILITY_FACTOR_2 = 8;
 
     public static final double AMBER_LOH_MINOR_ALLELE_THRESHOLD = 0.2;
     public static final double AMBER_LOH_CN_THRESHOLD = 0.8;

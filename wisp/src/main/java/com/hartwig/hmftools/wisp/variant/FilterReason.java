@@ -14,5 +14,6 @@ public enum FilterReason
     LOW_QUAL_PER_AD,
     AVG_EDGE_DIST,
     OUTLIER,
-    DUAL_ERROR_RATE;
+    DUAL_ERROR_RATE,
+    DUAL_OUTLIER;
 }
