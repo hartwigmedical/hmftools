@@ -292,7 +292,7 @@ public final class HgvsCoding
         if(codingContext.RegionType == EXONIC && codingContext.Strand == POS_STRAND)
         {
             // move forward to the start of the duplicated section
-            // Neg strand doesn't need this adjustment because it's coding base is on the upper side of the INDEL
+            // Neg strand doesn't need this adjustment because its coding base is on the upper side of the INDEL
             if(variant.isRealignedVariant())
             {
                 // walk back to start of repeat
