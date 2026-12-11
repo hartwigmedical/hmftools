@@ -66,8 +66,6 @@ def _release_command(
     external_image = image.name(publish_targets.external_image_repo, release.module, version)
     with tempfile.TemporaryDirectory(prefix="hmftools-release-") as work:
         output = _build(repo, release, [internal_image, external_image], Path(work))
-        if is_external(release.version) and output.jar is None:
-            raise ValueError(f"{tag} is an external release, but {release.module} has no JAR for its GitHub release")
         # Maven first: Artifact Registry rejects an existing version, so a rerun stops before any image push
         maven_publish.publish(repo, output.staging_repo, publish_targets.maven, docker_network)
         if _has_image(repo, release.module):
@@ -75,8 +73,8 @@ def _release_command(
         if is_external(release.version):
             if _has_image(repo, release.module):
                 docker.run("push", external_image)
-            assert output.jar is not None
-            github_release.create(release, output.jar, app, publish_targets.github)
+            if output.jar is not None:
+                github_release.create(release, output.jar, app, publish_targets.github)
 
 
 def _build(
