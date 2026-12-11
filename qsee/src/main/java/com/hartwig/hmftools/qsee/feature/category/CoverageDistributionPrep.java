@@ -21,7 +21,7 @@ public class CoverageDistributionPrep implements CategoryPrep
 
     private static final SourceTool SOURCE_TOOL = SourceTool.BAM_METRICS;
 
-    private static final String FIELD_READ_DEPTH = "ReadDepth";
+    public static final String FIELD_READ_DEPTH = "ReadDepth";
 
     public CoverageDistributionPrep(QseeConfig config)
     {
