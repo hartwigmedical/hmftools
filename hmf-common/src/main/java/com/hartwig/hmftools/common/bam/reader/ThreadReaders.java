@@ -6,15 +6,12 @@ import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.function.BiFunction;
 
 import org.jetbrains.annotations.Nullable;
 
-import htsjdk.samtools.SAMFileHeader;
 import htsjdk.samtools.SamReader;
 import htsjdk.samtools.SamReaderFactory;
 import htsjdk.samtools.ValidationStringency;
-import htsjdk.samtools.cram.build.CRAMReferenceRegion;
 import htsjdk.samtools.cram.ref.CRAMReferenceSource;
 import htsjdk.samtools.cram.ref.ReferenceSource;
 
@@ -24,13 +21,11 @@ final class ThreadReaders implements AutoCloseable
     private final List<Readers> mAllReaders = Collections.synchronizedList(new ArrayList<>());
     private final ThreadLocal<Readers> mThreadLocalReaders;
 
-    ThreadReaders(
-            File bamFile, @Nullable File refGenomeFile, ValidationStringency validationStringency,
-            BiFunction<CRAMReferenceSource, SAMFileHeader, CRAMReferenceRegion> refGenomeRegionFactory)
+    ThreadReaders(File bamFile, @Nullable File refGenomeFile, ValidationStringency validationStringency)
     {
         mThreadLocalReaders = ThreadLocal.withInitial(() ->
         {
-            Readers readers = new Readers(bamFile, refGenomeFile, validationStringency, refGenomeRegionFactory);
+            Readers readers = new Readers(bamFile, refGenomeFile, validationStringency);
             mAllReaders.add(readers);
             return readers;
         });
@@ -48,20 +43,16 @@ final class ThreadReaders implements AutoCloseable
     {
         private final File mBamFile;
         private final ValidationStringency mValidationStringency;
-        private final BiFunction<CRAMReferenceSource, SAMFileHeader, CRAMReferenceRegion> mRefGenomeRegionFactory;
         private final CRAMReferenceSource mReferenceSource;
         @Nullable
         private SamReader mSamReader;
         @Nullable
         private CramContainerReader mCramReader;
 
-        private Readers(
-                File bamFile, @Nullable File refGenomeFile, ValidationStringency validationStringency,
-                BiFunction<CRAMReferenceSource, SAMFileHeader, CRAMReferenceRegion> refGenomeRegionFactory)
+        private Readers(File bamFile, @Nullable File refGenomeFile, ValidationStringency validationStringency)
         {
             mBamFile = bamFile;
             mValidationStringency = validationStringency;
-            mRefGenomeRegionFactory = refGenomeRegionFactory;
             mReferenceSource = refGenomeFile == null
                     ? ReferenceSource.getDefaultCRAMReferenceSource()
                     : new CramRefGenomeSource(refGenomeFile);
@@ -83,7 +74,7 @@ final class ThreadReaders implements AutoCloseable
         {
             if(mCramReader == null)
             {
-                mCramReader = new CramContainerReader(mBamFile, mReferenceSource, mValidationStringency, mRefGenomeRegionFactory);
+                mCramReader = new CramContainerReader(mBamFile, mReferenceSource, mValidationStringency);
             }
             return mCramReader;
         }

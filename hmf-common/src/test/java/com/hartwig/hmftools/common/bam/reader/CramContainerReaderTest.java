@@ -29,12 +29,9 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import htsjdk.samtools.CRAMCRAIIndexer;
-import htsjdk.samtools.SAMFileHeader;
 import htsjdk.samtools.SAMRecord;
 import htsjdk.samtools.ValidationStringency;
 import htsjdk.samtools.cram.CRAIEntry;
-import htsjdk.samtools.cram.build.CRAMReferenceRegion;
-import htsjdk.samtools.cram.ref.CRAMReferenceSource;
 import htsjdk.samtools.cram.ref.ReferenceSource;
 import htsjdk.samtools.cram.structure.Container;
 import htsjdk.samtools.cram.structure.DataSeries;
@@ -52,12 +49,6 @@ public class CramContainerReaderTest
             mappedRead("B", false, "1", 700, "1", 500, refBases(700)),
             unmappedRead("U", true, reversed(refBases(1))),
             unmappedRead("U", false, reversed(refBases(1))));
-
-    // the ref genome region constructor differs between htsjdk versions, so a test on another version overrides this
-    protected CRAMReferenceRegion createRefGenomeRegion(CRAMReferenceSource referenceSource, SAMFileHeader header)
-    {
-        return new CRAMReferenceRegion(referenceSource, header);
-    }
 
     @Test
     public void testDecodeWithoutBaseQuals()
@@ -116,7 +107,6 @@ public class CramContainerReaderTest
     private CramContainerReader createReader(File cramFile)
     {
         return new CramContainerReader(
-                cramFile, new ReferenceSource(writeReference(mTempFolder.getRoot())), ValidationStringency.STRICT,
-                this::createRefGenomeRegion);
+                cramFile, new ReferenceSource(writeReference(mTempFolder.getRoot())), ValidationStringency.STRICT);
     }
 }
