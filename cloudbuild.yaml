@@ -7,14 +7,21 @@ steps:
     name: gcr.io/cloud-builders/gcloud
     entrypoint: 'bash'
     args: [ '-c', "gcloud secrets versions access latest --secret=hmftools-dockerhub-password --format='get(payload.data)' | tr '_-' '/+' | base64 -d > /workspace/dockerhub.password" ]
-  - id: 'Tag, release, build'
-    name: 'europe-west4-docker.pkg.dev/hmf-build/hmf-docker/jdk-mvn-python:1.7.8-beta.1'
-    entrypoint: 'python3'
-    args: ['hmftools-build.py', '$TAG_NAME', '/workspace/github.key', '${_GITHUB_CLIENT_ID}', '${_GITHUB_INSTALLATION_ID}']
-    timeout: 1800s
-  - id: 'Publish Docker image'
-    name: 'europe-west4-docker.pkg.dev/hmf-build/hmf-docker/docker-tag'
-    entrypoint: sh
-    args: ['/workspace/docker.sh']
+  - id: 'Build and release'
+    name: 'ghcr.io/astral-sh/uv:0.13.7-python3.12-alpine@sha256:aef1a1327a732e74892765e22fa528499eca3f828140a66ed46b2f8df51bd0dc'
+    entrypoint: 'sh'
+    args:
+      - '-c'
+      - |
+        set -e
+        apk add --no-cache docker-cli docker-cli-buildx
+        docker login -u hartwigmedicalfoundation --password-stdin < /workspace/dockerhub.password
+        uv run --locked --no-dev --project release hmftools-release release '$TAG_NAME' \
+          --targets release/publish_targets.toml \
+          --github-app-key /workspace/github.key \
+          --github-client-id '${_GITHUB_CLIENT_ID}' \
+          --github-installation-id '${_GITHUB_INSTALLATION_ID}' \
+          --docker-network cloudbuild
+    timeout: 3300s
 logsBucket: 'gs://hmf-build-logs'
 timeout: 3600s
