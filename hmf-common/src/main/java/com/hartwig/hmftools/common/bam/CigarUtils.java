@@ -12,6 +12,7 @@ import static htsjdk.samtools.CigarOperator.I;
 import static htsjdk.samtools.CigarOperator.M;
 import static htsjdk.samtools.CigarOperator.S;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -68,12 +69,38 @@ public final class CigarUtils
 
     public static int cigarBaseLength(final Cigar cigar)
     {
-        return cigar.getCigarElements().stream().filter(x -> x.getOperator().consumesReadBases()).mapToInt(x -> x.getLength()).sum();
+        return cigarBaseLength(cigar.getCigarElements());
     }
 
     public static int cigarAlignedLength(final Cigar cigar)
     {
-        return cigar.getCigarElements().stream().filter(x -> x.getOperator().consumesReferenceBases()).mapToInt(x -> x.getLength()).sum();
+        return cigarAlignedLength(cigar.getCigarElements());
+    }
+
+    public static int cigarBaseLength(final List<CigarElement> elements)
+    {
+        int length = 0;
+        for(CigarElement element : elements)
+        {
+            if(element.getOperator().consumesReadBases())
+            {
+                length += element.getLength();
+            }
+        }
+        return length;
+    }
+
+    public static int cigarAlignedLength(final List<CigarElement> elements)
+    {
+        int length = 0;
+        for(CigarElement element : elements)
+        {
+            if(element.getOperator().consumesReferenceBases())
+            {
+                length += element.getLength();
+            }
+        }
+        return length;
     }
 
     public static int calcCigarAlignedLength(final String cigarStr)
@@ -133,6 +160,11 @@ public final class CigarUtils
     public static int leftSoftClipLength(final List<CigarElement> elements)
     {
         return elements.get(0).getOperator() == S ? elements.get(0).getLength() : 0;
+    }
+
+    public static int rightSoftClipLength(final List<CigarElement> elements)
+    {
+        return elements.get(elements.size() - 1).getOperator() == S ? elements.get(elements.size() - 1).getLength() : 0;
     }
 
     public static int rightSoftClipLength(final Cigar cigar)
@@ -539,5 +571,94 @@ public final class CigarUtils
         }
 
         return true;
+    }
+
+    public static Cigar dropZeroLengthAndMergeSameOps(final Cigar cigar)
+    {
+        return new Cigar(dropZeroLengthAndMergeSameOps(cigar.getCigarElements()));
+    }
+
+    public static List<CigarElement> dropZeroLengthAndMergeSameOps(final List<CigarElement> elements)
+    {
+        return mergeAdjacentSameOp(dropZeroLength(elements));
+    }
+
+    public static List<CigarElement> dropZeroLength(final List<CigarElement> elements)
+    {
+        List<CigarElement> result = new ArrayList<>(elements.size());
+        for(CigarElement element : elements)
+        {
+            if(element.getLength() > 0)
+            {
+                result.add(element);
+            }
+        }
+        return result;
+    }
+
+    public static List<CigarElement> mergeAdjacentSameOp(final List<CigarElement> elements)
+    {
+        List<CigarElement> merged = new ArrayList<>(elements.size());
+        for(CigarElement element : elements)
+        {
+            if(!merged.isEmpty() && merged.get(merged.size() - 1).getOperator() == element.getOperator())
+            {
+                CigarElement previous = merged.remove(merged.size() - 1);
+                merged.add(new CigarElement(previous.getLength() + element.getLength(), element.getOperator()));
+            }
+            else
+            {
+                merged.add(element);
+            }
+        }
+        return merged;
+    }
+
+    // e.g. 5S30M10I4M6S -> 30 left, 4 right; 5S2I30M -> 0 left
+    public static int matchLengthAdjacentToSoftClip(final List<CigarElement> elements, final boolean isLeft)
+    {
+        int start = isLeft ? 0 : elements.size() - 1;
+        int step = isLeft ? 1 : -1;
+        for(int i = start; i >= 0 && i < elements.size(); i += step)
+        {
+            CigarOperator op = elements.get(i).getOperator();
+            if(op == CigarOperator.S)
+            {
+                continue;
+            }
+            if(op.isAlignment())
+            {
+                return elements.get(i).getLength();
+            }
+            return 0;
+        }
+        return 0;
+    }
+
+    public static boolean indelAdjacentToSoftClip(final List<CigarElement> elements, final boolean isLeft)
+    {
+        if(elements.size() < 2)
+        {
+            return false;
+        }
+        if(isLeft)
+        {
+            if(elements.get(0).getOperator() != CigarOperator.S)
+            {
+                return false;
+            }
+            CigarOperator next = elements.get(1).getOperator();
+            return next == CigarOperator.I || next == CigarOperator.D;
+        }
+        else
+        {
+            int last = elements.size() - 1;
+            if(elements.get(last).getOperator() != CigarOperator.S)
+            {
+                return false;
+            }
+            CigarOperator previous = elements.get(last - 1).getOperator();
+            return previous == CigarOperator.I || previous == CigarOperator.D;
+        }
     }
 }
