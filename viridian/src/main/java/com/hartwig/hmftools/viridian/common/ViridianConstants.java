@@ -17,10 +17,6 @@ public class ViridianConstants
     public static final String INTEGRATIONS_TSV_SUFFIX = ".integrations.tsv";
     public static final String RUN_MANIFEST_TSV_SUFFIX = ".manifest.tsv";
 
-    // Genome partition size for multi-threaded candidate extraction.
-    // This value was chosen approximately based on observed highest performance.
-    public static final int VIRAL_READ_EXTRACTION_PARTITION_SIZE = 1_000_000;
-
     // Contigs in the reference genome whose mapped reads are viral candidates.
     public static final Set<String> DEFAULT_VIRUS_DECOY_CONTIGS = Set.of(
             // Epstein-Barr virus, in GRCh38 analysis sets.
@@ -117,7 +113,7 @@ public class ViridianConstants
 
     static
     {
-        if(!(VIRAL_READ_EXTRACTION_PARTITION_SIZE > 0 && VIRAL_READ_ALIGNMENT_BATCH_SIZE_DEFAULT > 0))
+        if(!(VIRAL_READ_ALIGNMENT_BATCH_SIZE_DEFAULT > 0))
         {
             throw new IllegalStateException();
         }
