@@ -50,8 +50,6 @@ import com.hartwig.hmftools.common.region.ChrBaseRegion;
 import com.hartwig.hmftools.common.utils.StartEndPair;
 import com.hartwig.hmftools.esvee.common.IndelCoords;
 import com.hartwig.hmftools.esvee.common.ReadIdTrimmer;
-import com.hartwig.hmftools.esvee.common.saga.SagaLocationMatcher;
-import com.hartwig.hmftools.esvee.common.saga.SagaLocationMatch;
 import com.hartwig.hmftools.esvee.prep.types.DiscordantStats;
 import com.hartwig.hmftools.esvee.prep.types.JunctionData;
 import com.hartwig.hmftools.esvee.prep.types.PrepRead;
@@ -60,8 +58,6 @@ import com.hartwig.hmftools.esvee.prep.types.ReadFilterType;
 import com.hartwig.hmftools.esvee.prep.types.ReadGroup;
 import com.hartwig.hmftools.esvee.prep.types.ReadGroupStatus;
 import com.hartwig.hmftools.esvee.prep.types.ReadType;
-
-import org.jetbrains.annotations.Nullable;
 
 import htsjdk.samtools.CigarElement;
 import htsjdk.samtools.CigarOperator;
@@ -92,9 +88,6 @@ public class JunctionTracker
     private int mInitialSupportingFrags;
     private final DiscordantStats mDiscordantStats;
 
-    @Nullable
-    private final SagaLocationMatcher mSagaMatcher;
-
     private final List<PerformanceCounter> mPerfCounters;
 
     private enum PerfCounters
@@ -106,8 +99,7 @@ public class JunctionTracker
     }
 
     public JunctionTracker(
-            final ChrBaseRegion region, final PrepConfig config, final DepthTracker depthTracker, final HotspotCache hotspotCache,
-            @Nullable final SagaLocationMatcher sagaMatcher)
+            final ChrBaseRegion region, final PrepConfig config, final DepthTracker depthTracker, final HotspotCache hotspotCache)
     {
         mRegion = region;
         mConfig = config;
@@ -128,7 +120,6 @@ public class JunctionTracker
         mInitialSupportingFrags = 0;
         mDiscordantStats = new DiscordantStats();
         mReadIdTrimmer = new ReadIdTrimmer(mConfig.TrimReadId);
-        mSagaMatcher = sagaMatcher;
 
         mPerfCounters = Lists.newArrayList();
 
@@ -232,11 +223,6 @@ public class JunctionTracker
         filterJunctions();
 
         findDiscordantGroups();
-
-        if(mSagaMatcher != null)
-        {
-            matchJunctionsToSaga();
-        }
     }
 
     public void assignJunctionFragmentsAndSupport()
@@ -884,14 +870,5 @@ public class JunctionTracker
     {
         Orientation orientation = read.isLeftClipped() ? REVERSE : FORWARD;
         return getOrCreateJunction(read, orientation);
-    }
-
-    private void matchJunctionsToSaga()
-    {
-        for(JunctionData junction : mJunctions)
-        {
-            SagaLocationMatch match = mSagaMatcher.match(mRegion.chromosome(), junction.Position, junction.Orient);
-            junction.setSagaMatch(match);
-        }
     }
 }

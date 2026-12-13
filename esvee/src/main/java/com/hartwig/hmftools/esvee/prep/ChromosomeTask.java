@@ -27,21 +27,17 @@ public class ChromosomeTask
     private final String mChromosome;
     private final PrepConfig mConfig;
     private final SpanningReadCache mSpanningReadCache;
-    @Nullable
-    private final SagaMatcherFactory mSagaMatcherFactory;
     private final ResultsWriter mWriter;
     private final Queue<ChrBaseRegion> mPartitions;
 
     private final CombinedStats mCombinedStats;
 
     public ChromosomeTask(
-            final String chromosome, final PrepConfig config, final SpanningReadCache spanningReadCache,
-            @Nullable final SagaMatcherFactory sagaMatcherFactory, final ResultsWriter writer)
+            final String chromosome, final PrepConfig config, final SpanningReadCache spanningReadCache, final ResultsWriter writer)
     {
         mChromosome = chromosome;
         mConfig = config;
         mSpanningReadCache = spanningReadCache;
-        mSagaMatcherFactory = sagaMatcherFactory;
         mWriter = writer;
 
         mCombinedStats = new CombinedStats();
@@ -73,7 +69,7 @@ public class ChromosomeTask
 
         for(int i = 0; i < min(mPartitions.size(), mConfig.Threads); ++i)
         {
-            workers.add(new PartitionThread(mChromosome, mConfig, mPartitions, mSpanningReadCache, mSagaMatcherFactory, mWriter, mCombinedStats));
+            workers.add(new PartitionThread(mChromosome, mConfig, mPartitions, mSpanningReadCache, mWriter, mCombinedStats));
         }
 
         if(!runThreadTasks(workers))

@@ -64,8 +64,7 @@ public class PartitionSlicer
 
     public PartitionSlicer(
             final ChrBaseRegion region, final PrepConfig config, final List<SamReader> samReaders, final BamSlicer bamSlicer,
-            final SpanningReadCache spanningReadCache, @Nullable final SagaMatcherFactory sagaMatcherFactory, final ResultsWriter writer,
-            final CombinedStats combinedStats)
+            final SpanningReadCache spanningReadCache, final ResultsWriter writer, final CombinedStats combinedStats)
     {
         mConfig = config;
         mReadFilters = config.ReadFiltering;
@@ -75,12 +74,8 @@ public class PartitionSlicer
         mCombinedStats = combinedStats;
 
         mDepthTracker = new DepthTracker(new BaseRegion(mRegion.start(), mRegion.end()), DEPTH_WINDOW_SIZE);
-        ChrBaseRegion sagaMatchRegion = new ChrBaseRegion(
-                mRegion.chromosome(),
-                mRegion.start() - 2 * mReadFilters.config().observedFragLengthMax(),
-                mRegion.end() + 2 * mReadFilters.config().observedFragLengthMax());
-        SagaLocationMatcher sagaMatcher = sagaMatcherFactory == null ? null : sagaMatcherFactory.createLocationMatcher(sagaMatchRegion);
-        mJunctionTracker = new JunctionTracker(mRegion, mConfig, mDepthTracker, mConfig.Hotspots, sagaMatcher);
+
+        mJunctionTracker = new JunctionTracker(mRegion, mConfig, mDepthTracker, mConfig.Hotspots);
 
         mSamReaders = samReaders;
         mBamSlicer = bamSlicer;

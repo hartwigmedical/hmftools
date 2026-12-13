@@ -375,12 +375,14 @@ public class RefBaseExtender
             {
                 applySoftClipRefPositionCap = false;
 
+                /*
                 int existingNonJuncReads = (int)assembly.support().stream().filter(x -> !x.type().isSplitSupport()).count();
 
                 SV_LOGGER.debug("assembly({}) second ref-side SC trim ignored: majJuncReadsSC({} juncSC={} juncNonSC={}) nonSCSupport({} pos={}) rsSC({} newSupport={} dist={}) existingNonJuncReads({})",
                         assembly, majorityJuncReadsSoftClipped, junctionSoftClipped, junctionNonSoftClipped,
                         nonSoftClipSupport, nonSoftClipRefPosition, candidateRefSideSoftClip,
                         softClipSupport, rsscLength, existingNonJuncReads);
+                */
             }
         }
 

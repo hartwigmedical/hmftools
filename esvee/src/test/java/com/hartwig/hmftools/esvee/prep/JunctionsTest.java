@@ -61,8 +61,7 @@ public class JunctionsTest
 
         mDepthTracker = new DepthTracker(new BaseRegion(mPartitionRegion.start(), mPartitionRegion.end()), DEPTH_WINDOW_SIZE);
 
-        mJunctionTracker = new JunctionTracker(
-                mPartitionRegion, new PrepConfig(1000), mDepthTracker, HOTSPOT_CACHE, null);
+        mJunctionTracker = new JunctionTracker(mPartitionRegion, new PrepConfig(1000), mDepthTracker, HOTSPOT_CACHE);
     }
 
     private void addRead(final PrepRead read, final ReadType readType)

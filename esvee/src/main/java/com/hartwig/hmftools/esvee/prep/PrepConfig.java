@@ -24,8 +24,6 @@ import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.pathFromFil
 import static com.hartwig.hmftools.esvee.assembly.AssemblyConfig.SV_LOGGER;
 import static com.hartwig.hmftools.esvee.common.FileCommon.KNOWN_HOTSPOT_FILE;
 import static com.hartwig.hmftools.esvee.common.FileCommon.PREP_FILE_ID;
-import static com.hartwig.hmftools.esvee.common.FileCommon.SAGA_FASTA;
-import static com.hartwig.hmftools.esvee.common.FileCommon.SAGA_FASTA_DESC;
 import static com.hartwig.hmftools.esvee.common.FileCommon.formOutputFile;
 import static com.hartwig.hmftools.esvee.common.FileCommon.parseBamFiles;
 import static com.hartwig.hmftools.esvee.common.FileCommon.parseSampleIds;
@@ -59,8 +57,6 @@ import com.hartwig.hmftools.common.utils.config.ConfigUtils;
 import com.hartwig.hmftools.esvee.common.WriteType;
 import com.hartwig.hmftools.esvee.prep.types.ReadFilterConfig;
 
-import org.jetbrains.annotations.Nullable;
-
 import htsjdk.samtools.ValidationStringency;
 
 public class PrepConfig
@@ -72,9 +68,6 @@ public class PrepConfig
 
     public final ReadFilters ReadFiltering;
     public final HotspotCache Hotspots;
-
-    @Nullable
-    public final String SagaFastaFile;
 
     public final int PartitionSize;
     public final ValidationStringency BamStringency;
@@ -157,8 +150,6 @@ public class PrepConfig
 
         Hotspots = new HotspotCache(configBuilder.getValue(KNOWN_HOTSPOT_FILE));
 
-        SagaFastaFile = configBuilder.getValue(SAGA_FASTA);
-
         PartitionSize = configBuilder.getInteger(PARTITION_SIZE);
 
         ReadFiltering = new ReadFilters(ReadFilterConfig.from(configBuilder));
@@ -221,7 +212,6 @@ public class PrepConfig
 
         addRefGenomeConfig(configBuilder, true);
         configBuilder.addPath(KNOWN_HOTSPOT_FILE, false, "Known fusion hotspot BED file");
-        configBuilder.addPath(SAGA_FASTA, false, SAGA_FASTA_DESC);
         configBuilder.addInteger(PARTITION_SIZE, "Partition size", DEFAULT_CHR_PARTITION_SIZE);
 
         registerCommonConfig(configBuilder);
@@ -267,8 +257,6 @@ public class PrepConfig
                 MIN_SOFT_CLIP_HIGH_QUAL_PERC,
                 MIN_INDEL_LENGTH,
                 MIN_JUNCTION_SUPPORT));
-
-        SagaFastaFile = null;
 
         BamStringency = ValidationStringency.STRICT;
         WriteTypes = Sets.newHashSet();

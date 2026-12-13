@@ -32,15 +32,11 @@ public class PartitionThread extends Thread
     private final BamSlicer mBamSlicer;
     private final Queue<ChrBaseRegion> mPartitions;
 
-    @Nullable
-    private final SagaMatcherFactory mSagaMatcherFactory;
-
     private final int mPartitionCount;
 
     public PartitionThread(
             final String chromosome, final PrepConfig config, final Queue<ChrBaseRegion> partitions,
-            final SpanningReadCache spanningReadCache, @Nullable final SagaMatcherFactory sagaMatcherFactory, final ResultsWriter writer,
-            final CombinedStats combinedStats)
+            final SpanningReadCache spanningReadCache, final ResultsWriter writer, final CombinedStats combinedStats)
     {
         mChromosome = chromosome;
         mConfig = config;
@@ -48,7 +44,6 @@ public class PartitionThread extends Thread
         mWriter = writer;
         mCombinedStats = combinedStats;
         mPartitions = partitions;
-        mSagaMatcherFactory = sagaMatcherFactory;
 
         mPartitionCount = partitions.size();
 
@@ -86,7 +81,7 @@ public class PartitionThread extends Thread
                 int processedCount = mPartitionCount - mPartitions.size();
 
                 PartitionSlicer slicer = new PartitionSlicer(
-                        partition, mConfig, mSamReaders, mBamSlicer, mSpanningReadCache, mSagaMatcherFactory, mWriter, mCombinedStats);
+                        partition, mConfig, mSamReaders, mBamSlicer, mSpanningReadCache, mWriter, mCombinedStats);
 
                 slicer.run();
 

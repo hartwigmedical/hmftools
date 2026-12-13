@@ -135,11 +135,6 @@ public class ResultsWriter
             sj.add("Depth");
             sj.add(FLD_MAX_VALID_SC);
 
-            if(mConfig.SagaFastaFile != null)
-            {
-                sj.add(FLD_SAGA_MATCH);
-            }
-
             writer.write(sj.toString());
             writer.newLine();
 
@@ -215,12 +210,6 @@ public class ResultsWriter
                 sj.add(junctionData.topJunctionRead() != null ? junctionData.topJunctionRead().id() : "EXISTING");
                 sj.add(String.valueOf(junctionData.depth()));
                 sj.add(String.valueOf(junctionData.maxValidSoftClipLength()));
-
-                if(mConfig.SagaFastaFile != null)
-                {
-                    SagaLocationMatch sagaMatch = junctionData.sagaMatch();
-                    sj.add(sagaMatch == null ? "" : sagaMatch.variant().toString());
-                }
 
                 mJunctionWriter.write(sj.toString());
                 mJunctionWriter.newLine();
