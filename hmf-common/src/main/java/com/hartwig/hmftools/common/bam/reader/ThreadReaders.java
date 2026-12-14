@@ -54,6 +54,8 @@ final class ThreadReaders implements AutoCloseable
         private SamReader mSamReader;
         @Nullable
         private CramContainerReader mCramReader;
+        @Nullable
+        private BamRecordReader mBamRecordReader;
 
         private Readers(
                 File bamFile, @Nullable File refGenomeFile, ValidationStringency validationStringency,
@@ -88,9 +90,24 @@ final class ThreadReaders implements AutoCloseable
             return mCramReader;
         }
 
+        BamRecordReader bamRecordReader()
+        {
+            if(mBamRecordReader == null)
+            {
+                SamReader samReader = samReader();
+                mBamRecordReader = new BamRecordReader(
+                        mBamFile, samReader.getFileHeader(), samReader.indexing().getIndex(), mValidationStringency);
+            }
+            return mBamRecordReader;
+        }
+
         @Override
         public void close()
         {
+            if(mBamRecordReader != null)
+            {
+                mBamRecordReader.close();
+            }
             try
             {
                 if(mSamReader != null)
