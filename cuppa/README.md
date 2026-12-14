@@ -73,6 +73,7 @@ assuming the input files are all located in the same directory:
 /sample/data/dir/SAMPLE_ID.purple.somatic.vcf.gz
 /sample/data/dir/SAMPLE_ID.purple.sv.vcf.gz
 /sample/data/dir/SAMPLE_ID.purple.purity.tsv
+/sample/data/dir/SAMPLE_ID.purple.driver.catalog.somatic.tsv
 /sample/data/dir/SAMPLE_ID.linx.clusters.tsv
 /sample/data/dir/SAMPLE_ID.linx.driver.catalog.tsv
 /sample/data/dir/SAMPLE_ID.linx.fusion.tsv
@@ -130,6 +131,7 @@ assuming the input directory structure looks like this:
 /data/datasets/SAMPLE_1/purple/SAMPLE_1.purple.somatic.vcf.gz
 /data/datasets/SAMPLE_1/purple/SAMPLE_1.purple.sv.vcf.gz
 /data/datasets/SAMPLE_1/purple/SAMPLE_1.purple.purity.tsv
+/data/datasets/SAMPLE_1/purple/SAMPLE_1.purple.driver.catalog.somatic.tsv
 /data/datasets/SAMPLE_1/linx/SAMPLE_1.linx.clusters.tsv
 /data/datasets/SAMPLE_1/linx/SAMPLE_1.linx.driver.catalog.tsv
 /data/datasets/SAMPLE_1/linx/SAMPLE_1.linx.fusion.tsv
@@ -174,17 +176,18 @@ Source  Category       Key  SAMPLE_1  SAMPLE_2
 
 Below is a description of the input files for `CuppaDataPrep`:
 
-| Category | Tool              | Filename pattern                    | File details                                     |
-|----------|-------------------|-------------------------------------|--------------------------------------------------|
-| DNA      | PURPLE            | <SAMPLE_ID>.purple.somatic.vcf.gz   | SNVs; used for the GEN_POS and SNV96 features    |
-| DNA      | PURPLE            | <SAMPLE_ID>.purple.sv.vcf.gz        | Structural variants                              |
-| DNA      | PURPLE            | <SAMPLE_ID>.purple.purity.tsv       | Sample sex and WGD presence (amongst other data) |
-| DNA      | LINX              | <SAMPLE_ID>.linx.clusters.tsv       | Structural variant clusters                      |
-| DNA      | LINX              | <SAMPLE_ID>.linx.driver.catalog.tsv | Driver mutations                                 |
-| DNA      | LINX              | <SAMPLE_ID>.linx.fusion.tsv         | Gene fusions                                     |
-| DNA      | Viridian          | <SAMPLE_ID>.viridian.report.tsv     | Viral sequence insertions                        |
-| RNA      | ISOFOX            | <SAMPLE_ID>.gene_data.csv           | Gene expression data                             |
-| RNA      | ISOFOX            | <SAMPLE_ID>.alt_splice_junc.csv     | Alternative splice junction counts               |
+| Category | Tool              | Filename pattern                              | File details                                       |
+|----------|-------------------|-----------------------------------------------|----------------------------------------------------|
+| DNA      | PURPLE            | <SAMPLE_ID>.purple.somatic.vcf.gz             | SNVs; used for the GEN_POS and SNV96 features      |
+| DNA      | PURPLE            | <SAMPLE_ID>.purple.sv.vcf.gz                  | Structural variants                                |
+| DNA      | PURPLE            | <SAMPLE_ID>.purple.purity.tsv                 | Sample sex and WGD presence (amongst other data)   |
+| DNA      | PURPLE            | <SAMPLE_ID>.purple.driver.catalog.somatic.tsv | Point mutation and copy number drivers             |
+| DNA      | LINX              | <SAMPLE_ID>.linx.clusters.tsv                 | Structural variant clusters                        |
+| DNA      | LINX              | <SAMPLE_ID>.linx.driver.catalog.tsv           | Structural variant (homozygous disruption) drivers |
+| DNA      | LINX              | <SAMPLE_ID>.linx.fusion.tsv                   | Gene fusions                                       |
+| DNA      | Viridian          | <SAMPLE_ID>.viridian.report.tsv               | Viral sequence insertions                          |
+| RNA      | ISOFOX            | <SAMPLE_ID>.gene_data.csv                     | Gene expression data                               |
+| RNA      | ISOFOX            | <SAMPLE_ID>.alt_splice_junc.csv               | Alternative splice junction counts                 |
 
 
 Below are all arguments that can be passed to `CuppaDataPrep`. Superscript numbers mark conditionally required arguments.
