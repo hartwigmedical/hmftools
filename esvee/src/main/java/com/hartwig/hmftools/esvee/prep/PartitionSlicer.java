@@ -232,7 +232,7 @@ public class PartitionSlicer
             int remoteCandidateCount = remoteCandidateGroups.size();
             int spanningGroupCount = spanningGroupsMap.size();
             int totalGroupCount = junctionGroups.size() + remoteCandidateCount;
-            int expectedGroupCount = (int) junctionGroups.stream().filter(x -> x.groupStatus() == ReadGroupStatus.EXPECTED).count();
+            int expectedGroupCount = (int)junctionGroups.stream().filter(x -> x.groupStatus() == ReadGroupStatus.EXPECTED).count();
 
             mSpanningReadCache.processSpanningReadGroups(mRegion, spanningGroupsMap);
 

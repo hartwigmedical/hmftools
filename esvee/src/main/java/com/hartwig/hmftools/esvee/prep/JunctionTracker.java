@@ -174,8 +174,7 @@ public class JunctionTracker
 
     public List<ReadGroup> getRemoteCandidateReadGroups()
     {
-        // gather groups with a read in another partition and not linked to a junction
-        // to then pass to the combined cache
+        // gather groups with a read in another partition and not linked to a junction to then pass to the combined cache
         return mRemoteCandidateReadGroups.stream()
                 .filter(x -> !mExpectedReadGroups.contains(x))
                 .filter(x -> x.noRegisteredJunctionPositions()).collect(Collectors.toList());

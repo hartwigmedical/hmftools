@@ -28,7 +28,7 @@ public class SpanningReadCache
     // when a new chr-partition completes, the following steps are done:
     // - record that the chr-partition has been processed (in mProcessedPartitions)
     // for read groups that support a junction:
-    // - pick up an cached candidate or supplementary reads, which then will be written to file
+    // - pick up any cached candidate or supplementary reads, which then will be written to file
     // - for the group's unprocessed remote partitions, cache the readId to aid with identifying expected reads
     // for read groups with only candidate / supplementary reads
     // - if no unprocessed partitions then drop immediately
