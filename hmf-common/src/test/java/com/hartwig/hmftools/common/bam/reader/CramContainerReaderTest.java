@@ -39,7 +39,9 @@ import htsjdk.samtools.SAMRecord;
 import htsjdk.samtools.ValidationStringency;
 import htsjdk.samtools.cram.CRAIEntry;
 import htsjdk.samtools.cram.build.CRAMReferenceRegion;
+import htsjdk.samtools.cram.encoding.readfeatures.BaseQualityScore;
 import htsjdk.samtools.cram.encoding.readfeatures.ReadBase;
+import htsjdk.samtools.cram.encoding.readfeatures.ReadFeature;
 import htsjdk.samtools.cram.ref.CRAMReferenceSource;
 import htsjdk.samtools.cram.ref.ReferenceSource;
 import htsjdk.samtools.cram.structure.CRAMCompressionRecord;
@@ -129,15 +131,15 @@ public class CramContainerReaderTest
     @Test
     public void testFillBaseQualsReadFeatureBaseQuals()
     {
-        // htsjdk doesn't write base quals as read features without a base qual array, so this marks the decoded records as having them
+        // htsjdk doesn't write base quals as read features without a base qual array, so this swaps one into each decoded slice
+        // in place of its last record. Its base qual byte isn't in the block, so only a full decode can give every record's base quals.
         File cramFile = writeBaseQualCasesCram();
         List<SAMRecord> filled = flatten(decodeEachContainer(
                 cramFile, (reader, container) ->
                 {
                     RecordsWithoutBaseQuals decoded = reader.decodeWithoutBaseQuals(container);
-                    RecordsWithoutBaseQuals withReadFeatureBaseQuals = new RecordsWithoutBaseQuals(
-                            decoded.container(), decoded.baseQualContentId(), decoded.records(), decoded.baseQualArrays(), true);
-                    reader.fillBaseQuals(withReadFeatureBaseQuals, allIndices(decoded));
+                    decoded.sliceCramRecords().forEach(cramRecords -> cramRecords.set(cramRecords.size() - 1, readFeatureBaseQualRecord()));
+                    reader.fillBaseQuals(decoded, allIndices(decoded));
                     return decoded.records();
                 }));
         assertEquals(toSamStrings(readWithHtsjdk(mTempFolder.getRoot(), cramFile)), toSamStrings(filled));
@@ -176,6 +178,14 @@ public class CramContainerReaderTest
     private static List<Integer> allIndices(RecordsWithoutBaseQuals decoded)
     {
         return IntStream.range(0, decoded.records().size()).boxed().toList();
+    }
+
+    // a mapped CRAM record with no base qual array and one base qual stored as a read feature
+    private static CRAMCompressionRecord readFeatureBaseQualRecord()
+    {
+        List<ReadFeature> readFeatures = new ArrayList<>(List.of(new BaseQualityScore(1, (byte) 30)));
+        return new CRAMCompressionRecord(
+                0, 0, 0, "Q", 20, 0, 100, 0, 60, SAMRecord.NULL_QUALS, refBases(100).getBytes(), null, readFeatures, -1, 0, -1, 0, -1);
     }
 
     private static <T> List<T> flatten(List<List<T>> lists)
