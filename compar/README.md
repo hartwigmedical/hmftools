@@ -191,6 +191,7 @@ Use `N/A` in a field column for a value that should not be compared.
 | PEACH                     | `GeneName Haplotype`, separated by a space, e.g. `DPYD *2A`           |
 | VIRUS                     | `VirusGroup`, as Viridian names it, e.g. `Human papillomavirus`       |
 | DRIVER                    | `DriverType_GeneName`, e.g. `AMP_ERBB2`, or `HOM_DISRUPTION_TP53`     |
+| COPY_NUMBER               | `Chromosome:Position`, e.g. `chr2:29500000`                           |
 
 - Field names are in [Data Categories, Fields and Thresholds](#data-categories-fields-and-thresholds).
 - Every row counts as passing and reported. A row is `OLD_ONLY` when no pipeline row matches it, or at REPORTABLE when the matching
@@ -313,6 +314,19 @@ DEMO_001	VIRUS	Human gammaherpesvirus 4	Absent	N/A	EBER ISH negative
 SampleId	Category	Key	Status	Remark
 DEMO_001	DRIVER	HOM_DISRUPTION_TP53	Present	p53 IHC null
 DEMO_002	DRIVER	HOM_DISRUPTION_TP53	Absent	p53 IHC wild type
+```
+
+##### Copy numbers at a position
+- The key is a position, `Chromosome:Position`, such as a FISH probe's locus. The row is compared with the Purple segment
+  covering that position, so several rows can share one segment; a position no segment covers is `OLD_ONLY`.
+- `CopyNumber`, `MajorAlleleCopyNumber` and `Method` are compared when given.
+- Only the segments covering a listed position are compared, at either match level: segments are never reported, so they
+  are compared as at DETAILED.
+
+```tsv
+SampleId	Category	Key	CopyNumber	Remark
+DEMO_001	COPY_NUMBER	chr2:29500000	3	ALK break-apart probe, 3 signals in 85% of cells
+DEMO_001	COPY_NUMBER	chr9:5050000	3	JAK2 break-apart probe
 ```
 
 
