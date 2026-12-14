@@ -3,16 +3,21 @@ package com.hartwig.hmftools.compar.virus;
 import static com.hartwig.hmftools.common.pipeline.PipelineToolDirectories.PIPELINE_FORMAT_CFG;
 import static com.hartwig.hmftools.common.utils.config.CommonConfig.VIRIDIAN_DIR_CFG;
 import static com.hartwig.hmftools.common.utils.config.CommonConfig.VIRUS_DIR_CFG;
+import static com.hartwig.hmftools.common.utils.file.FileDelimiters.TSV_DELIM;
+import static com.hartwig.hmftools.compar.common.CategoryType.VIRUS;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
+import com.google.common.collect.Lists;
 import com.hartwig.hmftools.common.utils.config.ConfigBuilder;
 import com.hartwig.hmftools.common.viridian.ClonalityStatus;
 import com.hartwig.hmftools.common.viridian.ReportQcStatus;
@@ -25,7 +30,14 @@ import com.hartwig.hmftools.common.virusinterpreter.ImmutableAnnotatedVirus;
 import com.hartwig.hmftools.common.virusinterpreter.VirusLikelihoodType;
 import com.hartwig.hmftools.compar.ComparConfig;
 import com.hartwig.hmftools.compar.ComparableItem;
+import com.hartwig.hmftools.compar.common.CommonUtils;
+import com.hartwig.hmftools.compar.common.ExpectedCache;
+import com.hartwig.hmftools.compar.common.ExpectedValue;
+import com.hartwig.hmftools.compar.common.MatchLevel;
+import com.hartwig.hmftools.compar.common.Mismatch;
+import com.hartwig.hmftools.compar.common.MismatchType;
 import com.hartwig.hmftools.compar.common.PipelineSourcePaths;
+import com.hartwig.hmftools.compar.common.SourceData;
 import com.hartwig.hmftools.compar.common.SourceType;
 
 import org.junit.Rule;
@@ -91,6 +103,57 @@ public class VirusComparerTest
         List<ComparableItem> items = mComparer.loadFromFile(SAMPLE_ID, null, paths);
 
         assertNull(items);
+    }
+
+    @Test
+    public void testExpectedVirusesAndAbsentOnes() throws IOException
+    {
+        File expectedFile = temp.newFile();
+        Files.write(
+                expectedFile.toPath(), List.of(
+                        String.join(TSV_DELIM, "SampleId", "Category", "Key", "Status", "VirusName", "Remark"),
+                        String.join(TSV_DELIM, SAMPLE_ID, "VIRUS", "Human papillomavirus", "Present", "Human papillomavirus type 16", "PCR"),
+                        String.join(TSV_DELIM, SAMPLE_ID, "VIRUS", "Merkel cell polyomavirus", "Present", "N/A", ""),
+                        String.join(TSV_DELIM, SAMPLE_ID, "VIRUS", "Human gammaherpesvirus 4", "Absent", "N/A", "EBER ISH negative"),
+                        String.join(TSV_DELIM, SAMPLE_ID, "VIRUS", "Hepatitis B virus", "Absent", "N/A", "")));
+
+        ExpectedCache expectedCache = new ExpectedCache();
+        expectedCache.loadFiles(expectedFile.getAbsolutePath());
+
+        ComparConfig config = new ComparConfig();
+        config.Sources.set(0, SourceData.fromExpectedSource(SourceType.OLD, expectedCache, null));
+        VirusComparer comparer = new VirusComparer(config, Collections.emptyMap());
+
+        Map<String, List<ExpectedValue>> expectedValuesByKey = expectedCache.sampleExpectedEntries(SAMPLE_ID, VIRUS).stream()
+                .collect(Collectors.groupingBy(x -> x.Key));
+        List<ComparableItem> expectedItems = comparer.loadFromExpected(expectedValuesByKey);
+
+        List<ComparableItem> newItems = Lists.newArrayList(
+                viridianCall("Human papillomavirus type 16", "Human papillomavirus", VirusType.HPV, comparer),
+                viridianCall("Epstein-Barr virus", "Human gammaherpesvirus 4", VirusType.EBV, comparer),
+                viridianCall("Human herpesvirus 8", "Human gammaherpesvirus 8", VirusType.HHV8, comparer));
+
+        List<Mismatch> mismatches = Lists.newArrayList();
+        comparer.compareItems(mismatches, MatchLevel.REPORTABLE, true, true, expectedItems, newItems);
+        CommonUtils.compareAbsentEntries(comparer, SAMPLE_ID, mismatches);
+
+        Map<String, MismatchType> typesByKey = mismatches.stream()
+                .collect(Collectors.toMap(x -> x.nonNullItem().key(), x -> x.Type));
+
+        assertEquals(Map.of(
+                "Human papillomavirus", MismatchType.FULL_MATCH,
+                "Merkel cell polyomavirus", MismatchType.OLD_ONLY,
+                "Human gammaherpesvirus 4", MismatchType.ABSENT_FOUND,
+                "Human gammaherpesvirus 8", MismatchType.NEW_ONLY,
+                "Hepatitis B virus", MismatchType.ABSENT_CONFIRMED), typesByKey);
+    }
+
+    private static ComparableItem viridianCall(
+            final String virusName, final String virusGroup, final VirusType virusType, final VirusComparer comparer)
+    {
+        return VirusData.fromViridian(new VirusReport(
+                virusName, virusGroup, ReportQcStatus.NO_ABNORMALITIES, virusType, 2, 0.9, 20, 2.0, ClonalityStatus.CLONAL, true),
+                comparer.fieldsList());
     }
 
     @Test(expected = IllegalArgumentException.class)

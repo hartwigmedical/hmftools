@@ -189,6 +189,7 @@ Use `N/A` in a field column for a value that should not be compared.
 | RNA_FUSION                | `GeneUp:GeneDown:ChromosomeUp:PositionUp:ChromosomeDown:PositionDown` |
 | RNA_FUSION                | `GeneUp:GeneDown`                                                     |
 | PEACH                     | `GeneName Haplotype`, separated by a space, e.g. `DPYD *2A`           |
+| VIRUS                     | `VirusGroup`, as Viridian names it, e.g. `Human papillomavirus`       |
 
 - Field names are in [Data Categories, Fields and Thresholds](#data-categories-fields-and-thresholds).
 - Every row counts as passing and reported. A row is `OLD_ONLY` when no pipeline row matches it, or at REPORTABLE when the matching
@@ -197,7 +198,7 @@ Use `N/A` in a field column for a value that should not be compared.
 #### Absent rows
 An `Absent` row means the run must not find that item. Its field values are not compared.
 
-- Only SOMATIC_VARIANT and RNA_FUSION take `Absent` rows, and the key can't have coordinates. Breaking either rule stops the run.
+- Only SOMATIC_VARIANT, RNA_FUSION and VIRUS take `Absent` rows, and the key can't have coordinates. Breaking either rule stops the run.
 - A SOMATIC_VARIANT gene key, e.g. `KRAS`, matches every pipeline row in that gene. Any other key matches what a `Present` row with
   that key would.
 - Only pipeline rows that no `Present` row matches are checked: reported rows at REPORTABLE, passing rows at DETAILED.
@@ -284,6 +285,20 @@ SampleId	Category	Key	AlleleCount	Remark
 DEMO_001	PEACH	DPYD *1	2	
 DEMO_001	PEACH	UGT1A1 *1	1	*1/*28 by genotyping array
 DEMO_001	PEACH	UGT1A1 *28	1	*1/*28 by genotyping array
+```
+
+##### Viruses
+- The key is the virus group as Viridian names it: `Human papillomavirus` (HPV), `Human gammaherpesvirus 4` (EBV),
+  `Human gammaherpesvirus 8` (HHV-8), `Hepatitis B virus` (HBV) or `Merkel cell polyomavirus` (MCV).
+- At REPORTABLE only a reported call matches a row: a virus Viridian detects but doesn't report leaves the row `OLD_ONLY`.
+- `VirusName`, such as `Human papillomavirus type 16`, and the other fields are compared only when given.
+- An `Absent` row is `ABSENT_CONFIRMED` when the run reports no virus of that group, and `ABSENT_FOUND` when it does.
+- A reported virus of a group the file doesn't list for the sample is `NEW_ONLY`.
+
+```tsv
+SampleId	Category	Key	Status	VirusName	Remark
+DEMO_001	VIRUS	Human papillomavirus	Present	Human papillomavirus type 16	HPV16 by PCR
+DEMO_001	VIRUS	Human gammaherpesvirus 4	Absent	N/A	EBER ISH negative
 ```
 
 

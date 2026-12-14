@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
+import com.google.common.collect.Lists;
 import com.hartwig.hmftools.common.viridian.VirusReportFile;
 import com.hartwig.hmftools.common.virusinterpreter.AnnotatedVirus;
 import com.hartwig.hmftools.common.virusinterpreter.AnnotatedVirusFile;
@@ -19,6 +20,7 @@ import com.hartwig.hmftools.compar.ComparConfig;
 import com.hartwig.hmftools.compar.ComparableItem;
 import com.hartwig.hmftools.compar.ItemComparer;
 import com.hartwig.hmftools.compar.common.CategoryType;
+import com.hartwig.hmftools.compar.common.ExpectedValue;
 import com.hartwig.hmftools.compar.common.PipelineSourcePaths;
 import com.hartwig.hmftools.compar.common.field.FieldCheck;
 import com.hartwig.hmftools.compar.common.field.FieldInfo;
@@ -89,6 +91,21 @@ public class VirusComparer extends ItemComparer
         return fileSources.IsVirusInterpreter
                 ? loadVirusInterpreter(sampleId, AnnotatedVirusFile.generateFileName(fileSources.Virus, sampleId))
                 : loadViridian(sampleId, VirusReportFile.generateFilename(fileSources.Virus, sampleId));
+    }
+
+    @Override
+    public List<ComparableItem> loadFromExpected(final Map<String, List<ExpectedValue>> valuesByKey)
+    {
+        List<ComparableItem> items = Lists.newArrayList();
+
+        for(List<ExpectedValue> expectedValues : valuesByKey.values())
+        {
+            VirusData virusData = VirusData.fromExpected(expectedValues, mFields);
+            virusData.setRemark(ExpectedValue.remark(expectedValues));
+            items.add(virusData);
+        }
+
+        return items;
     }
 
     private List<ComparableItem> loadViridian(final String sampleId, final String viridianFile)
