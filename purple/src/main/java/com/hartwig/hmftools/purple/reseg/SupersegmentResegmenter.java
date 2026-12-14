@@ -170,7 +170,9 @@ public final class SupersegmentResegmenter
             depthWindowCountsTotal += region.depthWindowCount();
             bafCountsTotal += region.bafCount();
 
-            weightedObsBafTotal += region.observedBAF() * count;
+            if(region.bafCount() > 0)
+                weightedObsBafTotal += region.observedBAF() * count;
+
             weightedObsTumorRatioTotal += region.observedTumorRatio() * count;
         }
 
