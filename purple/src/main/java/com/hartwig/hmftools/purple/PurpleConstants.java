@@ -85,6 +85,7 @@ public class PurpleConstants
     public static final double RESEG_GC_SPARSE_MAX_PROPORTION = 0.01;
 
     public static final int RESEG_MAX_SUPERSEGMENT_SIZE_FOR_BRUTE_FORCE = 10;
+    public static final double RESEG_SUPERSEGMENT_BAF_MAX_DIFF_FACTOR = 0.15;
     public static final int RESEG_BAF_WEIGHT_THRESHOLD = 50;
 
     // BAF related
@@ -156,7 +157,7 @@ public class PurpleConstants
 
     // germline copy number events
     public static final int GERMLINE_AMP_DEL_GENE_BUFFER = 500;
-    public static final int GERMLINE_AMP_DEL_REGION_MIN = 1000;
+    public static final int GERMLINE_AMP_DEL_SHORT_SV_LENGTH = 1000;
     public static final int GERMLINE_AMP_DEL_REGION_MATCH_BUFFER = 2000;
     public static final double GERMLINE_AMP_DEL_CN_CONSISTENCY_MIN = 0.5;
     public static final double GERMLINE_AMP_DEL_CN_CONSISTENCY_MACN_PERC = 0.2;

@@ -2,7 +2,6 @@ package com.hartwig.hmftools.purple.reseg;
 
 import static java.lang.Math.abs;
 import static java.lang.Math.max;
-import static java.lang.Math.min;
 import static java.lang.Math.sqrt;
 import static java.lang.System.arraycopy;
 
@@ -12,7 +11,6 @@ import static com.hartwig.hmftools.purple.region.ObservedRegion.fromOther;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.ToDoubleFunction;
 
 import com.google.common.collect.Lists;
 import com.hartwig.hmftools.purple.region.ObservedRegion;

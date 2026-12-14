@@ -1,6 +1,11 @@
 package com.hartwig.hmftools.purple.reseg;
 
-import java.util.ArrayList;
+import static java.lang.Math.abs;
+import static java.lang.Math.min;
+import static java.lang.Math.sqrt;
+
+import static com.hartwig.hmftools.purple.PurpleConstants.RESEG_SUPERSEGMENT_BAF_MAX_DIFF_FACTOR;
+
 import java.util.List;
 
 import com.google.common.collect.Lists;
@@ -18,48 +23,53 @@ public final class SupersegmentIdentifier
     {
         int n = segmentsInOrder.size();
 
-        boolean[] bothNone = new boolean[n];
+        boolean[] bothContinuousDiploid = new boolean[n];
         boolean[] canBeSkipped = new boolean[n];
 
         for(int i = 0; i < n; i++)
         {
             ObservedRegion segment = segmentsInOrder.get(i);
-            SegmentSupport otherSupport = (i + 1 < n) ? segmentsInOrder.get(i + 1).support() : null;
 
-            bothNone[i] = segment.support() == SegmentSupport.NONE && otherSupport == SegmentSupport.NONE
+            ObservedRegion prevSegment = i > 0 ? segmentsInOrder.get(i - 1) : null;
+            ObservedRegion nextSegment = (i + 1 < n) ? segmentsInOrder.get(i + 1) : null;
+            SegmentSupport nextSupport = nextSegment != null ? nextSegment.support() : null;
+
+
+            bothContinuousDiploid[i] = segment.support() == SegmentSupport.NONE && nextSupport == SegmentSupport.NONE
                     && segment.germlineStatus() == GermlineStatus.DIPLOID;
+
+            if(bothContinuousDiploid[i])
+            {
+                if((prevSegment != null && segmentsHaveBafDifference(prevSegment, segment))
+                || (nextSegment != null && segmentsHaveBafDifference(segment, nextSegment)))
+                {
+                    bothContinuousDiploid[i] = false;
+                }
+            }
 
             boolean isDeletion = segment.germlineStatus() == GermlineStatus.HOM_DELETION
                     || segment.germlineStatus() == GermlineStatus.HET_DELETION;
 
-            boolean isUnknownBridge = segment.germlineStatus() == GermlineStatus.UNKNOWN && otherSupport != null
-                    && segment.support() == otherSupport
+            boolean isUnknownBridge = segment.germlineStatus() == GermlineStatus.UNKNOWN && nextSupport != null
+                    && segment.support() == nextSupport
                     && (segment.support() == SegmentSupport.DEL || segment.support() == SegmentSupport.DUP);
 
             canBeSkipped[i] = isDeletion || isUnknownBridge;
-
-            /* TODO: check if matters
-            if(i > 0 && bothNone[i] && bothNone[i - 1] && !segment.chromosome().equals(segmentsInOrder.get(i - 1).chromosome()))
-            {
-                PPL_LOGGER.debug("bothNone run spans chromosome boundary at index({}): {} -> {}",
-                        i, segmentsInOrder.get(i - 1).chromosome(), segment.chromosome());
-            }
-            */
         }
 
         boolean[] rawNewSuperSegment = new boolean[n];
 
         for(int i = 0; i < n; i++)
         {
-            boolean prevBothNone = i > 0 && bothNone[i - 1];
-            rawNewSuperSegment[i] = bothNone[i] && !prevBothNone;
+            boolean prevBothNone = i > 0 && bothContinuousDiploid[i - 1];
+            rawNewSuperSegment[i] = bothContinuousDiploid[i] && !prevBothNone;
         }
 
         boolean[] skipOver = new boolean[n];
 
         for(int i = 0; i < n; i++)
         {
-            boolean prevBothNone = i > 0 && bothNone[i - 1];
+            boolean prevBothNone = i > 0 && bothContinuousDiploid[i - 1];
             boolean nextIsRawStart = (i + 1 < n) && rawNewSuperSegment[i + 1];
             skipOver[i] = canBeSkipped[i] && prevBothNone && nextIsRawStart;
         }
@@ -91,7 +101,7 @@ public final class SupersegmentIdentifier
                 currentSkippable = Lists.newArrayList();
             }
 
-            if(bothNone[i])
+            if(bothContinuousDiploid[i])
             {
                 currentBothNone.add(segment);
             }
@@ -108,5 +118,16 @@ public final class SupersegmentIdentifier
             supersegments.add(new Supersegment(supersegments.size(), currentBothNone, currentSkippable));
 
         return new SupersegmentResult(supersegments, excludedSegments);
+    }
+
+    private static boolean segmentsHaveBafDifference(final ObservedRegion first, final ObservedRegion second)
+    {
+        // check for evidence of a BAF-based copy number change
+        if(first.bafCount() == 0 || second.bafCount() == 0)
+            return false;
+
+        double bafDiffThreshold = RESEG_SUPERSEGMENT_BAF_MAX_DIFF_FACTOR + 0.5 / sqrt(min(first.bafCount(), second.bafCount()));
+
+        return abs(first.observedBAF() - second.observedBAF()) > bafDiffThreshold;
     }
 }

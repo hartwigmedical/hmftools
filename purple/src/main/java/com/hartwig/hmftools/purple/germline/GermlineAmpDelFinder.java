@@ -20,6 +20,7 @@ import static com.hartwig.hmftools.common.sv.StartEndIterator.SE_END;
 import static com.hartwig.hmftools.common.sv.StartEndIterator.SE_START;
 import static com.hartwig.hmftools.common.sv.StructuralVariantType.DEL;
 import static com.hartwig.hmftools.common.sv.StructuralVariantType.DUP;
+import static com.hartwig.hmftools.common.sv.StructuralVariantType.INS;
 import static com.hartwig.hmftools.common.variant.CommonVcfTags.PASS_FILTER;
 import static com.hartwig.hmftools.purple.PurpleConstants.GERMLINE_AMP_DEL_CN_CONSISTENCY_MACN_PERC;
 import static com.hartwig.hmftools.purple.PurpleConstants.GERMLINE_AMP_DEL_CN_CONSISTENCY_MIN;
@@ -27,6 +28,7 @@ import static com.hartwig.hmftools.purple.PurpleConstants.GERMLINE_AMP_DEL_COHOR
 import static com.hartwig.hmftools.purple.PurpleConstants.GERMLINE_AMP_DEL_GENE_BUFFER;
 import static com.hartwig.hmftools.purple.PurpleConstants.GERMLINE_AMP_DEL_MIN_DEPTH_WINDOW_COUNT;
 import static com.hartwig.hmftools.purple.PurpleConstants.GERMLINE_AMP_DEL_REGION_MATCH_BUFFER;
+import static com.hartwig.hmftools.purple.PurpleConstants.GERMLINE_AMP_DEL_SHORT_SV_LENGTH;
 import static com.hartwig.hmftools.purple.PurpleConstants.WINDOW_SIZE;
 import static com.hartwig.hmftools.purple.PurpleUtils.PPL_LOGGER;
 import static com.hartwig.hmftools.purple.drivers.DeletionDrivers.MAX_COPY_NUMBER_DEL;
@@ -173,6 +175,9 @@ public class GermlineAmpDelFinder
     {
         MatchedStructuralVariant[] matchingSVs = new MatchedStructuralVariant[] { null, null };
 
+        // for longer CN events, don't allow a match with a clear short isolated SV
+        boolean requireNonLocalSv = region.end() - region.maxStart() > GERMLINE_AMP_DEL_SHORT_SV_LENGTH;
+
         for(int se = SE_START; se <= SE_END; ++se)
         {
             int regionStart;
@@ -211,6 +216,9 @@ public class GermlineAmpDelFinder
 
             for(StructuralVariant variant : germlineSVs)
             {
+                if(requireNonLocalSv && isShortUnlinkedSv(variant))
+                    continue;
+
                 for(int varSe = SE_START; varSe <= SE_END; ++varSe)
                 {
                     boolean isStart = varSe == SE_START;
@@ -244,9 +252,8 @@ public class GermlineAmpDelFinder
                 && leg.orientation() == requiredOrientation;
     }
 
-    private static boolean selectNewBySvType(final StructuralVariantType newType,
-            final StructuralVariantType existingType,
-            final GermlineStatus germlineStatus)
+    private static boolean selectNewBySvType(
+            final StructuralVariantType newType, final StructuralVariantType existingType, final GermlineStatus germlineStatus)
     {
         StructuralVariantType preferredType = germlineStatus == AMPLIFICATION ? DUP : DEL;
         if(existingType == preferredType)
@@ -255,6 +262,19 @@ public class GermlineAmpDelFinder
         }
 
         return newType == preferredType;
+    }
+
+    private static boolean isShortUnlinkedSv(final StructuralVariant sv)
+    {
+        if(sv.type() != DEL && sv.type() != DUP && sv.type() != INS)
+            return false;
+
+        int length = sv.position(false) - sv.position(true);
+
+        if(length > GERMLINE_AMP_DEL_SHORT_SV_LENGTH)
+            return false;
+
+        return sv.endLinkedBy().isEmpty() && sv.startLinkedBy().isEmpty();
     }
 
     private static class CopyNumberSearchState
