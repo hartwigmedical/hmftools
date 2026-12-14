@@ -64,7 +64,7 @@ public class ReaderTaskTest
     public void testReadCram()
     {
         // the filter sees each record once without base quals, and passes A's telomeric read then its mate.
-        // Only A's container is decoded again with base quals for the consumer.
+        // Only A's records get base quals, for the consumer.
         File cramFile = writeCram(mTempFolder.getRoot(), mFragments, containersOf(2));
         TaskResult result = single(read(cramFile, mWholeContig1, true, ReaderTaskTest::telomericFragmentFilter));
 
@@ -154,7 +154,8 @@ public class ReaderTaskTest
         @Override
         public boolean filterWithoutBaseQuals(SAMRecord record)
         {
-            mFiltered.add(record);
+            // copies the record as the filter sees it, since the reader may later fill in base quals on the same object
+            mFiltered.add(record.deepCopy());
             return mFilter.test(record);
         }
 
@@ -165,7 +166,9 @@ public class ReaderTaskTest
         }
     }
 
-    private record TaskResult(RecordCounts counts, RecordingProcessor processor) {}
+    private record TaskResult(RecordCounts counts, RecordingProcessor processor)
+    {
+    }
 
     // filters as Teal does: a telomeric read passes, then later records with its name pass
     private static Predicate<SAMRecord> telomericFragmentFilter()
@@ -188,8 +191,11 @@ public class ReaderTaskTest
     {
         Supplier<RecordingProcessor> createProcessor = () -> new RecordingProcessor(createFilter.get());
         ReaderRequest request = new ReaderRequest(regions, true, includeBaseQuals, createProcessor::get);
+        // a CRAM gap wide enough for one task to span the skipped container
+        ReaderTaskStrategy taskStrategy = new ReaderTaskStrategy(
+                ReaderTaskStrategy.DEFAULT.bamMaxGapBases(), ReaderTaskStrategy.DEFAULT.bamMaxTaskBases(), Long.MAX_VALUE, Long.MAX_VALUE);
         try(ParallelBamReader reader = new ParallelBamReader(
-                bamFile, writeReference(mTempFolder.getRoot()), ValidationStringency.STRICT, this::createRefGenomeRegion))
+                bamFile, writeReference(mTempFolder.getRoot()), ValidationStringency.STRICT, this::createRefGenomeRegion, taskStrategy))
         {
             List<TaskResult> results = new ArrayList<>();
             for(ReaderTask task : reader.createTasks(request))

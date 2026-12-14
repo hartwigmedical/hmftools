@@ -6,7 +6,6 @@ import java.util.List;
 
 import htsjdk.samtools.QueryInterval;
 import htsjdk.samtools.SAMRecord;
-import htsjdk.samtools.SAMRecordIterator;
 
 // Reads all records which start in the given genomic regions.
 final class BamIntervalsTask extends ReaderTask
@@ -25,16 +24,14 @@ final class BamIntervalsTask extends ReaderTask
     void read(ReaderTaskProcessor processor, RecordCounts counts)
     {
         QueryInterval[] queryIntervals = mIntervals.toArray(QueryInterval[]::new);
-        try(SAMRecordIterator records = mThreadReaders.get().samReader().queryOverlapping(queryIntervals))
-        {
-            records.forEachRemaining(record ->
-            {
-                if(shouldConsume(record, processor, counts))
+        mThreadReaders.get().bamRecordReader().readOverlapping(
+                queryIntervals, record ->
                 {
-                    consume(record, processor);
-                }
-            });
-        }
+                    if(shouldConsume(record, processor, counts))
+                    {
+                        consume(record, processor);
+                    }
+                });
     }
 
     @Override

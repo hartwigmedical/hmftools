@@ -135,6 +135,28 @@ public class ParallelBamReaderTest
     }
 
     @Test
+    public void testCreateTasksBamTaskStrategy()
+    {
+        // regions 89 bases apart group only with a maximum gap of at least 89, and a 1000 base contig splits into 100 base tasks
+        File bamFile = writeBam(mTempFolder.getRoot(), mRecords);
+        List<ChrBaseRegion> nearbyRegions = List.of(new ChrBaseRegion("1", 100, 110), new ChrBaseRegion("1", 200, 210));
+        assertEquals(2, createTaskCount(bamFile, nearbyRegions, new ReaderTaskStrategy(88, REF_LENGTH, 0, 1)));
+        assertEquals(1, createTaskCount(bamFile, nearbyRegions, new ReaderTaskStrategy(89, REF_LENGTH, 0, 1)));
+        assertEquals(10, createTaskCount(bamFile, List.of(new ChrBaseRegion("1", 1, REF_LENGTH)), new ReaderTaskStrategy(0, 100, 0, 1)));
+    }
+
+    @Test
+    public void testCreateTasksCramTaskStrategy()
+    {
+        // containers of 2 records: A and B, A and C, then the D pair. The regions select the first and third, with the second between.
+        File cramFile = writeCram(mTempFolder.getRoot(), mRecords, containersOf(2));
+        List<ChrBaseRegion> regions = List.of(new ChrBaseRegion("1", 100, 160), new ChrBaseRegion("2", 100, 110));
+        assertEquals(2, createTaskCount(cramFile, regions, new ReaderTaskStrategy(0, 1, 0, Long.MAX_VALUE)));
+        assertEquals(1, createTaskCount(cramFile, regions, new ReaderTaskStrategy(0, 1, Long.MAX_VALUE, Long.MAX_VALUE)));
+        assertEquals(2, createTaskCount(cramFile, regions, new ReaderTaskStrategy(0, 1, Long.MAX_VALUE, 1)));
+    }
+
+    @Test
     public void testGroupNearbyIntervals()
     {
         // gaps of 39 and 139 bases with a maximum gap of 100, then a new contig, then an interval split into 1000 base pieces.
@@ -217,6 +239,20 @@ public class ParallelBamReaderTest
             reader.createTasks(request).forEach(ReaderTask::run);
         }
         return scanned;
+    }
+
+    private int createTaskCount(File bamFile, List<ChrBaseRegion> regions, ReaderTaskStrategy taskStrategy)
+    {
+        ReaderRequest request = new ReaderRequest(
+                regions, false, true, () -> processorOf(
+                record -> true, record ->
+                {
+                }));
+        try(ParallelBamReader reader = new ParallelBamReader(
+                bamFile, writeReference(mTempFolder.getRoot()), ValidationStringency.STRICT, this::createRefGenomeRegion, taskStrategy))
+        {
+            return reader.createTasks(request).size();
+        }
     }
 
     private ParallelBamReader createReader(File bamFile, ValidationStringency validationStringency)

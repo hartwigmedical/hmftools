@@ -1,0 +1,119 @@
+package com.hartwig.hmftools.common.bam.reader;
+
+import java.io.File;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.function.Consumer;
+
+import htsjdk.samtools.BAMFileReader;
+import htsjdk.samtools.BAMFileSpan;
+import htsjdk.samtools.BAMIndex;
+import htsjdk.samtools.BAMQueryMultipleIntervalsIteratorFilter;
+import htsjdk.samtools.DefaultSAMRecordFactory;
+import htsjdk.samtools.QueryInterval;
+import htsjdk.samtools.SAMFileHeader;
+import htsjdk.samtools.SAMFormatException;
+import htsjdk.samtools.SAMRecord;
+import htsjdk.samtools.SAMUtils;
+import htsjdk.samtools.ValidationStringency;
+
+// Reads BAM records straight from the file's BGZF blocks, which is faster than htsjdk's reader. It still uses htsjdk to
+// pick the records, build them and validate them, so the records are the same as htsjdk's.
+final class BamRecordReader implements AutoCloseable
+{
+    private static final int FIXED_FIELDS_SIZE = 32;
+    private static final int RECORD_PREFIX_SIZE = Integer.BYTES + FIXED_FIELDS_SIZE;
+
+    private final BgzfReader mBgzfReader;
+    private final SAMFileHeader mHeader;
+    private final BAMIndex mIndex;
+    private final ValidationStringency mValidationStringency;
+    private final byte[] mRecordPrefix = new byte[RECORD_PREFIX_SIZE];
+    private final ByteBuffer mRecordPrefixBuffer = ByteBuffer.wrap(mRecordPrefix).order(ByteOrder.LITTLE_ENDIAN);
+
+    BamRecordReader(File bamFile, SAMFileHeader header, BAMIndex index, ValidationStringency validationStringency)
+    {
+        mBgzfReader = new BgzfReader(bamFile);
+        mHeader = header;
+        mIndex = index;
+        mValidationStringency = validationStringency;
+    }
+
+    // Reads the records which overlap the intervals, in the same order and with the same checks as htsjdk's queryOverlapping
+    void readOverlapping(QueryInterval[] intervals, Consumer<SAMRecord> action)
+    {
+        BAMFileSpan span = BAMFileReader.getFileSpan(intervals, mIndex);
+        long[] chunks = span != null ? span.toCoordinateArray() : null;
+        if(chunks == null)
+        {
+            return;
+        }
+
+        BAMQueryMultipleIntervalsIteratorFilter overlapFilter = new BAMQueryMultipleIntervalsIteratorFilter(intervals, false);
+        long recordNumber = 0;
+        for(int i = 0; i < chunks.length; i += 2)
+        {
+            mBgzfReader.seek(chunks[i]);
+            while(mBgzfReader.virtualOffset() < chunks[i + 1])
+            {
+                SAMRecord record = readRecord();
+                ++recordNumber;
+                validate(record, recordNumber);
+                switch(overlapFilter.compareToFilter(record))
+                {
+                    case MATCHES_FILTER -> action.accept(record);
+                    case CONTINUE_ITERATION -> { }
+                    case STOP_ITERATION ->
+                    {
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    @Override
+    public void close()
+    {
+        mBgzfReader.close();
+    }
+
+    private SAMRecord readRecord()
+    {
+        mBgzfReader.readFully(mRecordPrefix, RECORD_PREFIX_SIZE);
+        ByteBuffer prefix = mRecordPrefixBuffer;
+        int recordSize = prefix.getInt(0);
+        if(recordSize < FIXED_FIELDS_SIZE)
+        {
+            throw new SAMFormatException("Invalid record length: " + recordSize);
+        }
+
+        byte[] variableFields = new byte[recordSize - FIXED_FIELDS_SIZE];
+        mBgzfReader.readFully(variableFields, variableFields.length);
+        // htsjdk's BAM reader also calls setHeader here. That call only repeats the contig lookups the constructor did, so skip it.
+        return DefaultSAMRecordFactory.getInstance().createBAMRecord(
+                mHeader,
+                prefix.getInt(4),
+                prefix.getInt(8) + 1,
+                (short) Byte.toUnsignedInt(prefix.get(12)),
+                (short) Byte.toUnsignedInt(prefix.get(13)),
+                Short.toUnsignedInt(prefix.getShort(14)),
+                Short.toUnsignedInt(prefix.getShort(16)),
+                Short.toUnsignedInt(prefix.getShort(18)),
+                prefix.getInt(20),
+                prefix.getInt(24),
+                prefix.getInt(28) + 1,
+                prefix.getInt(32),
+                variableFields);
+    }
+
+    private void validate(SAMRecord record, long recordNumber)
+    {
+        record.setValidationStringency(mValidationStringency);
+        if(mValidationStringency != ValidationStringency.SILENT)
+        {
+            SAMUtils.processValidationErrors(
+                    record.isValid(mValidationStringency == ValidationStringency.STRICT), recordNumber, mValidationStringency);
+        }
+    }
+}
