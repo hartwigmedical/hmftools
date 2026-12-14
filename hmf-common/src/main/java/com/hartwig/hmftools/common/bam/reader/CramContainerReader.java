@@ -49,7 +49,7 @@ final class CramContainerReader implements AutoCloseable
     private final SAMFileHeader mHeader;
     private final CRAMReferenceRegion mReferenceRegion;
     private final ValidationStringency mValidationStringency;
-    private final CompressorCache mCompressorCache = new CompressorCache();
+    private final CompressorCache mCompressorCache = new RansDecodingCompressorCache();
 
     CramContainerReader(
             File cramFile, CRAMReferenceSource referenceSource, ValidationStringency validationStringency,
@@ -394,6 +394,31 @@ final class CramContainerReader implements AutoCloseable
 
         EncodingID encodingId = Arrays.stream(EncodingID.values()).filter(value -> value.getId() == id).findFirst().orElse(null);
         return encodingId != null ? getExternalContentIds(encodingId, nestedParams) : null;
+    }
+
+    private static class RansDecodingCompressorCache extends CompressorCache
+    {
+        private final Rans4x8Decoder mRansDecoder = new Rans4x8Decoder();
+        private final ExternalCompressor mRansCompressor = new ExternalCompressor(BlockCompressionMethod.RANS)
+        {
+            @Override
+            public byte[] uncompress(byte[] data)
+            {
+                return mRansDecoder.decode(data);
+            }
+
+            @Override
+            public byte[] compress(byte[] data)
+            {
+                throw new UnsupportedOperationException("compress");
+            }
+        };
+
+        @Override
+        public ExternalCompressor getCompressorForMethod(BlockCompressionMethod method, int arg)
+        {
+            return method == BlockCompressionMethod.RANS ? mRansCompressor : super.getCompressorForMethod(method, arg);
+        }
     }
 
     private static class SkipBaseQualCompressorCache extends CompressorCache
