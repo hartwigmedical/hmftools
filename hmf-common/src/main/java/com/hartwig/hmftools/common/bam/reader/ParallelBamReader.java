@@ -36,6 +36,7 @@ public class ParallelBamReader implements AutoCloseable
     private final ThreadReaders mThreadReaders;
     private final SAMFileHeader mHeader;
     private final boolean mIsCram;
+    private final ReaderTaskStrategy mTaskStrategy;
     @Nullable
     private List<CRAIEntry> mCraiEntries;
 
@@ -44,7 +45,15 @@ public class ParallelBamReader implements AutoCloseable
             // The CRAM reference region constructor differs between htsjdk 2.x and 4.x, so the caller builds it for its own version.
             BiFunction<CRAMReferenceSource, SAMFileHeader, CRAMReferenceRegion> refGenomeRegionFactory)
     {
+        this(bamFile, refGenomeFile, validationStringency, refGenomeRegionFactory, ReaderTaskStrategy.DEFAULT);
+    }
+
+    public ParallelBamReader(
+            File bamFile, @Nullable File refGenomeFile, ValidationStringency validationStringency,
+            BiFunction<CRAMReferenceSource, SAMFileHeader, CRAMReferenceRegion> refGenomeRegionFactory, ReaderTaskStrategy taskStrategy)
+    {
         mBamFile = bamFile;
+        mTaskStrategy = taskStrategy;
         try(SamReader samReader = SamReaderFactory.makeDefault().validationStringency(validationStringency).open(bamFile))
         {
             mHeader = samReader.getFileHeader();
@@ -75,11 +84,12 @@ public class ParallelBamReader implements AutoCloseable
         if(mIsCram)
         {
             return createCramTasks(
-                    craiEntries(), mBamFile.length(), optimisedIntervals, mHeader.getSequenceDictionary(), request, mThreadReaders);
+                    craiEntries(), mBamFile.length(), optimisedIntervals, mHeader.getSequenceDictionary(), request, mThreadReaders,
+                    mTaskStrategy);
         }
         else
         {
-            return createBamTasks(optimisedIntervals, mHeader.getSequenceDictionary(), request, mThreadReaders);
+            return createBamTasks(optimisedIntervals, mHeader.getSequenceDictionary(), request, mThreadReaders, mTaskStrategy);
         }
     }
 

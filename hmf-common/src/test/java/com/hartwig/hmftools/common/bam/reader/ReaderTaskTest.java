@@ -165,7 +165,9 @@ public class ReaderTaskTest
         }
     }
 
-    private record TaskResult(RecordCounts counts, RecordingProcessor processor) {}
+    private record TaskResult(RecordCounts counts, RecordingProcessor processor)
+    {
+    }
 
     // filters as Teal does: a telomeric read passes, then later records with its name pass
     private static Predicate<SAMRecord> telomericFragmentFilter()

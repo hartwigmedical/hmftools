@@ -18,30 +18,23 @@ import htsjdk.samtools.cram.CRAIEntry;
 
 final class ReaderTasks
 {
-    // Parameters controlling how nearby regions are grouped into thread tasks.
-    // Sequential read is efficient, so it's efficient to continue scanning forward if the next region is close.
-    // Up to a point where it would be faster to just seek from scratch in a different task.
-    private static final int BAM_MAX_GAP_BASES = 100_000;
-    private static final int BAM_MAX_TASK_BASES = 10_000_000;
-    private static final long CRAM_MAX_GAP_BYTES = 1_000_000L;
-    private static final long CRAM_MAX_TASK_BYTES = 10_000_000L;
-
     static List<ReaderTask> createBamTasks(
-            List<QueryInterval> intervals, SAMSequenceDictionary dictionary, ReaderRequest request, ThreadReaders threadReaders)
+            List<QueryInterval> intervals, SAMSequenceDictionary dictionary, ReaderRequest request, ThreadReaders threadReaders,
+            ReaderTaskStrategy strategy)
     {
         List<ReaderTask> tasks = new ArrayList<>();
         if(request.includeUnmapped())
         {
             tasks.add(new BamUnmappedTask(describeTask(List.of(), true, dictionary), request, threadReaders));
         }
-        groupNearbyIntervals(intervals, BAM_MAX_GAP_BASES, BAM_MAX_TASK_BASES)
+        groupNearbyIntervals(intervals, strategy.bamMaxGapBases(), strategy.bamMaxTaskBases())
                 .forEach(group -> tasks.add(new BamIntervalsTask(group, describeTask(group, false, dictionary), request, threadReaders)));
         return tasks;
     }
 
     static List<ReaderTask> createCramTasks(
             List<CRAIEntry> craiEntries, long cramFileSize, List<QueryInterval> intervals, SAMSequenceDictionary dictionary,
-            ReaderRequest request, ThreadReaders threadReaders)
+            ReaderRequest request, ThreadReaders threadReaders, ReaderTaskStrategy strategy)
     {
         TreeMap<Long, List<CRAIEntry>> containerEntries = craiEntries.stream()
                 .collect(Collectors.groupingBy(CRAIEntry::getContainerStartByteOffset, TreeMap::new, Collectors.toList()));
@@ -56,7 +49,7 @@ final class ReaderTasks
                 selectedContainers.add(container);
             }
         }
-        return groupNearbyContainers(selectedContainers, CRAM_MAX_GAP_BYTES, CRAM_MAX_TASK_BYTES).stream()
+        return groupNearbyContainers(selectedContainers, strategy.cramMaxGapBytes(), strategy.cramMaxTaskBytes()).stream()
                 .map(span ->
                 {
                     List<CRAIEntry> spanEntries = span.stream()
