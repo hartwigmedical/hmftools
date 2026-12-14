@@ -5,6 +5,8 @@ import static com.hartwig.hmftools.common.bam.reader.ReaderTasks.isStartInInterv
 import java.util.ArrayList;
 import java.util.List;
 
+import com.hartwig.hmftools.common.bam.reader.CramContainerReader.RecordsWithoutBaseQuals;
+
 import htsjdk.samtools.QueryInterval;
 import htsjdk.samtools.SAMRecord;
 import htsjdk.samtools.cram.structure.Container;
@@ -32,8 +34,8 @@ final class CramContainerSpanTask extends ReaderTask
         for(CramContainer cramContainer : mContainers)
         {
             Container container = cramReader.readContainer(cramContainer.offset());
-            List<SAMRecord> recordsWithoutBaseQuals = cramReader.decodeWithoutBaseQuals(container);
-            List<SAMRecord> records = recordsWithoutBaseQuals != null ? recordsWithoutBaseQuals : cramReader.decode(container);
+            RecordsWithoutBaseQuals recordsWithoutBaseQuals = cramReader.decodeWithoutBaseQuals(container);
+            List<SAMRecord> records = recordsWithoutBaseQuals != null ? recordsWithoutBaseQuals.records() : cramReader.decode(container);
             List<Integer> consumeIndices = new ArrayList<>();
             for(int i = 0; i < records.size(); ++i)
             {
@@ -42,22 +44,14 @@ final class CramContainerSpanTask extends ReaderTask
                     consumeIndices.add(i);
                 }
             }
-            if(consumeIndices.isEmpty())
-            {
-                continue;
-            }
 
-            // only containers with records to consume are decoded again with base quals
-            List<SAMRecord> outputRecords =
-                    mRequest.includeBaseQuals() && recordsWithoutBaseQuals != null ? cramReader.decode(container) : records;
+            if(mRequest.includeBaseQuals() && recordsWithoutBaseQuals != null && !consumeIndices.isEmpty())
+            {
+                cramReader.fillBaseQuals(recordsWithoutBaseQuals, consumeIndices);
+            }
             for(int i : consumeIndices)
             {
-                SAMRecord record = outputRecords.get(i);
-                if(!record.getReadName().equals(records.get(i).getReadName()))
-                {
-                    throw new IllegalStateException("CRAM container decodes differ at offset " + cramContainer.offset());
-                }
-                consume(record, processor);
+                consume(records.get(i), processor);
             }
         }
     }

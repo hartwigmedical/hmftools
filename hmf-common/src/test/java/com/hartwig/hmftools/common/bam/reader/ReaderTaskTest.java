@@ -64,7 +64,7 @@ public class ReaderTaskTest
     public void testReadCram()
     {
         // the filter sees each record once without base quals, and passes A's telomeric read then its mate.
-        // Only A's container is decoded again with base quals for the consumer.
+        // Only A's records get base quals, for the consumer.
         File cramFile = writeCram(mTempFolder.getRoot(), mFragments, containersOf(2));
         TaskResult result = single(read(cramFile, mWholeContig1, true, ReaderTaskTest::telomericFragmentFilter));
 
@@ -154,7 +154,8 @@ public class ReaderTaskTest
         @Override
         public boolean filterWithoutBaseQuals(SAMRecord record)
         {
-            mFiltered.add(record);
+            // copies the record as the filter sees it, since the reader may later fill in base quals on the same object
+            mFiltered.add(record.deepCopy());
             return mFilter.test(record);
         }
 

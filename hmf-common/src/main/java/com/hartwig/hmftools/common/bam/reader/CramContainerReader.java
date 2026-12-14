@@ -1,5 +1,7 @@
 package com.hartwig.hmftools.common.bam.reader;
 
+import static java.lang.String.format;
+
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -7,6 +9,7 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.BiFunction;
 
 import org.jetbrains.annotations.Nullable;
@@ -18,8 +21,13 @@ import htsjdk.samtools.cram.build.CRAMReferenceRegion;
 import htsjdk.samtools.cram.build.CramIO;
 import htsjdk.samtools.cram.common.CRAMVersion;
 import htsjdk.samtools.cram.compression.ExternalCompressor;
+import htsjdk.samtools.cram.encoding.readfeatures.BaseQualityScore;
+import htsjdk.samtools.cram.encoding.readfeatures.ReadBase;
+import htsjdk.samtools.cram.encoding.readfeatures.ReadFeature;
+import htsjdk.samtools.cram.encoding.readfeatures.Scores;
 import htsjdk.samtools.cram.io.ITF8;
 import htsjdk.samtools.cram.ref.CRAMReferenceSource;
+import htsjdk.samtools.cram.structure.CRAMCompressionRecord;
 import htsjdk.samtools.cram.structure.CompressionHeader;
 import htsjdk.samtools.cram.structure.CompressorCache;
 import htsjdk.samtools.cram.structure.Container;
@@ -34,6 +42,8 @@ import htsjdk.samtools.seekablestream.SeekableFileStream;
 // Reads and decodes single CRAM containers by file offset.
 final class CramContainerReader implements AutoCloseable
 {
+    private static final byte DEFAULT_BASE_QUAL = '?' - '!';
+
     private final SeekableFileStream mStream;
     private final CRAMVersion mVersion;
     private final SAMFileHeader mHeader;
@@ -72,20 +82,106 @@ final class CramContainerReader implements AutoCloseable
         return new Container(mVersion, mStream, offset);
     }
 
+    record RecordsWithoutBaseQuals(
+            Container container,
+            int baseQualContentId,
+            List<SAMRecord> records,
+            List<BaseQualArray> baseQualArrays,
+            boolean hasReadFeatureBaseQuals
+    )
+    {
+    }
+
+    record BaseQualArray(
+            int sliceIndex,
+            int offset,
+            int length
+    )
+    {
+    }
+
     // Decodes the container faster by leaving the base quals empty. Returns null if the base quals can't be skipped safely.
-    @Nullable List<SAMRecord> decodeWithoutBaseQuals(Container container)
+    // Also returns contextual information so the base quals can be filled in later with fillBaseQuals().
+    @Nullable RecordsWithoutBaseQuals decodeWithoutBaseQuals(Container container)
     {
         // If the base quals aren't in their own block, then can't safely decode without them.
-        List<Block> baseQualBlocks = getBaseQualBlocks(container);
-        if(baseQualBlocks == null)
+        Integer baseQualContentId = getBaseQualContentId(container);
+        if(baseQualContentId == null)
         {
             return null;
         }
 
+        List<Slice> slices = container.getSlices();
+        List<Block> baseQualBlocks = slices.stream()
+                .map(slice -> slice.getSliceBlocks().getExternalBlock(baseQualContentId))
+                .filter(Objects::nonNull)
+                .toList();
         CompressorCache skipBaseQualCache = new SkipBaseQualCompressorCache(mCompressorCache, baseQualBlocks);
-        List<SAMRecord> records = container.getSAMRecords(mValidationStringency, mReferenceRegion, skipBaseQualCache, mHeader);
-        records.forEach(record -> record.setBaseQualities(SAMRecord.NULL_QUALS));
-        return records;
+
+        int recordCount = container.getContainerHeader().getNumberOfRecords();
+        List<SAMRecord> records = new ArrayList<>(recordCount);
+        List<BaseQualArray> baseQualArrays = new ArrayList<>(recordCount);
+        boolean hasReadFeatureBaseQuals = false;
+        for(int sliceIndex = 0; sliceIndex < slices.size(); ++sliceIndex)
+        {
+            Slice slice = slices.get(sliceIndex);
+            List<CRAMCompressionRecord> cramRecords = slice.deserializeCRAMRecords(skipBaseQualCache, mValidationStringency);
+
+            int offset = 0;
+            for(CRAMCompressionRecord cramRecord : cramRecords)
+            {
+                int readFeatureBaseQualCount = countReadFeatureBaseQuals(cramRecord);
+                offset += readFeatureBaseQualCount;
+                if(hasBaseQualArray(cramRecord))
+                {
+                    baseQualArrays.add(new BaseQualArray(sliceIndex, offset, cramRecord.getReadLength()));
+                    offset += cramRecord.getReadLength();
+                }
+                else
+                {
+                    baseQualArrays.add(null);
+                    hasReadFeatureBaseQuals |= readFeatureBaseQualCount > 0 || hasReadFeatureScores(cramRecord);
+                }
+            }
+            checkBaseQualBlockSize(container, sliceIndex, baseQualContentId, offset);
+
+            slice.normalizeCRAMRecords(cramRecords, mReferenceRegion);
+            for(CRAMCompressionRecord cramRecord : cramRecords)
+            {
+                SAMRecord record = cramRecord.toSAMRecord(mHeader);
+                record.setValidationStringency(mValidationStringency);
+                record.setBaseQualities(SAMRecord.NULL_QUALS);
+                records.add(record);
+            }
+        }
+        return new RecordsWithoutBaseQuals(container, baseQualContentId, records, baseQualArrays, hasReadFeatureBaseQuals);
+    }
+
+    void fillBaseQuals(RecordsWithoutBaseQuals decoded, List<Integer> recordIndices)
+    {
+        if(decoded.hasReadFeatureBaseQuals())
+        {
+            fillBaseQualsFromFullDecode(decoded, recordIndices);
+            return;
+        }
+
+        List<Slice> slices = decoded.container().getSlices();
+        byte[][] baseQualBlockContents = new byte[slices.size()][];
+        for(int recordIndex : recordIndices)
+        {
+            BaseQualArray baseQualArray = decoded.baseQualArrays().get(recordIndex);
+            byte[] baseQuals = SAMRecord.NULL_QUALS;
+            if(baseQualArray != null && baseQualArray.length() > 0)
+            {
+                int sliceIndex = baseQualArray.sliceIndex();
+                if(baseQualBlockContents[sliceIndex] == null)
+                {
+                    baseQualBlockContents[sliceIndex] = decompressBaseQualBlock(decoded, sliceIndex);
+                }
+                baseQuals = resolveStoredBaseQuals(baseQualBlockContents[sliceIndex], baseQualArray);
+            }
+            decoded.records().get(recordIndex).setBaseQualities(baseQuals);
+        }
     }
 
     List<SAMRecord> decode(Container container)
@@ -106,8 +202,115 @@ final class CramContainerReader implements AutoCloseable
         }
     }
 
+    private void fillBaseQualsFromFullDecode(RecordsWithoutBaseQuals decoded, List<Integer> recordIndices)
+    {
+        List<SAMRecord> fullRecords = decode(decoded.container());
+        if(fullRecords.size() != decoded.records().size())
+        {
+            throw new IllegalStateException(format(
+                    "CRAM container at offset %d decodes %d records, then %d",
+                    decoded.container().getContainerByteOffset(), decoded.records().size(), fullRecords.size()));
+        }
+        for(int recordIndex : recordIndices)
+        {
+            SAMRecord record = decoded.records().get(recordIndex);
+            SAMRecord fullRecord = fullRecords.get(recordIndex);
+            if(!record.getReadName().equals(fullRecord.getReadName()))
+            {
+                throw new IllegalStateException("CRAM container decodes differ at offset " + decoded.container().getContainerByteOffset());
+            }
+            record.setBaseQualities(fullRecord.getBaseQualities());
+        }
+    }
+
+    private byte[] decompressBaseQualBlock(RecordsWithoutBaseQuals decoded, int sliceIndex)
+    {
+        Slice slice = decoded.container().getSlices().get(sliceIndex);
+        Block block = slice.getSliceBlocks().getExternalBlock(decoded.baseQualContentId());
+        byte[] content = block.getUncompressedContent(mCompressorCache);
+        if(content.length != block.getUncompressedContentSize())
+        {
+            throw new IllegalStateException(format(
+                    "CRAM container at offset %d slice %d has base qual block of %d bytes, expected %d",
+                    decoded.container().getContainerByteOffset(), sliceIndex, content.length, block.getUncompressedContentSize()));
+        }
+        return content;
+    }
+
+    private static byte[] resolveStoredBaseQuals(byte[] baseQualBlockContent, BaseQualArray baseQualArray)
+    {
+        byte[] baseQuals = Arrays.copyOfRange(
+                baseQualBlockContent, baseQualArray.offset(), baseQualArray.offset() + baseQualArray.length());
+        int missingCount = 0;
+        for(int i = 0; i < baseQuals.length; ++i)
+        {
+            if(baseQuals[i] == CRAMCompressionRecord.MISSING_QUALITY_SCORE)
+            {
+                baseQuals[i] = DEFAULT_BASE_QUAL;
+                ++missingCount;
+            }
+        }
+        return missingCount == baseQuals.length ? SAMRecord.NULL_QUALS : baseQuals;
+    }
+
+    private static boolean hasBaseQualArray(CRAMCompressionRecord cramRecord)
+    {
+        if(cramRecord.isSegmentUnmapped())
+        {
+            return !cramRecord.isUnknownBases() && cramRecord.isForcePreserveQualityScores();
+        }
+        return cramRecord.isForcePreserveQualityScores();
+    }
+
+    private static int countReadFeatureBaseQuals(CRAMCompressionRecord cramRecord)
+    {
+        List<ReadFeature> readFeatures = cramRecord.getReadFeatures();
+        if(cramRecord.isSegmentUnmapped() || readFeatures == null)
+        {
+            return 0;
+        }
+        int count = 0;
+        for(ReadFeature readFeature : readFeatures)
+        {
+            if(readFeature.getOperator() == ReadBase.operator || readFeature.getOperator() == BaseQualityScore.operator)
+            {
+                ++count;
+            }
+        }
+        return count;
+    }
+
+    private static boolean hasReadFeatureScores(CRAMCompressionRecord cramRecord)
+    {
+        List<ReadFeature> readFeatures = cramRecord.getReadFeatures();
+        if(cramRecord.isSegmentUnmapped() || readFeatures == null)
+        {
+            return false;
+        }
+        for(ReadFeature readFeature : readFeatures)
+        {
+            if(readFeature.getOperator() == Scores.operator)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void checkBaseQualBlockSize(Container container, int sliceIndex, int baseQualContentId, int baseQualLength)
+    {
+        Block block = container.getSlices().get(sliceIndex).getSliceBlocks().getExternalBlock(baseQualContentId);
+        int blockSize = block != null ? block.getUncompressedContentSize() : 0;
+        if(blockSize != baseQualLength)
+        {
+            throw new IllegalStateException(format(
+                    "CRAM container at offset %d slice %d records use %d base qual bytes, but the block has %d",
+                    container.getContainerByteOffset(), sliceIndex, baseQualLength, blockSize));
+        }
+    }
+
     @Nullable
-    private static List<Block> getBaseQualBlocks(Container container)
+    private static Integer getBaseQualContentId(Container container)
     {
         CompressionHeader compressionHeader = container.getCompressionHeader();
         EncodingDescriptor baseQualDescriptor =
@@ -138,17 +341,7 @@ final class CramContainerReader implements AutoCloseable
         {
             return null;
         }
-
-        List<Block> baseQualBlocks = new ArrayList<>();
-        for(Slice slice : container.getSlices())
-        {
-            Block block = slice.getSliceBlocks().getExternalBlock(contentId);
-            if(block != null)
-            {
-                baseQualBlocks.add(block);
-            }
-        }
-        return baseQualBlocks;
+        return contentId;
     }
 
     @Nullable
