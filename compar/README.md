@@ -190,6 +190,7 @@ Use `N/A` in a field column for a value that should not be compared.
 | RNA_FUSION                | `GeneUp:GeneDown`                                                     |
 | PEACH                     | `GeneName Haplotype`, separated by a space, e.g. `DPYD *2A`           |
 | VIRUS                     | `VirusGroup`, as Viridian names it, e.g. `Human papillomavirus`       |
+| DRIVER                    | `DriverType_GeneName`, e.g. `AMP_ERBB2`, or `HOM_DISRUPTION_TP53`     |
 
 - Field names are in [Data Categories, Fields and Thresholds](#data-categories-fields-and-thresholds).
 - Every row counts as passing and reported. A row is `OLD_ONLY` when no pipeline row matches it, or at REPORTABLE when the matching
@@ -198,7 +199,7 @@ Use `N/A` in a field column for a value that should not be compared.
 #### Absent rows
 An `Absent` row means the run must not find that item. Its field values are not compared.
 
-- Only SOMATIC_VARIANT, RNA_FUSION and VIRUS take `Absent` rows, and the key can't have coordinates. Breaking either rule stops the run.
+- Only SOMATIC_VARIANT, RNA_FUSION, VIRUS and DRIVER take `Absent` rows, and the key can't have coordinates. Breaking either rule stops the run.
 - A SOMATIC_VARIANT gene key, e.g. `KRAS`, matches every pipeline row in that gene. Any other key matches what a `Present` row with
   that key would.
 - Only pipeline rows that no `Present` row matches are checked: reported rows at REPORTABLE, passing rows at DETAILED.
@@ -299,6 +300,19 @@ DEMO_001	PEACH	UGT1A1 *28	1	*1/*28 by genotyping array
 SampleId	Category	Key	Status	VirusName	Remark
 DEMO_001	VIRUS	Human papillomavirus	Present	Human papillomavirus type 16	HPV16 by PCR
 DEMO_001	VIRUS	Human gammaherpesvirus 4	Absent	N/A	EBER ISH negative
+```
+
+##### Drivers
+- The key is the driver type and the gene as Compar writes driver keys, such as `AMP_ERBB2` or `HOM_DEL_DISRUPTION_TP53`.
+  `HOM_DISRUPTION_<GeneName>` matches either homozygous disruption type, `HOM_DEL_DISRUPTION` or `HOM_DUP_DISRUPTION`, for
+  orthogonal methods such as IHC that cannot tell them apart.
+- Rows check presence only: no driver fields are compared.
+- Only the drivers a sample's rows name, present or absent, are compared: the run's other drivers are left out.
+
+```tsv
+SampleId	Category	Key	Status	Remark
+DEMO_001	DRIVER	HOM_DISRUPTION_TP53	Present	p53 IHC null
+DEMO_002	DRIVER	HOM_DISRUPTION_TP53	Absent	p53 IHC wild type
 ```
 
 

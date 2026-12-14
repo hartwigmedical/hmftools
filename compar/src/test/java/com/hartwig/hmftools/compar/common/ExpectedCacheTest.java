@@ -1,6 +1,7 @@
 package com.hartwig.hmftools.compar.common;
 
 import static com.hartwig.hmftools.common.utils.file.FileDelimiters.TSV_DELIM;
+import static com.hartwig.hmftools.compar.common.CategoryType.DRIVER;
 import static com.hartwig.hmftools.compar.common.CategoryType.PURITY;
 import static com.hartwig.hmftools.compar.common.CategoryType.RNA_FUSION;
 import static com.hartwig.hmftools.compar.common.CategoryType.SOMATIC_VARIANT;
@@ -32,6 +33,7 @@ public class ExpectedCacheTest
         ExpectedCache.checkStatus(SOMATIC_VARIANT, "absent", "BRAF");
         ExpectedCache.checkStatus(RNA_FUSION, "Absent", "TMPRSS2:ERG");
         ExpectedCache.checkStatus(VIRUS, "Absent", "Human papillomavirus");
+        ExpectedCache.checkStatus(DRIVER, "Absent", "HOM_DISRUPTION_TP53");
 
         assertThrows(IllegalArgumentException.class, () -> ExpectedCache.checkStatus(SOMATIC_VARIANT, "Absnt", "BRAF"));
         assertThrows(IllegalArgumentException.class, () -> ExpectedCache.checkStatus(SOMATIC_VARIANT, "Absent ", "BRAF"));

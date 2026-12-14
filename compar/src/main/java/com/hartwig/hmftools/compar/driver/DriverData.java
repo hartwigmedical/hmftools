@@ -75,6 +75,9 @@ public class DriverData extends ComparableItem
     @Override
     public boolean matches(final ComparableItem other)
     {
+        if(other instanceof ExpectedDriverData)
+            return other.matches(this);
+
         final DriverData otherDriver = (DriverData)other;
 
         if(!DriverCatalog.gene().equals(otherDriver.DriverCatalog.gene()))
