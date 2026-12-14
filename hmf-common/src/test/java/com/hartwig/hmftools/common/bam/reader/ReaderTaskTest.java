@@ -190,8 +190,11 @@ public class ReaderTaskTest
     {
         Supplier<RecordingProcessor> createProcessor = () -> new RecordingProcessor(createFilter.get());
         ReaderRequest request = new ReaderRequest(regions, true, includeBaseQuals, createProcessor::get);
+        // a CRAM gap wide enough for one task to span the skipped container
+        ReaderTaskStrategy taskStrategy = new ReaderTaskStrategy(
+                ReaderTaskStrategy.DEFAULT.bamMaxGapBases(), ReaderTaskStrategy.DEFAULT.bamMaxTaskBases(), Long.MAX_VALUE, Long.MAX_VALUE);
         try(ParallelBamReader reader = new ParallelBamReader(
-                bamFile, writeReference(mTempFolder.getRoot()), ValidationStringency.STRICT, this::createRefGenomeRegion))
+                bamFile, writeReference(mTempFolder.getRoot()), ValidationStringency.STRICT, this::createRefGenomeRegion, taskStrategy))
         {
             List<TaskResult> results = new ArrayList<>();
             for(ReaderTask task : reader.createTasks(request))

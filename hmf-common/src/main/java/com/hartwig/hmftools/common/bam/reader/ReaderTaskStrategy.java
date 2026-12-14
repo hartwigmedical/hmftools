@@ -11,7 +11,7 @@ public record ReaderTaskStrategy(
         long cramMaxTaskBytes
 )
 {
-    public static final ReaderTaskStrategy DEFAULT = new ReaderTaskStrategy(10_000, 1_000_000, 1_000_000L, 10_000_000L);
+    public static final ReaderTaskStrategy DEFAULT = new ReaderTaskStrategy(10_000, 1_000_000, 0L, 1_000_000L);
 
     public ReaderTaskStrategy
     {
