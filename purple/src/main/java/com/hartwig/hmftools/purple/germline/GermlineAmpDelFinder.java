@@ -18,9 +18,11 @@ import static com.hartwig.hmftools.common.region.BaseRegion.positionWithin;
 import static com.hartwig.hmftools.common.region.BaseRegion.positionsOverlap;
 import static com.hartwig.hmftools.common.sv.StartEndIterator.SE_END;
 import static com.hartwig.hmftools.common.sv.StartEndIterator.SE_START;
+import static com.hartwig.hmftools.common.sv.StructuralVariantType.BND;
 import static com.hartwig.hmftools.common.sv.StructuralVariantType.DEL;
 import static com.hartwig.hmftools.common.sv.StructuralVariantType.DUP;
 import static com.hartwig.hmftools.common.sv.StructuralVariantType.INS;
+import static com.hartwig.hmftools.common.sv.StructuralVariantType.SGL;
 import static com.hartwig.hmftools.common.variant.CommonVcfTags.PASS_FILTER;
 import static com.hartwig.hmftools.purple.PurpleConstants.GERMLINE_AMP_DEL_CN_CONSISTENCY_MACN_PERC;
 import static com.hartwig.hmftools.purple.PurpleConstants.GERMLINE_AMP_DEL_CN_CONSISTENCY_MIN;
@@ -38,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.hartwig.hmftools.common.driver.DriverCatalog;
 import com.hartwig.hmftools.common.driver.DriverType;
 import com.hartwig.hmftools.common.driver.ImmutableDriverCatalog;
@@ -127,6 +130,8 @@ public class GermlineAmpDelFinder
     {
         CopyNumberSearchState copyNumberSearchState = new CopyNumberSearchState();
 
+        Map<String,List<StructuralVariant>> germlineSvMap = buildGermlineSvMap(germlineSVs);
+
         for(int i = 0; i < fittedRegions.size(); ++i)
         {
             ObservedRegion region = fittedRegions.get(i);
@@ -146,7 +151,7 @@ public class GermlineAmpDelFinder
                 nextRegion = null;
             }
 
-            MatchedStructuralVariant[] matchingSVs = findMatchingGermlineSVs(region, nextRegion, germlineSVs, germlineStatus);
+            MatchedStructuralVariant[] matchingSVs = findMatchingGermlineSVs(region, nextRegion, germlineSvMap, germlineStatus);
 
             findOverlappingDriverGene(region, nextRegion, matchedCopyNumber, matchingSVs, germlineStatus);
         }
@@ -169,9 +174,44 @@ public class GermlineAmpDelFinder
         }
     }
 
+    private Map<String,List<StructuralVariant>> buildGermlineSvMap(final List<StructuralVariant> germlineSVs)
+    {
+        Map<String,List<StructuralVariant>> germlineSvMap = Maps.newHashMap();
+
+        for(StructuralVariant variant : germlineSVs)
+        {
+            String chromosomeStart = variant.chromosome(true);
+            List<StructuralVariant> svs = germlineSvMap.get(chromosomeStart);
+
+            if(svs == null)
+            {
+                svs = Lists.newArrayList();
+                germlineSvMap.put(chromosomeStart, svs);
+            }
+
+            svs.add(variant);
+
+            if(variant.type() == BND)
+            {
+                String chromosomeEnd = variant.chromosome(false);
+                svs = germlineSvMap.get(chromosomeEnd);
+
+                if(svs == null)
+                {
+                    svs = Lists.newArrayList();
+                    germlineSvMap.put(chromosomeEnd, svs);
+                }
+
+                svs.add(variant);
+            }
+        }
+
+        return germlineSvMap;
+    }
+
     MatchedStructuralVariant[] findMatchingGermlineSVs(
             final ObservedRegion region, @Nullable final ObservedRegion nextRegion,
-            final List<StructuralVariant> germlineSVs, final GermlineStatus germlineStatus)
+            final Map<String,List<StructuralVariant>> germlineSvMap, final GermlineStatus germlineStatus)
     {
         MatchedStructuralVariant[] matchingSVs = new MatchedStructuralVariant[] { null, null };
 
@@ -213,6 +253,11 @@ public class GermlineAmpDelFinder
                     break;
                 }
             }
+
+            List<StructuralVariant> germlineSVs = germlineSvMap.get(region.chromosome());
+
+            if(germlineSVs == null)
+                continue;
 
             for(StructuralVariant variant : germlineSVs)
             {
