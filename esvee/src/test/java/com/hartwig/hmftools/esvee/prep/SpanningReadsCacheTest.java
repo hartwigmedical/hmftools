@@ -3,6 +3,7 @@ package com.hartwig.hmftools.esvee.prep;
 import static com.hartwig.hmftools.common.test.GeneTestUtils.CHR_1;
 import static com.hartwig.hmftools.esvee.TestUtils.createSamRecord;
 import static com.hartwig.hmftools.esvee.TestUtils.readIdStr;
+import static com.hartwig.hmftools.esvee.prep.ResultsWriter.filterReadGroup;
 import static com.hartwig.hmftools.esvee.prep.TestUtils.PARTITION_SIZE;
 import static com.hartwig.hmftools.esvee.prep.TestUtils.REGION_1;
 import static com.hartwig.hmftools.esvee.prep.TestUtils.REGION_2;
@@ -79,7 +80,6 @@ public class SpanningReadsCacheTest
         mSpanningReadCache.processSpanningReadGroups(REGION_1, spanningGroupsMap);
         assertEquals(0, getCachedReadsCount(null));
         assertFalse(hasJunctionReadId(readGroup.id()));
-        // assertEquals(1, mSpanningReadCache.getExpectedReadIds(REGION_2).size());
 
         spanningGroupsMap.clear();
         spanningGroupsMap.put(readGroup.id(), readGroup);
@@ -402,5 +402,50 @@ public class SpanningReadsCacheTest
         rg3.setPartitionCount(REGION_2, PARTITION_SIZE);
         assertEquals(1, rg3.partitionCount());
         assertTrue(rg3.conditionalOnRemoteReads());
+    }
+
+    @Test
+    public void testCandidates2()
+    {
+        int readId = 0;
+
+        Map<String, ReadGroup> spanningGroupsMap = Maps.newHashMap();
+
+        // test1: 2 candidates, with the junction to come later on
+        PrepRead read1 = PrepRead.from(createSamRecord(
+                readIdStr(++readId), CHR_1, 800, CHR_1, 801, true, false, ""));
+        read1.setReadType(CANDIDATE_SUPPORT);
+
+        PrepRead read2 = PrepRead.from(createSamRecord(
+                readIdStr(readId), CHR_1, 801, CHR_1, 800, false, true, "1;10800;-;46S30M;255;0"));
+        read2.setReadType(CANDIDATE_SUPPORT);
+
+        ReadGroup readGroup = new ReadGroup(read1);
+        readGroup.addRead(read2);
+        readGroup.setPartitionCount(REGION_1, PARTITION_SIZE);
+        assertEquals(2, readGroup.partitionCount());
+
+        spanningGroupsMap.put(readGroup.id(), readGroup);
+        mSpanningReadCache.processSpanningReadGroups(REGION_1, spanningGroupsMap);
+        // assertTrue(hasJunctionReadId(readGroup.id()));
+        assertEquals(2, getCachedReadsCount(null));
+
+        // now the junction read
+        PrepRead read3 = PrepRead.from(createSamRecord(
+                readIdStr(readId), CHR_1, 10800, CHR_1, 800, false, true, "1;801;-;46S30M;255;0"));
+        read3.setReadType(JUNCTION);
+
+        readGroup = new ReadGroup(read3);
+        readGroup.setPartitionCount(REGION_2, PARTITION_SIZE);
+        assertEquals(2, readGroup.partitionCount());
+
+        spanningGroupsMap.clear();
+
+        spanningGroupsMap.put(readGroup.id(), readGroup);
+        mSpanningReadCache.processSpanningReadGroups(REGION_2, spanningGroupsMap);
+        assertEquals(0, getCachedReadsCount(null));
+        assertEquals(3, readGroup.reads().size());
+        assertFalse(hasJunctionReadId(readGroup.id()));
+        assertFalse(ResultsWriter.filterReadGroup(readGroup));
     }
 }

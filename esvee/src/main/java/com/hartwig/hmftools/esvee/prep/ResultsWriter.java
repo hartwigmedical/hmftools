@@ -99,7 +99,7 @@ public class ResultsWriter
         }
     }
 
-    private static boolean filterReadGroup(final ReadGroup readGroup)
+    protected static boolean filterReadGroup(final ReadGroup readGroup)
     {
         if(readGroup.conditionalOnRemoteReads() && !readGroup.hasRemoteJunctionReads())
             return true;

@@ -103,10 +103,7 @@ public class SpanningReadCache
 
             if(readGroup.conditionalOnRemoteReads())
             {
-                for(PrepRead read : readGroup.reads())
-                {
-                    processCandidateRead(unprocessedPartitions, readGroup, read);
-                }
+                processCandidateReads(unprocessedPartitions, readGroup);
             }
             else
             {
@@ -186,18 +183,18 @@ public class SpanningReadCache
         }
     }
 
-    private void processCandidateRead(
-            final List<String> unprocessedPartitions, final ReadGroup readGroup, final PrepRead read)
+    private void processCandidateReads(
+            final List<String> unprocessedPartitions, final ReadGroup readGroup)
     {
         if(unprocessedPartitions.isEmpty())
             return;
 
-        if(ignoreChromosome(read.Chromosome))
+        if(readGroup.reads().stream().allMatch(x -> ignoreChromosome(x.Chromosome)))
             return;
 
         if(mConfig.UseCacheBam)
         {
-            mCandidateBamWriter.writeCandidateRead(read);
+            readGroup.reads().forEach(x -> mCandidateBamWriter.writeCandidateRead(x));
             return;
         }
 
@@ -232,7 +229,7 @@ public class SpanningReadCache
             cachedReadGroup = new CachedReadGroup(readGroup.id());
         }
 
-        cachedReadGroup.Reads.add(read);
+        cachedReadGroup.Reads.addAll(readGroup.reads());
         cachedReadGroup.Partitions.addAll(readGroup.remotePartitions());
 
         // finally ensure each remote unprocessed partition has a link to this cached group
