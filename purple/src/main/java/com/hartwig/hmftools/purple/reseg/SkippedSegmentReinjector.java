@@ -94,7 +94,7 @@ public final class SkippedSegmentReinjector
 
         boolean hasRatioSupport = false;
         int minStart = -1;
-        int maxStart = 0;
+        int maxStart = -1;
 
         for(ObservedRegion region : regions)
         {
@@ -112,7 +112,7 @@ public final class SkippedSegmentReinjector
             gcRatioTotal += region.gcContent() * regionLength;
 
             minStart = minStart < 0 ? region.minStart() : min(minStart, region.minStart());
-            maxStart = max(maxStart, region.maxStart());
+            maxStart = maxStart < 0 ? min(maxStart, region.maxStart()) : region.maxStart();
         }
 
         ObservedRegion first = regions.get(0);

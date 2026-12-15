@@ -688,24 +688,25 @@ public class GermlineAmpDelFinderTest
     @Test
     public void multipleChromosomesWithStructuralVariants()
     {
-        PurpleCopyNumber pcn1 = createCopyNumber(CHR_1, 1001, 2000, 2);
-        PurpleCopyNumber pcn2 = createCopyNumber(CHR_2, 1001, 2000, 2);
+        PurpleCopyNumber pcn1 = createCopyNumber(CHR_1, 1001, 3000, 2);
+        PurpleCopyNumber pcn2 = createCopyNumber(CHR_2, 1001, 3000, 2);
 
         ObservedRegion or1 = createObservedRegion(
-                CHR_1, 1000, 2001, HOM_DELETION, 1, 0.5);
+                CHR_1, 1000, 3001, HOM_DELETION, 1, 0.5);
         ObservedRegion or2 = createObservedRegion(
-                CHR_2, 1000, 2001, HOM_DELETION, 1, 0.5);
+                CHR_2, 1000, 3001, HOM_DELETION, 1, 0.5);
 
         StructuralVariant sv1 = PurpleTestUtils.createStructuralVariant(
-                        CHR_1, 1201, CHR_1, 1300, StructuralVariantType.DEL, 0.5, 0.5).build();
+                        CHR_1, 1100, CHR_1, 2800, StructuralVariantType.DEL, 0.5, 0.5).build();
+
         StructuralVariant sv2 = PurpleTestUtils.createStructuralVariant(
-                CHR_2, 1201, CHR_2, 1300, StructuralVariantType.DEL, 0.5, 0.5).build();
+                CHR_2, 1200, CHR_2, 2900, StructuralVariantType.DEL, 0.5, 0.5).build();
 
         mGermlineAmpDelFinder.findEvents(List.of(pcn1, pcn2), List.of(or1, or2), List.of(sv1, sv2));
         List<GermlineAmpDel> deletions = mGermlineAmpDelFinder.getEvents();
-        assertEquals(2, deletions.size());
+        assertEquals(3, deletions.size());
 
-        // Check that we have one deletion from each chromosome
+        // check that we have one deletion from each chromosome
         boolean foundChr1 = false;
         boolean foundChr2 = false;
         for(GermlineAmpDel deletion : deletions)

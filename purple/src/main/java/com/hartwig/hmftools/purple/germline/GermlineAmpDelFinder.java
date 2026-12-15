@@ -319,7 +319,7 @@ public class GermlineAmpDelFinder
         if(length > GERMLINE_AMP_DEL_SHORT_SV_LENGTH)
             return false;
 
-        return sv.endLinkedBy().isEmpty() && sv.startLinkedBy().isEmpty();
+        return (sv.startLinkedBy() == null || sv.startLinkedBy().isEmpty()) && (sv.endLinkedBy() == null || sv.endLinkedBy().isEmpty());
     }
 
     private static class CopyNumberSearchState

@@ -106,8 +106,8 @@ public class PurpleTestUtils
     }
 
     @NotNull
-    public static ImmutableStructuralVariantLegImpl.Builder createStartLeg(final String startChromosome, final int startPosition,
-            final StructuralVariantType type)
+    public static ImmutableStructuralVariantLegImpl.Builder createStartLeg(
+            final String startChromosome, final int startPosition, final StructuralVariantType type)
     {
         final byte startOrientation = switch(type)
         {
