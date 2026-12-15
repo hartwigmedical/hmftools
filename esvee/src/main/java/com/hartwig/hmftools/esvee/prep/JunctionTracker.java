@@ -240,8 +240,12 @@ public class JunctionTracker
         }
 
         // create junctions from read groups and then assignment supporting of various kinds
-        // NOTE: the read groups are not ordered by position until the discordant group routine below
-        for(ReadGroup readGroup : mReadGroupMap.values())
+
+        // sort the read groups by position to aid with determinism and to assist with efficient junction look-up using the last junction index
+        List<ReadGroup> readGroups = Lists.newArrayList(mReadGroupMap.values());
+        Collections.sort(readGroups, new ReadGroup.ReadGroupComparator());
+
+        for(ReadGroup readGroup : readGroups)
         {
             if(readGroup.groupStatus() == ReadGroupStatus.DUPLICATE)
                 continue;
@@ -286,11 +290,7 @@ public class JunctionTracker
 
         // cannot early exit even if there are no junctions since could miss capture of any candidate support for remote junctions
         boolean hasJunctions = !mJunctions.isEmpty();
-
-        // order by first read's start position to assist with efficient junction look-up using the last junction index
-        if(hasJunctions)
-            Collections.sort(candidateSupportGroups, new ReadGroup.ReadGroupComparator());
-
+        
         Map<JunctionData, ReadType> supportedJunctions = Maps.newHashMap();
         for(ReadGroup readGroup : candidateSupportGroups)
         {
