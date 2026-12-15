@@ -290,7 +290,7 @@ public class JunctionTracker
 
         // cannot early exit even if there are no junctions since could miss capture of any candidate support for remote junctions
         boolean hasJunctions = !mJunctions.isEmpty();
-        
+
         Map<JunctionData, ReadType> supportedJunctions = Maps.newHashMap();
         for(ReadGroup readGroup : candidateSupportGroups)
         {

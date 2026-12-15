@@ -104,7 +104,7 @@ public class PrepConfig
 
     public static final String PARTITION_SIZE = "partition_size";
 
-    private static final String NO_CACHE_BAM = "no_cache_bam";
+    private static final String USE_CACHE_BAM = "use_cache_bam";
     private static final String NO_CLEAN_UP = "no_clean_up";
     private static final String NO_TRIM_READ_ID = "no_trim_read_id";
     private static final String MAX_FRAG_LENGTH_OVERRIDE = "max_frag_length_override";
@@ -176,7 +176,7 @@ public class PrepConfig
 
         // optimisations and debug
         TrimReadId = !configBuilder.hasFlag(NO_TRIM_READ_ID) && !SpecificChrRegions.hasFilters() && BamFiles.size() == 1;
-        UseCacheBam = !configBuilder.hasFlag(NO_CACHE_BAM) && !SpecificChrRegions.hasFilters();
+        UseCacheBam = !SpecificChrRegions.hasFilters() || configBuilder.hasFlag(USE_CACHE_BAM);
         NoCleanUp = configBuilder.hasFlag(NO_CLEAN_UP);
         PerfDebug = configBuilder.hasFlag(PERF_DEBUG);
     }
@@ -219,7 +219,7 @@ public class PrepConfig
 
         addSpecificChromosomesRegionsConfig(configBuilder);
         configBuilder.addConfigItem(LOG_READ_IDS, false, LOG_READ_IDS_DESC);
-        configBuilder.addFlag(NO_CACHE_BAM, "Write a BAM to cache candidate reads");
+        configBuilder.addFlag(USE_CACHE_BAM, "Write a BAM to cache candidate reads");
         configBuilder.addFlag(NO_TRIM_READ_ID, "Disable use of a shortened readId internally");
         configBuilder.addFlag(NO_CLEAN_UP, "Keep candidate cache BAM files");
         configBuilder.addFlag(PERF_DEBUG, PERF_DEBUG_DESC);

@@ -4,7 +4,9 @@ import static java.lang.Math.abs;
 import static java.lang.String.format;
 
 import static com.hartwig.hmftools.esvee.assembly.AssemblyConfig.SV_LOGGER;
+import static com.hartwig.hmftools.esvee.prep.types.ReadGroupStatus.EXPECTED;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -18,6 +20,8 @@ import com.hartwig.hmftools.common.perf.PerformanceCounter;
 import com.hartwig.hmftools.common.region.ChrBaseRegion;
 import com.hartwig.hmftools.esvee.prep.types.ReadGroup;
 import com.hartwig.hmftools.esvee.prep.types.PrepRead;
+import com.hartwig.hmftools.esvee.prep.types.ReadGroupStatus;
+import com.hartwig.hmftools.esvee.prep.types.ReadType;
 
 public class SpanningReadCache
 {
@@ -81,7 +85,7 @@ public class SpanningReadCache
     {
         String chrPartition = chrPartition(partitionRegion.Chromosome, partitionRegion.start());
         Set<String> expectedReadIds = mJunctionPartitionReadIds.get(chrPartition);
-        return expectedReadIds != null ? Sets.newHashSet(expectedReadIds) : Sets.newHashSet();
+        return expectedReadIds != null ? Sets.newHashSet(expectedReadIds) : Collections.emptySet();
     }
 
     public synchronized void processSpanningReadGroups(final ChrBaseRegion partitionRegion, final Map<String,ReadGroup> spanningGroups)
@@ -90,6 +94,9 @@ public class SpanningReadCache
 
         String sourceChrPartition = chrPartition(partitionRegion.Chromosome, partitionRegion.start());
         mProcessedPartitions.add(sourceChrPartition);
+
+        // called under sync so thread-safe
+        Set<String> expectedReadIds = mJunctionPartitionReadIds.get(partitionRegion);
 
         // look for reads which have already been found (and therefore written)
         for(Map.Entry<String,ReadGroup> entry : spanningGroups.entrySet())
@@ -101,7 +108,8 @@ public class SpanningReadCache
                     .filter(x -> mConfig.SpecificChrRegions.Chromosomes.isEmpty() || !ignoreChromosome(chrFromChrPartition(x)))
                     .collect(Collectors.toList());
 
-            if(readGroup.conditionalOnRemoteReads())
+            // NOTE: never executes so left off for now
+            if(readGroup.conditionalOnRemoteReads()) // && !checkIsExpectedReadGroup(readGroup, expectedReadIds)
             {
                 processCandidateReads(unprocessedPartitions, readGroup);
             }
@@ -119,10 +127,24 @@ public class SpanningReadCache
         mPerfCounter.stop();
     }
 
+    /*
+    private boolean checkIsExpectedReadGroup(final ReadGroup readGroup, final Set<String> expectedReadIds)
+    {
+        if(expectedReadIds == null || readGroup.groupStatus() == EXPECTED || !expectedReadIds.contains(readGroup.id()))
+            return false;
+
+        SV_LOGGER.debug("readGroup({}) marked as expected in spanning read cache", readGroup);
+        readGroup.setGroupState(EXPECTED);
+        readGroup.reads().forEach(x -> x.setReadType(ReadType.EXPECTED));
+        readGroup.markHasRemoteJunctionReads();
+        return true;
+    }
+    */
+
     private void processJunctionRead(
             final List<String> unprocessedPartitions, final ReadGroup readGroup, final String sourceChrPartition)
     {
-        final PrepRead read = readGroup.reads().get(0);
+        PrepRead read = readGroup.reads().get(0);
 
         if(ignoreChromosome(read.Chromosome))
             return;
@@ -183,8 +205,7 @@ public class SpanningReadCache
         }
     }
 
-    private void processCandidateReads(
-            final List<String> unprocessedPartitions, final ReadGroup readGroup)
+    private void processCandidateReads(final List<String> unprocessedPartitions, final ReadGroup readGroup)
     {
         if(unprocessedPartitions.isEmpty())
             return;

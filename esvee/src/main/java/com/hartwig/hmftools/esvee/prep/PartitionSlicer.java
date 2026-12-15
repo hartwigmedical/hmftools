@@ -7,10 +7,12 @@ import static com.hartwig.hmftools.esvee.assembly.LineUtils.hasLineTail;
 import static com.hartwig.hmftools.esvee.common.WriteType.PREP_JUNCTION;
 import static com.hartwig.hmftools.esvee.prep.PrepConstants.BAM_RECORD_SAMPLE_ID_TAG;
 import static com.hartwig.hmftools.esvee.prep.PrepConstants.DEPTH_WINDOW_SIZE;
+import static com.hartwig.hmftools.esvee.prep.types.ReadGroupStatus.EXPECTED;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
@@ -232,9 +234,15 @@ public class PartitionSlicer
             int remoteCandidateCount = remoteCandidateGroups.size();
             int spanningGroupCount = spanningGroupsMap.size();
             int totalGroupCount = junctionGroups.size() + remoteCandidateCount;
-            int expectedGroupCount = (int)junctionGroups.stream().filter(x -> x.groupStatus() == ReadGroupStatus.EXPECTED).count();
+            int expectedGroupCount = (int)junctionGroups.stream().filter(x -> x.groupStatus() == EXPECTED).count();
 
             mSpanningReadCache.processSpanningReadGroups(mRegion, spanningGroupsMap);
+
+            List<ReadGroup> newExpectedGroups = remoteCandidateGroups.stream()
+                    .filter(x -> x.groupStatus() == EXPECTED).collect(Collectors.toList());
+
+            // ensure candidate groups are now written if they're not waiting on remote reads
+            expectedGroupCount += newExpectedGroups.size();
 
             if(totalGroupCount == 0)
                 return;
@@ -243,6 +251,13 @@ public class PartitionSlicer
                     mRegion, totalGroupCount, spanningGroupCount, remoteCandidateCount, expectedGroupCount);
 
             mWriter.writeReadGroups(junctionGroups);
+
+            if(!newExpectedGroups.isEmpty())
+            {
+                SV_LOGGER.debug("region({}) writing {} candidate groups marked as expected", mRegion, newExpectedGroups.size());
+
+                mWriter.writeReadGroups(newExpectedGroups);
+            }
         }
 
         if(mConfig.WriteTypes.contains(PREP_JUNCTION))
@@ -257,11 +272,11 @@ public class PartitionSlicer
         mStats.InitialSupportingFragmentCount += mJunctionTracker.initialSupportingFrags();
     }
 
-    private void assignReadGroup(final ReadGroup readGroup, Map<String, ReadGroup> partialGroupsMap)
+    private void assignReadGroup(final ReadGroup readGroup, final Map<String, ReadGroup> partialGroupsMap)
     {
         readGroup.setPartitionCount(mRegion, mConfig.PartitionSize);
 
-        if(readGroup.spansPartitions() && readGroup.groupStatus() != ReadGroupStatus.EXPECTED)
+        if(readGroup.spansPartitions() && readGroup.groupStatus() != EXPECTED)
         {
             ++mStats.SpanningGroups;
 

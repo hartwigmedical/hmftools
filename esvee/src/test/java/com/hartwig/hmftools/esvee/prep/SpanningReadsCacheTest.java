@@ -427,7 +427,6 @@ public class SpanningReadsCacheTest
 
         spanningGroupsMap.put(readGroup.id(), readGroup);
         mSpanningReadCache.processSpanningReadGroups(REGION_1, spanningGroupsMap);
-        // assertTrue(hasJunctionReadId(readGroup.id()));
         assertEquals(2, getCachedReadsCount(null));
 
         // now the junction read
