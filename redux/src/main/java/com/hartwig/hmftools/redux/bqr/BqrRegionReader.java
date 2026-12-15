@@ -60,7 +60,7 @@ public class BqrRegionReader implements CigarHandler
     private RefSequence mCurrentRefSequence;
 
     private final Set<BqrKeyCounter> mQualityCounts; // summarised counts with position removed
-    private final Map<BqrKey, Integer> mKeyCountsMap;
+    private final Map<BqrKey,Long> mKeyCountsMap;
 
     private int mNextPurgePosition;
     private int mPurgeIndex;
@@ -227,7 +227,7 @@ public class BqrRegionReader implements CigarHandler
                 convertToKeyCounts(baseQualityData);
         }
 
-        for(Map.Entry<BqrKey, Integer> entry : mKeyCountsMap.entrySet())
+        for(Map.Entry<BqrKey,Long> entry : mKeyCountsMap.entrySet())
         {
             BqrKeyCounter counter = new BqrKeyCounter(entry.getKey());
             counter.increment(entry.getValue());
@@ -248,16 +248,16 @@ public class BqrRegionReader implements CigarHandler
         if(bqData.indelVaf() > indelVafThreshold)
             return;
 
-        Map<BqrKey,Integer> keyCounts = bqData.formKeyCounts();
+        Map<BqrKey,Long> keyCounts = bqData.formKeyCounts();
 
         mTotalAltsFiltered += bqData.filteredAltCount();
 
-        for(Map.Entry<BqrKey,Integer> entry : keyCounts.entrySet())
+        for(Map.Entry<BqrKey,Long> entry : keyCounts.entrySet())
         {
             if(!entry.getKey().isValid())
                 continue;
 
-            Integer count = mKeyCountsMap.get(entry.getKey());
+            Long count = mKeyCountsMap.get(entry.getKey());
             mKeyCountsMap.put(entry.getKey(), count != null ? count + entry.getValue() : entry.getValue());
         }
     }

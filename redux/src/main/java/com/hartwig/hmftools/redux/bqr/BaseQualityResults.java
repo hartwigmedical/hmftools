@@ -8,7 +8,7 @@ import com.hartwig.hmftools.common.redux.BqrKey;
 
 public class BaseQualityResults
 {
-    private final Map<BqrKey,Integer> mCombinedQualityCounts;
+    private final Map<BqrKey,Long> mCombinedQualityCounts;
 
     private PerformanceCounter mPerfCounter;
     private long mTotalReadsUsed;
@@ -31,7 +31,7 @@ public class BaseQualityResults
     {
         for(BqrKeyCounter counter : regionCounter.getQualityCounts())
         {
-            Integer count = mCombinedQualityCounts.get(counter.Key);
+            Long count = mCombinedQualityCounts.get(counter.Key);
             mCombinedQualityCounts.put(counter.Key, count != null ? count + counter.count() : counter.count());
         }
 
@@ -51,7 +51,7 @@ public class BaseQualityResults
         }
     }
 
-    public Map<BqrKey,Integer> getCombinedQualityCounts() { return mCombinedQualityCounts; }
+    public Map<BqrKey,Long> getCombinedQualityCounts() { return mCombinedQualityCounts; }
 
     public long totalReadsUsed() { return mTotalReadsUsed; }
     public int totalAltsFiltered() { return mTotalAltsFiltered; }

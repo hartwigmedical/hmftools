@@ -113,7 +113,7 @@ public final class BqrFile
                 String triContext = values[tncIndex];
                 ConsensusType readType = readTypeIndex != null ? ConsensusType.valueOf(values[readTypeIndex]) : ConsensusType.NONE;
 
-                int count = Integer.parseInt(values[countIndex]);
+                long count = Long.parseLong(values[countIndex]);
                 byte origQuality = (byte)Integer.parseInt(values[origQualIndex]);
                 double recalibQuality = Double.parseDouble(values[recalQualIndex]);
 

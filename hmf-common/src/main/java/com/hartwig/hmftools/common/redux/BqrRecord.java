@@ -6,10 +6,10 @@ public class BqrRecord implements Comparable<BqrRecord>
 {
     public final BqrKey Key;
 
-    public final int Count;
+    public final long Count;
     public final double RecalibratedQuality;
 
-    public BqrRecord(final BqrKey key, final int count, final double recalibratedQual)
+    public BqrRecord(final BqrKey key, final long count, final double recalibratedQual)
     {
         Key = key;
         Count = count;
@@ -19,7 +19,7 @@ public class BqrRecord implements Comparable<BqrRecord>
     @Override
     public int compareTo(final BqrRecord other)
     {
-        int countCompare = Integer.compare(other.Count, Count);
+        int countCompare = Long.compare(other.Count, Count);
         if(countCompare != 0)
             return countCompare;
 

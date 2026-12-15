@@ -142,7 +142,7 @@ public class BaseQualRecalibration
         String sampleId = mConfig.SampleId;;
 
         // merge results for this sample across all regions
-        Map<BqrKey,Integer> allQualityCounts = mResults.getCombinedQualityCounts();
+        Map<BqrKey,Long> allQualityCounts = mResults.getCombinedQualityCounts();
 
         List<BqrRecord> records = convertToRecords(allQualityCounts);
 
@@ -152,35 +152,35 @@ public class BaseQualRecalibration
 
     private static final byte NO_BASE_OR_QUAL = 1; // value is irrelevant, just to complete a map entry
 
-    public static List<BqrRecord> convertToRecords(final Map<BqrKey,Integer> allQualityCounts)
+    public static List<BqrRecord> convertToRecords(final Map<BqrKey,Long> allQualityCounts)
     {
         List<BqrRecord> result = Lists.newArrayList();
 
         // collect the ref counts
-        Map<BqrKey,Integer> refCountMap = allQualityCounts.entrySet().stream()
+        Map<BqrKey,Long> refCountMap = allQualityCounts.entrySet().stream()
                 .filter(x -> x.getKey().Ref == x.getKey().Alt)
                 .collect(Collectors.toMap(x -> x.getKey(), x -> x.getValue()));
 
         // make a map of (per-type) trinuc totals across all entries
-        Map<BqrKey,Integer> triNucMap = Maps.newHashMap();
+        Map<BqrKey,Long> triNucMap = Maps.newHashMap();
 
-        for(Map.Entry<BqrKey,Integer> entry : allQualityCounts.entrySet())
+        for(Map.Entry<BqrKey,Long> entry : allQualityCounts.entrySet())
         {
             BqrKey key = entry.getKey();
-            int count = entry.getValue();
+            long count = entry.getValue();
 
             if(key.Quality == 0)
                 continue;
 
             BqrKey triNucKey = new BqrKey(NO_BASE_OR_QUAL, NO_BASE_OR_QUAL, key.TrinucleotideContext, NO_BASE_OR_QUAL, key.ReadType);
 
-            Integer triNucCount = triNucMap.get(triNucKey);
+            Long triNucCount = triNucMap.get(triNucKey);
             triNucMap.put(triNucKey, triNucCount != null ? triNucCount + count : count);
         }
 
         Set<BqrKey> syntheticAltKeys = Sets.newHashSet();
 
-        for(Map.Entry<BqrKey,Integer> entry : allQualityCounts.entrySet())
+        for(Map.Entry<BqrKey,Long> entry : allQualityCounts.entrySet())
         {
             BqrKey key = entry.getKey();
 
@@ -228,7 +228,7 @@ public class BaseQualRecalibration
     }
 
     private static double calcRecalibratedQual(
-            final BqrKey key, final int observedCount, final Map<BqrKey,Integer> refCountMap, final Map<BqrKey,Integer> triNucMap)
+            final BqrKey key, final long observedCount, final Map<BqrKey,Long> refCountMap, final Map<BqrKey,Long> triNucMap)
     {
         // example: to calc qual of T>C errors at a GTA trinucleotide, with qual 30
         // error_rate = (# all GCA sites / # all GTA sites) * (# qual 30 T>Cs GTA sites) / (# qual 30 T>Cs GTA sites + # qual 30 C refs GCA sites)
@@ -239,13 +239,13 @@ public class BaseQualRecalibration
         byte[] altTriNucContext = new byte[] { key.TrinucleotideContext[0], key.Alt, key.TrinucleotideContext[2] };
 
         BqrKey altKey = new BqrKey(key.Alt, key.Alt, altTriNucContext, key.Quality, key.ReadType);
-        int altRefCount = refCountMap.getOrDefault(altKey, 0);
+        long altRefCount = refCountMap.getOrDefault(altKey, (long)0);
 
         BqrKey altTriNucKey = new BqrKey(NO_BASE_OR_QUAL, NO_BASE_OR_QUAL, altTriNucContext, NO_BASE_OR_QUAL, key.ReadType);
-        int altTriNucCount = triNucMap.getOrDefault(altTriNucKey, 0);
+        long altTriNucCount = triNucMap.getOrDefault(altTriNucKey, (long)0);
 
         BqrKey refTriNucKey = new BqrKey(NO_BASE_OR_QUAL, NO_BASE_OR_QUAL, key.TrinucleotideContext, NO_BASE_OR_QUAL, key.ReadType);
-        int refTriNucCount = triNucMap.getOrDefault(refTriNucKey, 0);
+        long refTriNucCount = triNucMap.getOrDefault(refTriNucKey, (long)0);
 
         double triNucRate = refTriNucCount > 0 ? altTriNucCount / (double)refTriNucCount : 0;
 
