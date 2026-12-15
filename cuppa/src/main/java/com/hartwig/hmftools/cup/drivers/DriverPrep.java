@@ -4,16 +4,17 @@ import static com.hartwig.hmftools.common.cuppa.CuppaCommon.INDEL_ALB;
 import static com.hartwig.hmftools.common.cuppa.CuppaCommon.INDEL_MAX_REPEAT_COUNT;
 import static com.hartwig.hmftools.common.cuppa.CuppaCommon.INDEL_SFTPB;
 import static com.hartwig.hmftools.common.cuppa.CuppaCommon.INDEL_SLC34A2;
+import static com.hartwig.hmftools.common.driver.DriverType.DRIVERS_LINX_SOMATIC;
+import static com.hartwig.hmftools.common.driver.DriverType.DRIVERS_PURPLE_SOMATIC;
 import static com.hartwig.hmftools.cup.prep.CategoryType.DRIVER;
 import static com.hartwig.hmftools.common.variant.VariantType.INDEL;
 import static com.hartwig.hmftools.common.purple.MicrosatelliteStatus.MSS;
 import static com.hartwig.hmftools.cup.common.CupConstants.CUP_LOGGER;
 import static com.hartwig.hmftools.cup.prep.DataSource.DNA;
 
-import java.io.File;
 import java.io.IOException;
-import java.nio.file.NoSuchFileException;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 
@@ -76,30 +77,23 @@ public class DriverPrep implements CategoryPrep
         }
     }
 
-    public String getDriverCatalogFile(final String sampleId) throws NoSuchFileException
+    public void getPurpleDrivers(String sampleId) throws IOException
     {
-        String path;
-
-        path = mConfig.linxDriverCatalogFile(sampleId);
-        if(new File(path).isFile())
-            return path;
-
-        path = mConfig.purpleDriverCatalogFile(sampleId);
-        if(new File(path).isFile())
-            return path;
-
-        CUP_LOGGER.error("sample({}) has no LINX or PURPLE driver catalog file", sampleId);
-        throw new NoSuchFileException(path);
+        List<DriverCatalog> drivers = DriverCatalogFile.read(mConfig.purpleDriverCatalogFile(sampleId));
+        addDriverCatalogItems(drivers, DRIVERS_PURPLE_SOMATIC);
     }
 
-    public void getDriverMutationsFromCatalog(String sampleId) throws IOException
+    public void getLinxDrivers(String sampleId) throws IOException
     {
-        String driverCatalogFile = getDriverCatalogFile(sampleId);
-        final List<DriverCatalog> drivers = DriverCatalogFile.read(driverCatalogFile);
+        List<DriverCatalog> drivers = DriverCatalogFile.read(mConfig.linxDriverCatalogFile(sampleId));
+        addDriverCatalogItems(drivers, DRIVERS_LINX_SOMATIC);
+    }
 
+    private void addDriverCatalogItems(List<DriverCatalog> drivers, EnumSet<DriverType> driverTypes)
+    {
         for(final DriverCatalog driver : drivers)
         {
-            if(DriverType.isGermline(driver.driver()))
+            if(!driverTypes.contains(driver.driver()))
                 continue;
 
             if(driver.reportedStatus() != ReportedStatus.REPORTED)
@@ -208,7 +202,8 @@ public class DriverPrep implements CategoryPrep
     public List<DataItem> extractSampleData(final String sampleId)
     {
         try {
-            getDriverMutationsFromCatalog(sampleId);
+            getPurpleDrivers(sampleId);
+            getLinxDrivers(sampleId);
             getIndelDrivers(sampleId);
             getFusions(sampleId);
             getReportedViruses(sampleId);
