@@ -1,0 +1,12 @@
+[maven]
+url = "artifactregistry://europe-west4-maven.pkg.dev/hmf-build/hmf-maven"
+id = "artifact-registry"
+
+[images]
+internal_repo = "europe-west4-docker.pkg.dev/hmf-build/hmf-docker"
+external_repo = "hartwigmedicalfoundation"
+
+[github]
+repo = "hartwigmedical/hmftools"
+api_url = "https://api.github.com"
+uploads_url = "https://uploads.github.com"

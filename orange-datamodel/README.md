@@ -12,4 +12,4 @@ The goal of this module is to make it easy to parse the datamodel:
 The way to make a new `orange-datamodel` release and deployment is to create a tag in the proper format (`orange-datamodel-vX.Y.Z`).
 
 This triggers a GCP-cloud-build ultimately depositing the right artifacts in the right place for downstream clients to depend on (see
-also [hmftools-build.py](../hmftools-build.py))
+also [release](../release))
