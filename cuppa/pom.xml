@@ -56,7 +56,7 @@
                 <excludes>
                     <exclude>**/.*/</exclude>
                     <exclude>**/build/</exclude>
-                    <exclude>**/pycuppa.egg-info/</exclude>
+                    <exclude>**/*.egg-info/</exclude>
                 </excludes>
             </resource>
         </resources>

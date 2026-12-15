@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cuppapy"
+version = "0.1.0.dev0"
+authors = [
+    { name="Luan Nguyen", email="lnguyen@hartwigmedicalfoundation.org" },
+    { name="Rayan Hassaïne", email="r.hassaine@hartwigmedicalfoundation.org" },
+]
+description = "Python machine learning component of CUPPA (revamp; not yet used in production)"
+readme = "README.md"
+requires-python = ">=3.11" ## Matches the python version in the CUPPA Docker image
+
+## Version pins are an open decision. pycuppa pins scikit-learn because pickled models must be loaded with the
+## version they were saved with; cuppapy will need a pin too once a model is trained and shipped.
+dependencies = [
+    "numpy",
+    "pandas",
+    "scikit-learn",
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+]
+
+[tool.setuptools.packages.find]
+include = ["cuppapy", "cuppapy.*"]
