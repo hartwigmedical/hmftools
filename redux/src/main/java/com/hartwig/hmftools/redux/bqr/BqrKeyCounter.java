@@ -6,7 +6,7 @@ public class BqrKeyCounter
 {
     public final BqrKey Key;
 
-    private int mCount;
+    private long mCount;
 
     public BqrKeyCounter(final BqrKey key)
     {
@@ -14,11 +14,11 @@ public class BqrKeyCounter
         mCount = 0;
     }
 
-    public int count()
+    public long count()
     {
         return mCount;
     }
-    public void increment(int increment) { mCount += increment;}
+    public void increment(long increment) { mCount += increment;}
 
     public byte ref() { return Key.Ref; }
     public byte alt()

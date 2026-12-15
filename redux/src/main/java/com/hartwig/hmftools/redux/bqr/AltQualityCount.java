@@ -4,8 +4,8 @@ public class AltQualityCount
 {
     public final byte Alt;
     public final byte Quality;
-    public int PosStrandCount;
-    public int NegStrandCount;
+    public long PosStrandCount;
+    public long NegStrandCount;
 
     public AltQualityCount(final byte alt, final byte quality, final boolean posStrand)
     {
@@ -25,7 +25,7 @@ public class AltQualityCount
             ++NegStrandCount;
     }
 
-    public int totalCount() { return PosStrandCount + NegStrandCount; }
+    public long totalCount() { return PosStrandCount + NegStrandCount; }
 
     public String toString()
     {

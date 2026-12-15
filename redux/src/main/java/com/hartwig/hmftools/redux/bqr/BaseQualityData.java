@@ -82,16 +82,16 @@ public class BaseQualityData
         return denom > 0 ? mIndelCount / denom : 0;
     }
 
-    public Map<BqrKey,Integer> formKeyCounts()
+    public Map<BqrKey,Long> formKeyCounts()
     {
-        Map<BqrKey,Integer> keyCounts = Maps.newHashMap();
+        Map<BqrKey,Long> keyCounts = Maps.newHashMap();
 
         // exclude any alt with too much support (regardless of quality)
-        Map<Byte,Integer> standardAltCounts = Maps.newHashMap();
-        Map<Byte,Integer> dualAltCounts = Maps.newHashMap();
+        Map<Byte,Long> standardAltCounts = Maps.newHashMap();
+        Map<Byte,Long> dualAltCounts = Maps.newHashMap();
 
-        int standardTotalCount = 0;
-        int dualTotalCount = 0;
+        long standardTotalCount = 0;
+        long dualTotalCount = 0;
         Set<Byte> allAlts = Sets.newHashSet();
 
         for(Map.Entry<ConsensusType,List<AltQualityCount>> entry : mAltQualityCountsMap.entrySet())
@@ -100,7 +100,7 @@ public class BaseQualityData
 
             for(AltQualityCount aqCount : entry.getValue())
             {
-                int altTotalCount = aqCount.totalCount();
+                long altTotalCount = aqCount.totalCount();
 
                 if(isDual)
                     dualTotalCount += altTotalCount;
@@ -112,8 +112,8 @@ public class BaseQualityData
 
                 allAlts.add(aqCount.Alt);
 
-                Map<Byte,Integer> altCountMap = isDual ? dualAltCounts : standardAltCounts;
-                Integer altCount = altCountMap.get(aqCount.Alt);
+                Map<Byte,Long> altCountMap = isDual ? dualAltCounts : standardAltCounts;
+                Long altCount = altCountMap.get(aqCount.Alt);
                 altCountMap.put(aqCount.Alt, altCount != null ? altCount + altTotalCount : altTotalCount);
             }
         }
@@ -124,7 +124,7 @@ public class BaseQualityData
         {
             boolean includeAlt = true;
 
-            Integer standardAltCount = standardAltCounts.get(alt);
+            Long standardAltCount = standardAltCounts.get(alt);
 
             if(standardAltCount != null)
             {
@@ -135,7 +135,7 @@ public class BaseQualityData
 
             if(includeAlt && dualAltCounts.containsKey(alt))
             {
-                int dualAltCount = dualAltCounts.get(alt);
+                long dualAltCount = dualAltCounts.get(alt);
                 double dualAltVaf = dualAltCount / (double)dualTotalCount;
 
                 // for the dual condition it means: use a site if (AF<1% | AD<3) & AF <7.5%, or equivalently, AF<1% | (AD<3 & AF<7.5%)
@@ -174,7 +174,7 @@ public class BaseQualityData
         return keyCounts;
     }
 
-    private static boolean passesAltTest(int altCount, double altVaf, double lowAfLimit, double highAfLimit, int adLimit)
+    private static boolean passesAltTest(long altCount, double altVaf, double lowAfLimit, double highAfLimit, int adLimit)
     {
         return altVaf < lowAfLimit || (altVaf < highAfLimit && altCount <= adLimit);
     }

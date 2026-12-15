@@ -335,7 +335,7 @@ public class BaseQualityRecalibrationTest
     @Test
     public void testBaseQualRecalibrationCalcs()
     {
-        Map<BqrKey,Integer> allQualityCounts = Maps.newHashMap();
+        Map<BqrKey,Long> allQualityCounts = Maps.newHashMap();
 
         byte aBase = DNA_BASE_BYTES[0];
         byte cBase = DNA_BASE_BYTES[1];
@@ -350,18 +350,18 @@ public class BaseQualityRecalibrationTest
         BqrKey cRefKey = new BqrKey(cBase, cBase, triNucContext2, qualHigh, ConsensusType.NONE);
         BqrKey cAltKey = new BqrKey(aBase, cBase, triNucContext1, qualHigh, ConsensusType.NONE);
 
-        allQualityCounts.put(aRefKey, 1000);
-        allQualityCounts.put(cRefKey, 4000);
-        allQualityCounts.put(cAltKey, 10);
+        allQualityCounts.put(aRefKey, (long)1000);
+        allQualityCounts.put(cRefKey, (long)4000);
+        allQualityCounts.put(cAltKey, (long)10);
 
         byte qualLow = 10;
         BqrKey aRefKeyLow = new BqrKey(aBase, aBase, triNucContext1, qualLow, ConsensusType.NONE);
         BqrKey cRefKeyLow = new BqrKey(cBase, cBase, triNucContext2, qualLow, ConsensusType.NONE);
         BqrKey cAltKeyLow = new BqrKey(aBase, cBase, triNucContext1, qualLow, ConsensusType.NONE);
 
-        allQualityCounts.put(aRefKeyLow, 2000);
-        allQualityCounts.put(cRefKeyLow, 2000);
-        allQualityCounts.put(cAltKeyLow, 2000);
+        allQualityCounts.put(aRefKeyLow, (long)2000);
+        allQualityCounts.put(cRefKeyLow, (long)2000);
+        allQualityCounts.put(cAltKeyLow, (long)2000);
 
         List<BqrRecord> bqrRecords = convertToRecords(allQualityCounts);
 
