@@ -24,7 +24,7 @@ final class BamIntervalsTask extends ReaderTask
     void read(ReaderTaskProcessor processor, RecordCounts counts)
     {
         QueryInterval[] queryIntervals = mIntervals.toArray(QueryInterval[]::new);
-        mThreadReaders.get().bamRecordReader().readOverlapping(
+        mThreadReaders.get().bamRecordReader().readIntervalChunks(
                 queryIntervals, record ->
                 {
                     if(shouldConsume(record, processor, counts))

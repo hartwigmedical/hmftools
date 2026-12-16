@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.stream.IntStream;
 
 import org.junit.Rule;
@@ -35,7 +36,7 @@ public class BamRecordReaderTest
     public TemporaryFolder mTempFolder = new TemporaryFolder();
 
     @Test
-    public void testReadOverlapping()
+    public void testReadIntervalChunks()
     {
         // enough 20 base reads across contig 1 bases 1-900 to fill several BGZF blocks, so some records cross blocks
         List<SAMRecord> records = IntStream.range(0, 3000).mapToObj(i -> read("1", 1 + i * 900 / 3000, "R" + i)).toList();
@@ -51,12 +52,13 @@ public class BamRecordReaderTest
         for(QueryInterval[] intervals : intervalSets)
         {
             List<SAMRecord> expected = queryOverlappingWithHtsjdk(bamFile, intervals, ValidationStringency.STRICT);
-            assertEquals(toSamStrings(expected), toSamStrings(readOverlapping(bamFile, intervals, ValidationStringency.STRICT)));
+            List<SAMRecord> actual = readIntervalChunks(bamFile, intervals, ValidationStringency.STRICT);
+            assertEquals(toSamStrings(startingIn(expected, intervals)), toSamStrings(startingIn(actual, intervals)));
         }
     }
 
     @Test
-    public void testReadOverlappingValidationStringency()
+    public void testReadIntervalChunksValidationStringency()
     {
         // an unpaired read flagged first of pair, which STRICT rejects and SILENT reads as htsjdk does
         SAMRecord invalidRead = read("1", 100, "A");
@@ -65,11 +67,11 @@ public class BamRecordReaderTest
         QueryInterval[] intervals = { new QueryInterval(0, 1, REF_LENGTH) };
 
         assertThrows(SAMFormatException.class, () -> queryOverlappingWithHtsjdk(bamFile, intervals, ValidationStringency.STRICT));
-        assertThrows(SAMFormatException.class, () -> readOverlapping(bamFile, intervals, ValidationStringency.STRICT));
+        assertThrows(SAMFormatException.class, () -> readIntervalChunks(bamFile, intervals, ValidationStringency.STRICT));
 
         List<SAMRecord> expected = queryOverlappingWithHtsjdk(bamFile, intervals, ValidationStringency.SILENT);
         assertFalse(expected.isEmpty());
-        assertEquals(toSamStrings(expected), toSamStrings(readOverlapping(bamFile, intervals, ValidationStringency.SILENT)));
+        assertEquals(toSamStrings(expected), toSamStrings(readIntervalChunks(bamFile, intervals, ValidationStringency.SILENT)));
     }
 
     private static SAMRecord read(String contig, int start, String name)
@@ -77,20 +79,31 @@ public class BamRecordReaderTest
         return mappedRead(name, true, contig, start, contig, start, refBases(start));
     }
 
-    private static List<SAMRecord> readOverlapping(File bamFile, QueryInterval[] intervals, ValidationStringency validationStringency)
+    private static List<SAMRecord> startingIn(List<SAMRecord> records, QueryInterval[] intervals)
+    {
+        return records.stream().filter(record -> ReaderTasks.isStartInIntervals(record, List.of(intervals))).toList();
+    }
+
+    private static List<SAMRecord> readIntervalChunks(File bamFile, QueryInterval[] intervals, ValidationStringency validationStringency)
     {
         List<SAMRecord> records = new ArrayList<>();
+        readWithBamRecordReader(bamFile, validationStringency, reader -> reader.readIntervalChunks(intervals, records::add));
+        return records;
+    }
+
+    private static void readWithBamRecordReader(
+            File bamFile, ValidationStringency validationStringency, Consumer<BamRecordReader> read)
+    {
         try(SamReader samReader = openWithHtsjdk(bamFile, validationStringency);
                 BamRecordReader reader = new BamRecordReader(
                         bamFile, samReader.getFileHeader(), samReader.indexing().getIndex(), validationStringency))
         {
-            reader.readOverlapping(intervals, records::add);
+            read.accept(reader);
         }
         catch(IOException e)
         {
             throw new UncheckedIOException(e);
         }
-        return records;
     }
 
     private static List<SAMRecord> queryOverlappingWithHtsjdk(

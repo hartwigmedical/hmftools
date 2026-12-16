@@ -8,7 +8,6 @@ import java.util.function.Consumer;
 import htsjdk.samtools.BAMFileReader;
 import htsjdk.samtools.BAMFileSpan;
 import htsjdk.samtools.BAMIndex;
-import htsjdk.samtools.BAMQueryMultipleIntervalsIteratorFilter;
 import htsjdk.samtools.DefaultSAMRecordFactory;
 import htsjdk.samtools.QueryInterval;
 import htsjdk.samtools.SAMFileHeader;
@@ -17,8 +16,8 @@ import htsjdk.samtools.SAMRecord;
 import htsjdk.samtools.SAMUtils;
 import htsjdk.samtools.ValidationStringency;
 
-// Reads BAM records straight from the file's BGZF blocks, which is faster than htsjdk's reader. It still uses htsjdk to
-// pick the records, build them and validate them, so the records are the same as htsjdk's.
+// Reads BAM records straight from the file's BGZF blocks, which is faster than htsjdk's reader. It still uses htsjdk's
+// index to find the blocks, and htsjdk to build and validate each record, so the records are the same as htsjdk's.
 final class BamRecordReader implements AutoCloseable
 {
     private static final int FIXED_FIELDS_SIZE = 32;
@@ -39,8 +38,9 @@ final class BamRecordReader implements AutoCloseable
         mValidationStringency = validationStringency;
     }
 
-    // Reads the records which overlap the intervals, in the same order and with the same checks as htsjdk's queryOverlapping
-    void readOverlapping(QueryInterval[] intervals, Consumer<SAMRecord> action)
+    // Passes every record in the intervals' index chunks to the action, stopping after the last interval. The caller picks
+    // records by start, which avoids htsjdk's overlap filter and its slow cigar decode.
+    void readIntervalChunks(QueryInterval[] intervals, Consumer<SAMRecord> action)
     {
         BAMFileSpan span = BAMFileReader.getFileSpan(intervals, mIndex);
         long[] chunks = span != null ? span.toCoordinateArray() : null;
@@ -49,7 +49,7 @@ final class BamRecordReader implements AutoCloseable
             return;
         }
 
-        BAMQueryMultipleIntervalsIteratorFilter overlapFilter = new BAMQueryMultipleIntervalsIteratorFilter(intervals, false);
+        QueryInterval lastInterval = intervals[intervals.length - 1];
         long recordNumber = 0;
         for(int i = 0; i < chunks.length; i += 2)
         {
@@ -59,15 +59,11 @@ final class BamRecordReader implements AutoCloseable
                 SAMRecord record = readRecord();
                 ++recordNumber;
                 validate(record, recordNumber);
-                switch(overlapFilter.compareToFilter(record))
+                if(isAfter(record, lastInterval))
                 {
-                    case MATCHES_FILTER -> action.accept(record);
-                    case CONTINUE_ITERATION -> { }
-                    case STOP_ITERATION ->
-                    {
-                        return;
-                    }
+                    return;
                 }
+                action.accept(record);
             }
         }
     }
@@ -76,6 +72,20 @@ final class BamRecordReader implements AutoCloseable
     public void close()
     {
         mBgzfReader.close();
+    }
+
+    // Checks if the record sorts after the interval. An interval end of 0 or less means the end of the contig.
+    private static boolean isAfter(SAMRecord record, QueryInterval interval)
+    {
+        int referenceIndex = record.getReferenceIndex();
+        if(referenceIndex == SAMRecord.NO_ALIGNMENT_REFERENCE_INDEX || referenceIndex > interval.referenceIndex)
+        {
+            return true;
+        }
+        else
+        {
+            return referenceIndex == interval.referenceIndex && interval.end > 0 && record.getAlignmentStart() > interval.end;
+        }
     }
 
     private SAMRecord readRecord()
