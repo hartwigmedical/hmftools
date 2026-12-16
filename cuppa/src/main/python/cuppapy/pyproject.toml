@@ -11,14 +11,16 @@ authors = [
 ]
 description = "Python machine learning component of CUPPA (revamp; not yet used in production)"
 readme = "README.md"
-requires-python = ">=3.11" ## Matches the python version in the CUPPA Docker image
+requires-python = ">=3.11,<3.12" ## Matches the CUPPA Docker image. pandas 2.0 and scikit-learn 1.3.0 have no wheels for 3.12+
 
-## Version pins are an open decision. pycuppa pins scikit-learn because pickled models must be loaded with the
-## version they were saved with; cuppapy will need a pin too once a model is trained and shipped.
+## Pinned to pycuppa's versions while cuppapy must reproduce pycuppa's output (the LR-equivalence tickets, up to T7),
+## so the two can be compared in one environment. To be raised before the model swap (T8) and the evaluation harness:
+## StratifiedGroupKFold(shuffle=True) is broken before scikit-learn 1.8.
 dependencies = [
-    "numpy",
-    "pandas",
-    "scikit-learn",
+    "numpy >=1.0.0,<2.0.0",
+    "pandas == 2.0.*",
+    "scikit-learn == 1.3.0",
+    "scipy >= 1.11", ## scipy.stats.false_discovery_control()
 ]
 classifiers = [
     "Programming Language :: Python :: 3",

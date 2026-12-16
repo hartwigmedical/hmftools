@@ -5,10 +5,6 @@ import pandas as pd
 import sklearn.linear_model._logistic
 from sklearn.utils.validation import check_is_fitted
 from typing import Iterable
-from sklearn.exceptions import ConvergenceWarning
-
-import warnings
-warnings.simplefilter("ignore", category=ConvergenceWarning)
 
 
 class LogisticRegression(sklearn.linear_model._logistic.LogisticRegression):

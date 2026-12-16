@@ -7,9 +7,24 @@ The import name is `cuppapy`, so it does not clash with `pycuppa`, whose import 
 
 ## Development
 
+cuppapy needs Python 3.11 and, for now, the same numpy, pandas and scikit-learn versions as pycuppa (see
+`pyproject.toml`). Installing pycuppa in the same environment enables the tests that compare cuppapy's output with
+pycuppa's; without it, those tests are skipped.
+
 ```
-python3 -m venv .venv
+uv venv --python 3.11 .venv  ## Or: python3.11 -m venv .venv
 source .venv/bin/activate
-pip install -e ".[dev]"
-pytest
+uv pip install -e ".[dev]"
+uv pip install -e ../pycuppa  ## Optional: for tests/test_pycuppa_equivalence.py
+python -m pytest tests
 ```
+
+`python -m pytest` runs the tests with the venv's Python even if another `pytest` comes first on the PATH.
+
+## Layout
+
+- `cuppapy/components/`: preprocessing, feature selection, profile similarity and logistic regression components,
+  copied from pycuppa (`cuppa/components/`). Two changes: the imports, and `logistic_regression.py` no longer silences
+  scikit-learn's `ConvergenceWarning` for the whole program, as pycuppa does
+- `cuppapy/classifier/sub_classifiers.py`: the five sub-classifiers (`GenPosClassifier`, `Snv96Classifier`,
+  `EventClassifier`, `GeneExpClassifier`, `AltSjClassifier`) as explicit classes instead of pycuppa Pipelines
