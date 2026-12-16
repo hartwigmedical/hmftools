@@ -33,8 +33,8 @@ final class BamRecordReader implements AutoCloseable
     private final SAMFileHeader mHeader;
     private final BAMIndex mIndex;
     private final ValidationStringency mValidationStringency;
-    private final byte[] mRecordPrefix = new byte[RECORD_PREFIX_SIZE];
-    private final ByteBuffer mRecordPrefixBuffer = ByteBuffer.wrap(mRecordPrefix).order(ByteOrder.LITTLE_ENDIAN);
+    private final byte[] mScratch = new byte[RECORD_PREFIX_SIZE];
+    private final ByteBuffer mScratchView = ByteBuffer.wrap(mScratch).order(ByteOrder.LITTLE_ENDIAN);
 
     BamRecordReader(File bamFile, ValidationStringency validationStringency)
     {
@@ -91,7 +91,7 @@ final class BamRecordReader implements AutoCloseable
 
         long recordNumber = 0;
         boolean isInUnmapped = false;
-        while(!mBgzfReader.isAtEnd())
+        while(mBgzfReader.hasMoreData())
         {
             SAMRecord record = readRecord();
             ++recordNumber;
@@ -151,14 +151,14 @@ final class BamRecordReader implements AutoCloseable
 
     private int readInt()
     {
-        mBgzfReader.readFully(mRecordPrefix, Integer.BYTES);
-        return mRecordPrefixBuffer.getInt(0);
+        mBgzfReader.readFully(mScratch, Integer.BYTES);
+        return mScratchView.getInt(0);
     }
 
     private SAMRecord readRecord()
     {
-        mBgzfReader.readFully(mRecordPrefix, RECORD_PREFIX_SIZE);
-        ByteBuffer prefix = mRecordPrefixBuffer;
+        mBgzfReader.readFully(mScratch, RECORD_PREFIX_SIZE);
+        ByteBuffer prefix = mScratchView;
         int recordSize = prefix.getInt(0);
         if(recordSize < FIXED_FIELDS_SIZE)
         {

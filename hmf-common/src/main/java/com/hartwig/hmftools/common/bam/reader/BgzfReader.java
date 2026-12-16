@@ -85,7 +85,7 @@ final class BgzfReader implements AutoCloseable
         int destOffset = 0;
         while(destOffset < length)
         {
-            if(isAtEnd())
+            if(!hasMoreData())
             {
                 throw new IllegalStateException(format("%s: file ends with %d bytes still to read", mFile, length - destOffset));
             }
@@ -101,7 +101,7 @@ final class BgzfReader implements AutoCloseable
         long remaining = length;
         while(remaining > 0)
         {
-            if(isAtEnd())
+            if(!hasMoreData())
             {
                 throw new IllegalStateException(format("%s: file ends with %d bytes still to skip", mFile, remaining));
             }
@@ -111,19 +111,19 @@ final class BgzfReader implements AutoCloseable
         }
     }
 
-    // Loads the next block when the current one is used up. Returns true only at the end of the file.
-    boolean isAtEnd()
+    // Loads the next block when the current one is used up. Returns false only at the end of the file.
+    boolean hasMoreData()
     {
         while(mBlockOffset == mBlockSize)
         {
             long nextBlockAddress = mBlockAddress + mBlockCompressedSize;
             if(nextBlockAddress >= mFileSize)
             {
-                return true;
+                return false;
             }
             loadBlock(nextBlockAddress);
         }
-        return false;
+        return true;
     }
 
     @Override
