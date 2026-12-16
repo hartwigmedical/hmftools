@@ -21,13 +21,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.function.BiFunction;
 import java.util.function.IntPredicate;
 import java.util.stream.IntStream;
 
-import com.hartwig.hmftools.common.bam.reader.CramContainerReader.RecordsWithoutBaseQuals;
+import com.hartwig.hmftools.common.bam.reader.CramContainerReader.DecodedContainer;
+import com.hartwig.hmftools.common.bam.reader.CramContainerReader.DeferredBaseQuals;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -84,24 +84,20 @@ public class CramContainerReaderTest
             withoutBases(unmappedRead("U", false, reversed(refBases(1)))));
 
     @Test
-    public void testDecodeWithoutBaseQuals()
+    public void testDecodeDeferringBaseQuals()
     {
         File cramFile = writeCram(mTempFolder.getRoot(), mRecords, containersOf(2));
         List<SAMRecord> expected = readWithHtsjdk(mTempFolder.getRoot(), cramFile);
         expected.forEach(record -> record.setBaseQualities(SAMRecord.NULL_QUALS));
-        List<SAMRecord> decoded = decodeEachContainer(cramFile, (reader, container) -> reader.decodeWithoutBaseQuals(container).records())
-                .stream()
-                .flatMap(List::stream)
-                .toList();
-        assertEquals(toSamStrings(expected), toSamStrings(decoded));
+        assertEquals(toSamStrings(expected), toSamStrings(decodeDeferringBaseQuals(cramFile)));
     }
 
     @Test
-    public void testDecodeWithoutBaseQualsSharedBlock()
+    public void testDecodeDeferringBaseQualsSharedBlock()
     {
-        // base quals share the read name block, so skipping them would corrupt the read names
+        // base quals share the read name block, so skipping them would corrupt the read names, and the decode keeps them
         File cramFile = writeCram(mTempFolder.getRoot(), mRecords, baseQualsSharingBlock(DataSeries.RN_ReadName));
-        assertEquals(Arrays.asList(null, null, null), decodeEachContainer(cramFile, CramContainerReader::decodeWithoutBaseQuals));
+        assertEquals(toSamStrings(readWithHtsjdk(mTempFolder.getRoot(), cramFile)), toSamStrings(decodeDeferringBaseQuals(cramFile)));
     }
 
     @Test
@@ -136,7 +132,7 @@ public class CramContainerReaderTest
         List<SAMRecord> filled = flatten(decodeEachContainer(
                 cramFile, (reader, container) ->
                 {
-                    RecordsWithoutBaseQuals decoded = reader.decodeWithoutBaseQuals(container);
+                    DeferredBaseQuals decoded = (DeferredBaseQuals) reader.decodeDeferringBaseQuals(container);
                     decoded.sliceCramRecords().forEach(cramRecords -> cramRecords.set(cramRecords.size() - 1, readFeatureBaseQualRecord()));
                     reader.fillBaseQuals(decoded, allIndices(decoded));
                     return decoded.records();
@@ -166,15 +162,20 @@ public class CramContainerReaderTest
         return cramFile;
     }
 
-    // decodes the container without base quals, then fills the base quals of the selected records
+    private List<SAMRecord> decodeDeferringBaseQuals(File cramFile)
+    {
+        return flatten(decodeEachContainer(cramFile, (reader, container) -> reader.decodeDeferringBaseQuals(container).records()));
+    }
+
+    // decodes the container deferring base quals, then fills the base quals of the selected records
     private static List<SAMRecord> fillSelected(CramContainerReader reader, Container container, IntPredicate isSelected)
     {
-        RecordsWithoutBaseQuals decoded = reader.decodeWithoutBaseQuals(container);
+        DecodedContainer decoded = reader.decodeDeferringBaseQuals(container);
         reader.fillBaseQuals(decoded, allIndices(decoded).stream().filter(isSelected::test).toList());
         return decoded.records();
     }
 
-    private static List<Integer> allIndices(RecordsWithoutBaseQuals decoded)
+    private static List<Integer> allIndices(DecodedContainer decoded)
     {
         return IntStream.range(0, decoded.records().size()).boxed().toList();
     }
