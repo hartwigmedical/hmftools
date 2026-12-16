@@ -10,8 +10,6 @@ import static java.lang.String.format;
 import static com.hartwig.hmftools.common.utils.file.FileDelimiters.ITEM_DELIM;
 import static com.hartwig.hmftools.wisp.ResultsWriter.formatPurityValue;
 import static com.hartwig.hmftools.wisp.WispConstants.HIGH_PROBABILITY;
-import static com.hartwig.hmftools.wisp.WispConstants.MOSAIC_PLAUSIBILITY_FACTOR_1;
-import static com.hartwig.hmftools.wisp.WispConstants.MOSAIC_PLAUSIBILITY_FACTOR_2;
 import static com.hartwig.hmftools.wisp.WispConstants.OUTLIER_MIN_ALLELE_FRAGS;
 import static com.hartwig.hmftools.wisp.WispConstants.OUTLIER_MIN_ALLELE_FRAGS_DUAL;
 import static com.hartwig.hmftools.wisp.WispConstants.OUTLIER_MIN_ALLELE_FRAGS_WITH_DUAL;
@@ -191,9 +189,9 @@ public final class MosaicRoutines
                     break;
 
                 double lowerPlausibility = new BinomialDistribution(sampleDp, expectedAf).cumulativeProbability(sampleAd);
-                double plausibility = MOSAIC_PLAUSIBILITY_FACTOR_1 * Math.min(lowerPlausibility, 1 - lowerPlausibility);
+                double plausibility = 2 * Math.min(lowerPlausibility, 1 - lowerPlausibility);
                 double existingLikelihood = totalOutlierLikelihoodMap.getOrDefault(cellGeneration, 0.0);
-                totalOutlierLikelihoodMap.put(cellGeneration, existingLikelihood + MOSAIC_PLAUSIBILITY_FACTOR_2 * plausibility);
+                totalOutlierLikelihoodMap.put(cellGeneration, existingLikelihood + plausibility);
 
                 ++cellGeneration;
             }

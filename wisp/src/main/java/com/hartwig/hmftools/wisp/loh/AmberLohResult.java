@@ -9,6 +9,7 @@ import static com.hartwig.hmftools.wisp.common.DetectionResult.TRUE;
 import static com.hartwig.hmftools.wisp.WispConstants.LOW_PROBABILITY;
 import static com.hartwig.hmftools.wisp.ResultsWriter.formatProbabilityValue;
 import static com.hartwig.hmftools.wisp.ResultsWriter.formatPurityValue;
+import static com.hartwig.hmftools.wisp.common.DetectionResult.calcDetectionResult;
 
 import java.util.StringJoiner;
 
@@ -52,7 +53,7 @@ public class AmberLohResult
 
     private DetectionResult formatDetectionResult()
     {
-        if(ResultsWriter.formatDetectionResult(EstimatedPurity, LOD) == NA)
+        if(calcDetectionResult(EstimatedPurity, LOD) == NA)
             return NA;
 
         if(EstimatedPurity > RawEstimatedPurity || Probability < LOW_PROBABILITY)

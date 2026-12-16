@@ -172,12 +172,4 @@ public class ResultsWriter
         else
             return format("%4.3e", probability);
     }
-
-    public static DetectionResult formatDetectionResult(double estimatedPurity, double limitOfDetection)
-    {
-        if(limitOfDetection >= 1 || limitOfDetection == CALC_NO_SET)
-            return DetectionResult.NA;
-
-        return estimatedPurity > limitOfDetection ? DetectionResult.TRUE : DetectionResult.FALSE;
-    }
 }

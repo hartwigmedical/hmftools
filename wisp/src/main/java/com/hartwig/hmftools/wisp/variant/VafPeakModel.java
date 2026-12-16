@@ -42,6 +42,7 @@ import com.hartwig.hmftools.common.utils.KernelEstimator;
 import com.hartwig.hmftools.wisp.SampleData;
 import com.hartwig.hmftools.wisp.WispConfig;
 import com.hartwig.hmftools.wisp.ResultsWriter;
+import com.hartwig.hmftools.wisp.common.DetectionResult;
 
 public class VafPeakModel extends ClonalityModel
 {
@@ -53,9 +54,6 @@ public class VafPeakModel extends ClonalityModel
 
     public static boolean canUseModel(final FragmentTotals fragmentTotals, final PurityCalcData purityCalcData)
     {
-        if(purityCalcData.RawPurityEstimate < purityCalcData.LodPurityEstimate)
-            return false;
-
         if(fragmentTotals.twoPlusCount() < SOMATIC_PEAK_MIN_FRAG_VARIANTS)
             return false;
 

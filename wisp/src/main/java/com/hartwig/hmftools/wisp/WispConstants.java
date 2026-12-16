@@ -77,9 +77,6 @@ public class WispConstants
     public static final int OUTLIER_MIN_AVG_VAF_MULTIPLE = 8;
     public static final double OUTLIER_MIN_SAMPLE_RETEST_PERC = 0.3;
 
-    public static final double MOSAIC_PLAUSIBILITY_FACTOR_1 = 2;
-    public static final double MOSAIC_PLAUSIBILITY_FACTOR_2 = 8;
-
     public static final double AMBER_LOH_MINOR_ALLELE_THRESHOLD = 0.2;
     public static final double AMBER_LOH_CN_THRESHOLD = 0.8;
     public static final double AMBER_LOH_MIN_TUMOR_BAF = 0.55;
