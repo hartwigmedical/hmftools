@@ -331,7 +331,7 @@ public class ParallelBamReaderBenchmark
         return headers.get(0);
     }
 
-    private static SAMFileHeader readHeader(File bamFile)
+    static SAMFileHeader readHeader(File bamFile)
     {
         try(SamReader reader = SamReaderFactory.makeDefault().validationStringency(ValidationStringency.SILENT).open(bamFile))
         {

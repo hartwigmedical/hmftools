@@ -9,7 +9,6 @@ import static com.hartwig.hmftools.common.utils.config.ConfigUtils.setLogLevel;
 import java.io.BufferedWriter;
 import java.io.File;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -28,16 +27,16 @@ import com.hartwig.hmftools.common.bam.reader.ReaderTaskProcessor;
 import com.hartwig.hmftools.common.bam.reader.ReaderTaskStrategy;
 import com.hartwig.hmftools.common.bam.reader.benchmark.ParallelBamReaderBenchmark.BaseQualUse;
 import com.hartwig.hmftools.common.bam.reader.benchmark.ParallelBamReaderBenchmark.ReadSelection;
+import com.hartwig.hmftools.common.bam.reader.benchmark.ParallelBamReaderBenchmark.Reader;
 import com.hartwig.hmftools.common.bam.reader.benchmark.ParallelBamReaderBenchmark.RecordCounts;
 import com.hartwig.hmftools.common.region.ChrBaseRegion;
 import com.hartwig.hmftools.common.utils.config.ConfigBuilder;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.jetbrains.annotations.Nullable;
 
 import htsjdk.samtools.SAMFileHeader;
-import htsjdk.samtools.SamReader;
-import htsjdk.samtools.SamReaderFactory;
 import htsjdk.samtools.ValidationStringency;
 import htsjdk.samtools.cram.build.CRAMReferenceRegion;
 
@@ -61,7 +60,7 @@ public class ReaderTaskStrategySweep
     }
 
     // A ParallelBamReader with the given task strategy, or the htsjdk reference when it is null
-    private record Variant(String reader, ReaderTaskStrategy strategy)
+    private record Variant(Reader reader, @Nullable ReaderTaskStrategy strategy)
     {
     }
 
@@ -107,7 +106,7 @@ public class ReaderTaskStrategySweep
         int rounds = configBuilder.getInteger("rounds");
         boolean isCram = bamFile.getName().endsWith(".cram");
 
-        SAMFileHeader header = readHeader(bamFile);
+        SAMFileHeader header = ParallelBamReaderBenchmark.readHeader(bamFile);
         List<String> contigs = Arrays.asList(configBuilder.getValue("contigs").split(","));
         Map<Scope, List<ChrBaseRegion>> scopeRegions = Map.of(
                 Scope.MAPPED, ParallelBamReaderBenchmark.wholeContigs(header).stream()
@@ -127,8 +126,8 @@ public class ReaderTaskStrategySweep
         for(Scope scope : scopes)
         {
             List<Variant> variants = new ArrayList<>();
-            variants.add(new Variant("HTSJDK_PER_THREAD", null));
-            strategies(isCram, scope).forEach(strategy -> variants.add(new Variant("PARALLEL_BAM_READER", strategy)));
+            variants.add(new Variant(Reader.HTSJDK_PER_THREAD, null));
+            strategies(isCram, scope).forEach(strategy -> variants.add(new Variant(Reader.PARALLEL_BAM_READER, strategy)));
             scopeVariants.put(scope, variants);
         }
 
@@ -246,7 +245,7 @@ public class ReaderTaskStrategySweep
             return processor;
         };
 
-        if(variant.strategy() == null)
+        if(variant.reader() == Reader.HTSJDK_PER_THREAD)
         {
             HtsjdkPerThreadReader.read(bamFile, refGenome, new ReadSelection(regions, false), processorFactory, threads);
             return new ReadResult(-1, BenchmarkProcessor.sumCounts(processors));
@@ -277,7 +276,7 @@ public class ReaderTaskStrategySweep
                 : List.of(
                         String.valueOf(strategy.bamMaxGapBases()), String.valueOf(strategy.bamMaxTaskBases()),
                         String.valueOf(strategy.cramMaxGapBytes()), String.valueOf(strategy.cramMaxTaskBytes()));
-        List<String> fields = new ArrayList<>(List.of(measurement.variant().reader(), measurement.scope().name()));
+        List<String> fields = new ArrayList<>(List.of(measurement.variant().reader().name(), measurement.scope().name()));
         fields.addAll(strategyFields);
         fields.addAll(List.of(
                 measurement.taskCount() < 0 ? "NA" : String.valueOf(measurement.taskCount()),
@@ -285,17 +284,5 @@ public class ReaderTaskStrategySweep
                 format("%.4f", measurement.wallSeconds()), format("%.4f", measurement.cpuSeconds()),
                 String.valueOf(measurement.counts().requested()), String.valueOf(measurement.counts().checksum())));
         return String.join("\t", fields);
-    }
-
-    private static SAMFileHeader readHeader(File bamFile)
-    {
-        try(SamReader reader = SamReaderFactory.makeDefault().validationStringency(ValidationStringency.SILENT).open(bamFile))
-        {
-            return reader.getFileHeader();
-        }
-        catch(IOException e)
-        {
-            throw new UncheckedIOException("failed to read BAM header: " + bamFile, e);
-        }
     }
 }
