@@ -3,7 +3,7 @@ package com.hartwig.hmftools.common.bam.reader;
 // Parameters controlling how nearby regions are grouped into thread tasks.
 // Each task has a setup overhead, so it can be efficient to group queries together.
 // However, scanning large gaps between regions may be inefficient.
-// Particularly for BAM, the reader decodes gaps between queries even if they span multiple index bins.
+// For BAM, records in the larger index bins lie throughout a gap, so the reader inflates blocks all along the gap.
 public record ReaderTaskStrategy(
         int bamMaxGapBases,
         int bamMaxTaskBases,
