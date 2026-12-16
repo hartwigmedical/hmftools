@@ -3,7 +3,9 @@ package com.hartwig.hmftools.common.bam.reader;
 import static com.hartwig.hmftools.common.bam.reader.TestBamFiles.REF_LENGTH;
 import static com.hartwig.hmftools.common.bam.reader.TestBamFiles.mappedRead;
 import static com.hartwig.hmftools.common.bam.reader.TestBamFiles.refBases;
+import static com.hartwig.hmftools.common.bam.reader.TestBamFiles.reversed;
 import static com.hartwig.hmftools.common.bam.reader.TestBamFiles.toSamStrings;
+import static com.hartwig.hmftools.common.bam.reader.TestBamFiles.unmappedRead;
 import static com.hartwig.hmftools.common.bam.reader.TestBamFiles.writeBam;
 
 import static org.junit.Assert.assertEquals;
@@ -17,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -74,6 +77,37 @@ public class BamRecordReaderTest
         assertEquals(toSamStrings(expected), toSamStrings(readIntervalChunks(bamFile, intervals, ValidationStringency.SILENT)));
     }
 
+    @Test
+    public void testReadUnmapped()
+    {
+        // enough unmapped reads to fill several BGZF blocks, after mapped reads on both contigs
+        List<SAMRecord> mappedRecords = IntStream.range(0, 1000)
+                .mapToObj(i -> read(i < 500 ? "1" : "2", 1 + i % 500, "M" + i))
+                .toList();
+        List<SAMRecord> unmappedRecords = IntStream.range(0, 3000)
+                .mapToObj(i -> unmappedRead("U" + i, true, reversed(refBases(1 + i % 900))))
+                .toList();
+        File bamFile = writeBam(mTempFolder.getRoot(), Stream.concat(mappedRecords.stream(), unmappedRecords.stream()).toList());
+
+        List<SAMRecord> expected = queryUnmappedWithHtsjdk(bamFile);
+        assertEquals(unmappedRecords.size(), expected.size());
+        assertEquals(toSamStrings(expected), toSamStrings(readUnmapped(bamFile)));
+    }
+
+    @Test
+    public void testReadUnmappedWithoutMappedReads()
+    {
+        // the index has no mapped reads, so reading starts after the header
+        List<SAMRecord> unmappedRecords = IntStream.range(0, 10)
+                .mapToObj(i -> unmappedRead("U" + i, true, reversed(refBases(1 + i))))
+                .toList();
+        File bamFile = writeBam(mTempFolder.getRoot(), unmappedRecords);
+
+        List<SAMRecord> expected = queryUnmappedWithHtsjdk(bamFile);
+        assertEquals(unmappedRecords.size(), expected.size());
+        assertEquals(toSamStrings(expected), toSamStrings(readUnmapped(bamFile)));
+    }
+
     private static SAMRecord read(String contig, int start, String name)
     {
         return mappedRead(name, true, contig, start, contig, start, refBases(start));
@@ -88,6 +122,13 @@ public class BamRecordReaderTest
     {
         List<SAMRecord> records = new ArrayList<>();
         readWithBamRecordReader(bamFile, validationStringency, reader -> reader.readIntervalChunks(intervals, records::add));
+        return records;
+    }
+
+    private static List<SAMRecord> readUnmapped(File bamFile)
+    {
+        List<SAMRecord> records = new ArrayList<>();
+        readWithBamRecordReader(bamFile, ValidationStringency.STRICT, reader -> reader.readUnmapped(records::add));
         return records;
     }
 
@@ -112,6 +153,21 @@ public class BamRecordReaderTest
         List<SAMRecord> records = new ArrayList<>();
         try(SamReader samReader = openWithHtsjdk(bamFile, validationStringency);
                 SAMRecordIterator iterator = samReader.queryOverlapping(intervals))
+        {
+            iterator.forEachRemaining(records::add);
+        }
+        catch(IOException e)
+        {
+            throw new UncheckedIOException(e);
+        }
+        return records;
+    }
+
+    private static List<SAMRecord> queryUnmappedWithHtsjdk(File bamFile)
+    {
+        List<SAMRecord> records = new ArrayList<>();
+        try(SamReader samReader = openWithHtsjdk(bamFile, ValidationStringency.STRICT);
+                SAMRecordIterator iterator = samReader.queryUnmapped())
         {
             iterator.forEachRemaining(records::add);
         }

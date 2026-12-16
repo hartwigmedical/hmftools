@@ -1,7 +1,6 @@
 package com.hartwig.hmftools.common.bam.reader;
 
 import htsjdk.samtools.SAMRecord;
-import htsjdk.samtools.SAMRecordIterator;
 
 // Reads the fully unmapped record block.
 final class BamUnmappedTask extends ReaderTask
@@ -17,16 +16,13 @@ final class BamUnmappedTask extends ReaderTask
     @Override
     void read(ReaderTaskProcessor processor, RecordCounts counts)
     {
-        try(SAMRecordIterator records = mThreadReaders.get().samReader().queryUnmapped())
+        mThreadReaders.get().bamRecordReader().readUnmapped(record ->
         {
-            records.forEachRemaining(record ->
+            if(shouldConsume(record, processor, counts))
             {
-                if(shouldConsume(record, processor, counts))
-                {
-                    consume(record, processor);
-                }
-            });
-        }
+                consume(record, processor);
+            }
+        });
     }
 
     @Override

@@ -20,6 +20,7 @@ import htsjdk.samtools.ValidationStringency;
 // index to find the blocks, and htsjdk to build and validate each record, so the records are the same as htsjdk's.
 final class BamRecordReader implements AutoCloseable
 {
+    private static final int BAM_MAGIC_SIZE = 4;
     private static final int FIXED_FIELDS_SIZE = 32;
     private static final int RECORD_PREFIX_SIZE = Integer.BYTES + FIXED_FIELDS_SIZE;
 
@@ -68,6 +69,39 @@ final class BamRecordReader implements AutoCloseable
         }
     }
 
+    // Passes the unplaced unmapped records at the end of the BAM to the action. Starts at the last linear index bin, so
+    // few mapped records are read first.
+    void readUnmapped(Consumer<SAMRecord> action)
+    {
+        long startOfLastLinearBin = mIndex.getStartOfLastLinearBin();
+        if(startOfLastLinearBin != -1)
+        {
+            mBgzfReader.seek(startOfLastLinearBin);
+        }
+        else
+        {
+            seekFirstRecord();
+        }
+
+        long recordNumber = 0;
+        boolean isInUnmapped = false;
+        while(!mBgzfReader.isAtEnd())
+        {
+            SAMRecord record = readRecord();
+            ++recordNumber;
+            validate(record, recordNumber);
+            if(record.getReferenceIndex() == SAMRecord.NO_ALIGNMENT_REFERENCE_INDEX)
+            {
+                isInUnmapped = true;
+                action.accept(record);
+            }
+            else if(isInUnmapped)
+            {
+                throw new IllegalStateException("BAM has a placed record after the unplaced unmapped records");
+            }
+        }
+    }
+
     @Override
     public void close()
     {
@@ -86,6 +120,25 @@ final class BamRecordReader implements AutoCloseable
         {
             return referenceIndex == interval.referenceIndex && interval.end > 0 && record.getAlignmentStart() > interval.end;
         }
+    }
+
+    // Moves past the BAM header to the first record.
+    private void seekFirstRecord()
+    {
+        mBgzfReader.seek(0);
+        mBgzfReader.skipFully(BAM_MAGIC_SIZE);
+        mBgzfReader.skipFully(readInt());
+        int referenceCount = readInt();
+        for(int i = 0; i < referenceCount; ++i)
+        {
+            mBgzfReader.skipFully(readInt() + Integer.BYTES);
+        }
+    }
+
+    private int readInt()
+    {
+        mBgzfReader.readFully(mRecordPrefix, Integer.BYTES);
+        return mRecordPrefixBuffer.getInt(0);
     }
 
     private SAMRecord readRecord()

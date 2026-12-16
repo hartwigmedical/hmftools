@@ -83,21 +83,45 @@ final class BgzfReader implements AutoCloseable
         int destOffset = 0;
         while(destOffset < length)
         {
-            if(mBlockOffset == mBlockSize)
+            if(isAtEnd())
             {
-                long nextBlockAddress = mBlockAddress + mBlockCompressedSize;
-                if(nextBlockAddress >= mFileSize)
-                {
-                    throw new IllegalStateException(format("%s: file ends with %d bytes still to read", mFile, length - destOffset));
-                }
-                loadBlock(nextBlockAddress);
-                continue;
+                throw new IllegalStateException(format("%s: file ends with %d bytes still to read", mFile, length - destOffset));
             }
             int copySize = Math.min(length - destOffset, mBlockSize - mBlockOffset);
             System.arraycopy(mBlock, mBlockOffset, dest, destOffset, copySize);
             mBlockOffset += copySize;
             destOffset += copySize;
         }
+    }
+
+    void skipFully(long length)
+    {
+        long remaining = length;
+        while(remaining > 0)
+        {
+            if(isAtEnd())
+            {
+                throw new IllegalStateException(format("%s: file ends with %d bytes still to skip", mFile, remaining));
+            }
+            int skipSize = (int) Math.min(remaining, mBlockSize - mBlockOffset);
+            mBlockOffset += skipSize;
+            remaining -= skipSize;
+        }
+    }
+
+    // Loads the next block when the current one is used up. Returns true only at the end of the file.
+    boolean isAtEnd()
+    {
+        while(mBlockOffset == mBlockSize)
+        {
+            long nextBlockAddress = mBlockAddress + mBlockCompressedSize;
+            if(nextBlockAddress >= mFileSize)
+            {
+                return true;
+            }
+            loadBlock(nextBlockAddress);
+        }
+        return false;
     }
 
     @Override
