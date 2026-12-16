@@ -13,7 +13,6 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,8 +40,9 @@ import htsjdk.samtools.cram.build.CRAMReferenceRegion;
 
 // Measures how fast ParallelBamReader reads BAMs and CRAMs, against the per-thread htsjdk reading most tools use today.
 // Each input file holds the same records in a different encoding style, such as a Redux BAM or a standard CRAM.
-// Runs every combination of style, reader, scope and base qual use, with several pass fractions for PASSED_ONLY, round robin,
-// so machine drift spreads evenly. Each measurement repeats its scenario for at least the minimum time. Writes one TSV row per measurement.
+// Runs every selected combination of style, reader, scope and base qual use, with each pass fraction for PASSED_ONLY,
+// round robin, so machine drift spreads evenly. Each measurement repeats its scenario for at least the minimum time.
+// Writes one TSV row per measurement.
 // Fails if styles or readers disagree on the records they select, so the benchmark doubles as a correctness check.
 // make_benchmark_data.sh builds representative inputs.
 public class ParallelBamReaderBenchmark
@@ -76,7 +76,7 @@ public class ParallelBamReaderBenchmark
     }
 
     // PASSED_ONLY pass fractions. 0.01% stands for rare reads, as in Teal and Viridian
-    private static final List<Double> PASS_FRACTIONS = List.of(0.0001, 0.5, 0.9);
+    private static final List<Double> DEFAULT_PASS_FRACTIONS = List.of(0.0001, 0.5, 0.9);
     // ALWAYS and NEVER don't filter, so every record passes
     private static final double NO_FILTER_PASS_FRACTION = 1.0;
 
@@ -98,7 +98,8 @@ public class ParallelBamReaderBenchmark
 
     private record BenchmarkConfig(
             Map<String, File> styleFiles, File refGenome, int threads, File outputTsv, List<String> smallRegionContigs,
-            int smallRegionCount, int smallRegionLength, long seed, int rounds, double minSeconds)
+            int smallRegionCount, int smallRegionLength, long seed, int rounds, double minSeconds, List<Reader> readers,
+            List<Scope> scopes, List<BaseQualUse> baseQualUses, List<Double> passFractions)
     {
     }
 
@@ -113,12 +114,15 @@ public class ParallelBamReaderBenchmark
                                 header, config.smallRegionContigs(), config.smallRegionCount(), config.smallRegionLength(), config.seed()),
                         false),
                 Scope.UNMAPPED, new ReadSelection(List.of(), true));
-        List<Scenario> scenarios = allScenarios(config.styleFiles().keySet());
+        List<Scenario> scenarios = selectedScenarios(config);
 
         // one read per style, reader and scope warms the JIT and the page cache
         LOGGER.info("warming up");
         scenarios.stream()
-                .filter(scenario -> scenario.baseQualUse() == BaseQualUse.PASSED_ONLY && scenario.passFraction() == PASS_FRACTIONS.get(0))
+                .collect(Collectors.toMap(
+                        scenario -> List.of(scenario.style(), scenario.reader(), scenario.scope()), scenario -> scenario,
+                        (first, second) -> first, LinkedHashMap::new))
+                .values()
                 .forEach(scenario -> runOnce(scenario, selections.get(scenario.scope()), config));
 
         List<Measurement> measurements = new ArrayList<>();
@@ -144,19 +148,20 @@ public class ParallelBamReaderBenchmark
         LOGGER.info("benchmark complete");
     }
 
-    private static List<Scenario> allScenarios(Collection<String> styles)
+    private static List<Scenario> selectedScenarios(BenchmarkConfig config)
     {
         List<Scenario> scenarios = new ArrayList<>();
-        for(Scope scope : Scope.values())
+        for(Scope scope : config.scopes())
         {
-            for(BaseQualUse baseQualUse : BaseQualUse.values())
+            for(BaseQualUse baseQualUse : config.baseQualUses())
             {
-                List<Double> passFractions = baseQualUse == BaseQualUse.PASSED_ONLY ? PASS_FRACTIONS : List.of(NO_FILTER_PASS_FRACTION);
+                List<Double> passFractions =
+                        baseQualUse == BaseQualUse.PASSED_ONLY ? config.passFractions() : List.of(NO_FILTER_PASS_FRACTION);
                 for(double passFraction : passFractions)
                 {
-                    for(String style : styles)
+                    for(String style : config.styleFiles().keySet())
                     {
-                        for(Reader reader : Reader.values())
+                        for(Reader reader : config.readers())
                         {
                             scenarios.add(new Scenario(style, reader, scope, baseQualUse, passFraction));
                         }
@@ -371,6 +376,12 @@ public class ParallelBamReaderBenchmark
         configBuilder.addInteger("seed", "Random seed for small region placement", 1);
         configBuilder.addInteger("rounds", "Measurements per scenario", 3);
         configBuilder.addDecimal("min_seconds", "Minimum time per measurement, repeating the scenario as needed", 7);
+        configBuilder.addConfigItem("readers", false, "Comma-separated readers to run", joinNames(Reader.values()));
+        configBuilder.addConfigItem("scopes", false, "Comma-separated scopes to run", joinNames(Scope.values()));
+        configBuilder.addConfigItem("base_qual_uses", false, "Comma-separated base qual uses to run", joinNames(BaseQualUse.values()));
+        configBuilder.addConfigItem(
+                "pass_fractions", false, "Comma-separated PASSED_ONLY pass fractions",
+                DEFAULT_PASS_FRACTIONS.stream().map(String::valueOf).collect(Collectors.joining(",")));
         addLoggingOptions(configBuilder);
         if(!configBuilder.parseCommandLine(args))
         {
@@ -389,6 +400,20 @@ public class ParallelBamReaderBenchmark
                 configBuilder.getInteger("small_region_length"),
                 configBuilder.getInteger("seed"),
                 configBuilder.getInteger("rounds"),
-                configBuilder.getDecimal("min_seconds"));
+                configBuilder.getDecimal("min_seconds"),
+                parseList(configBuilder.getValue("readers"), Reader::valueOf),
+                parseList(configBuilder.getValue("scopes"), Scope::valueOf),
+                parseList(configBuilder.getValue("base_qual_uses"), BaseQualUse::valueOf),
+                parseList(configBuilder.getValue("pass_fractions"), Double::valueOf));
+    }
+
+    private static String joinNames(Enum<?>[] values)
+    {
+        return Arrays.stream(values).map(Enum::name).collect(Collectors.joining(","));
+    }
+
+    private static <T> List<T> parseList(String value, Function<String, T> parser)
+    {
+        return Arrays.stream(value.split(",")).map(parser).toList();
     }
 }
