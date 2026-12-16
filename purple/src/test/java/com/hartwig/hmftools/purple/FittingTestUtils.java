@@ -75,8 +75,7 @@ public class FittingTestUtils
 
     public static ObservedRegion createObservedRegion(
             final String chromosome, final int start, final int end, SegmentSupport support,
-            double observedBaf, double observedTumorRatio,
-            final GermlineStatus germlineStatus, final double tumorCopyNumber)
+            double observedBaf, double observedTumorRatio, final GermlineStatus germlineStatus, final double tumorCopyNumber)
     {
         return new ObservedRegion(
                 chromosome, start, end, true, support, 10, observedBaf, 10,
@@ -85,8 +84,8 @@ public class FittingTestUtils
                 0, 2, tumorCopyNumber, observedBaf, tumorCopyNumber, observedBaf);
     }
 
-    public static ObservedRegion createObservedRegion(String chromosome, int start, int end, int bafCount, double observedTumorRatio,
-            GermlineStatus germlineStatus)
+    public static ObservedRegion createObservedRegion(
+            String chromosome, int start, int end, int bafCount, double observedTumorRatio, GermlineStatus germlineStatus)
     {
         return new ObservedRegion(
                 chromosome, start, end, true, SegmentSupport.NONE, bafCount, 0.5, 10,

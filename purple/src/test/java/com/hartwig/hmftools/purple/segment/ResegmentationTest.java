@@ -1,5 +1,7 @@
 package com.hartwig.hmftools.purple.segment;
 
+import static com.hartwig.hmftools.common.test.GeneTestUtils.CHR_1;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -9,9 +11,9 @@ import static org.junit.Assert.assertTrue;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
 import java.util.OptionalInt;
 
+import com.google.common.collect.Lists;
 import com.hartwig.hmftools.common.purple.GermlineStatus;
 import com.hartwig.hmftools.common.purple.SegmentSupport;
 import com.hartwig.hmftools.purple.region.ObservedRegion;
@@ -22,6 +24,8 @@ import com.hartwig.hmftools.purple.reseg.RatioBucketSeries;
 import com.hartwig.hmftools.purple.reseg.RatioBucketSeries.Bucket;
 import com.hartwig.hmftools.purple.reseg.RatioPeakAnalyser;
 import com.hartwig.hmftools.purple.reseg.RatioPeakResult;
+import com.hartwig.hmftools.purple.reseg.SupersegmentIdentifier;
+import com.hartwig.hmftools.purple.reseg.SupersegmentResult;
 
 import org.junit.Ignore;
 import org.junit.Test;
@@ -101,14 +105,14 @@ public class ResegmentationTest
         // cluster around observedTumorRatio 1.00, weighted by bafCount 200 -> smoothed plateau value 40
         for(int i = 0; i < 50; i++)
         {
-            segments.add(bothNoneSegment("1", pos, pos + 999, 200, 1.00));
+            segments.add(bothNoneSegment(pos, pos + 999, 200, 1.00));
             pos += 1000;
         }
 
         // smaller cluster around observedTumorRatio 1.50, bafCount 100 -> smoothed plateau value 20
         for(int i = 0; i < 50; i++)
         {
-            segments.add(bothNoneSegment("1", pos, pos + 999, 100, 1.50));
+            segments.add(bothNoneSegment(pos, pos + 999, 100, 1.50));
             pos += 1000;
         }
 
@@ -132,7 +136,7 @@ public class ResegmentationTest
 
         for(int i = 0; i < 50; i++)
         {
-            segments.add(bothNoneSegment("1", pos, pos + 999, 200, 1.00));
+            segments.add(bothNoneSegment(pos, pos + 999, 200, 1.00));
             pos += 1000;
         }
 
@@ -153,7 +157,7 @@ public class ResegmentationTest
         for(int i = 0; i <= 100; i++)
         {
             double ratio = (i % 2 == 0) ? 1.00 : 1.10;
-            segments.add(bothNoneSegment("1", pos, pos + 999, 100, ratio));
+            segments.add(bothNoneSegment(pos, pos + 999, 100, ratio));
             pos += 1000;
         }
 
@@ -163,7 +167,7 @@ public class ResegmentationTest
         for(int i = 0; i <= 100; i++)
         {
             double ratio = (i % 2 == 0) ? 4.00 : 4.40;
-            segments.add(bothNoneSegment("1", pos, pos + 999, 100, ratio));
+            segments.add(bothNoneSegment(pos, pos + 999, 100, ratio));
             pos += 1000;
         }
 
@@ -181,7 +185,7 @@ public class ResegmentationTest
 
         for(int i = 0; i < 5; i++)
         {
-            segments.add(bothNoneSegment("1", i * 1000 + 1, i * 1000 + 999, 100, 0.0));
+            segments.add(bothNoneSegment(i * 1000 + 1, i * 1000 + 999, 100, 0.0));
         }
 
         double penalty = PenaltyCalculator.calculatePenalty(segments);
@@ -291,27 +295,238 @@ public class ResegmentationTest
         }
     }
 
-    private static ObservedRegion segment(
-            final String chromosome, int start, int end, final SegmentSupport support, final GermlineStatus germlineStatus,
-            int bafCount, double observedTumorRatio, double gcContent, int depthWindowCount)
+    @Test
+    public void testSuperSegmentation()
+    {
+        int defaultBafCount = 10;
+        double defaultObsTumorRatio = 1.0;
+        double defaultBaf = 0.5;
+        int defaultDwCount = 10;
+
+        List<ObservedRegion> segments = Lists.newArrayList();
+
+        int regionStart = 1001;
+        int regionLength = 1000;
+
+        // test 1: simple merging across diploid regions
+        segments.add(createSegment(
+                regionStart, regionStart + regionLength - 1, SegmentSupport.NONE, GermlineStatus.DIPLOID, defaultBafCount,
+                        defaultBaf, defaultObsTumorRatio, defaultDwCount));
+
+        regionStart += regionLength;
+
+        segments.add(createSegment(
+                regionStart, regionStart + regionLength - 1, SegmentSupport.NONE, GermlineStatus.DIPLOID, defaultBafCount,
+                defaultBaf, defaultObsTumorRatio, defaultDwCount));
+
+        regionStart += regionLength;
+
+        segments.add(createSegment(
+                regionStart, regionStart + regionLength - 1, SegmentSupport.NONE, GermlineStatus.DIPLOID, defaultBafCount,
+                defaultBaf, defaultObsTumorRatio, defaultDwCount));
+
+        SupersegmentResult result = SupersegmentIdentifier.identify(segments);
+
+        assertEquals(1, result.Supersegments.size());
+        assertTrue(result.Supersegments.get(0).SkippableMembers.isEmpty());
+        // assertEquals(0, result.ExcludedSegments.size());
+
+        segments.clear();
+
+        // test 2: breaks on various deletions
+        regionStart = 1000;
+
+        segments.add(createSegment(
+                regionStart, regionStart + regionLength - 1, SegmentSupport.NONE, GermlineStatus.DIPLOID, defaultBafCount,
+                defaultBaf, defaultObsTumorRatio, defaultDwCount));
+
+        regionStart += regionLength;
+
+        segments.add(createSegment(
+                regionStart, regionStart + regionLength - 1, SegmentSupport.NONE, GermlineStatus.DIPLOID, defaultBafCount,
+                defaultBaf, defaultObsTumorRatio, defaultDwCount));
+
+        regionStart += regionLength;
+
+        segments.add(createSegment(
+                regionStart, regionStart + regionLength - 1, SegmentSupport.NONE, GermlineStatus.HET_DELETION, defaultBafCount,
+                1.0, defaultObsTumorRatio, defaultDwCount));
+
+        regionStart += regionLength;
+
+        segments.add(createSegment(
+                regionStart, regionStart + regionLength - 1, SegmentSupport.NONE, GermlineStatus.DIPLOID, defaultBafCount,
+                defaultBaf, defaultObsTumorRatio, defaultDwCount));
+
+        regionStart += regionLength;
+
+        segments.add(createSegment(
+                regionStart, regionStart + regionLength - 1, SegmentSupport.NONE, GermlineStatus.DIPLOID, defaultBafCount,
+                defaultBaf, defaultObsTumorRatio, defaultDwCount));
+
+        result = SupersegmentIdentifier.identify(segments);
+
+        assertEquals(1, result.Supersegments.size());
+        assertEquals(1, result.Supersegments.get(0).SkippableMembers.size());
+
+        segments.clear();
+    }
+
+    @Test
+    public void testSuperSegmentationBafBreakends()
+    {
+        int defaultBafCount = 10;
+        double defaultObsTumorRatio = 1.0;
+        double defaultBaf = 0.5;
+        int defaultDwCount = 10;
+
+        List<ObservedRegion> segments = Lists.newArrayList();
+
+        int regionStart = 1001;
+        int regionLength = 1000;
+
+        // test 1: identify a break based on BAF change
+        segments.add(createSegment(
+                regionStart, regionStart + regionLength - 1, SegmentSupport.NONE, GermlineStatus.DIPLOID, defaultBafCount,
+                defaultBaf, defaultObsTumorRatio, defaultDwCount));
+
+        regionStart += regionLength;
+
+        segments.add(createSegment(
+                regionStart, regionStart + regionLength - 1, SegmentSupport.NONE, GermlineStatus.DIPLOID, defaultBafCount,
+                defaultBaf, defaultObsTumorRatio, defaultDwCount));
+
+        regionStart += regionLength;
+
+        segments.add(createSegment(
+                regionStart, regionStart + regionLength - 1, SegmentSupport.NONE, GermlineStatus.DIPLOID, defaultBafCount,
+                1.0, defaultObsTumorRatio, defaultDwCount));
+
+        regionStart += regionLength;
+
+        segments.add(createSegment(
+                regionStart, regionStart + regionLength - 1, SegmentSupport.NONE, GermlineStatus.DIPLOID, defaultBafCount,
+                1.0, defaultObsTumorRatio, defaultDwCount));
+
+        regionStart += regionLength;
+
+        segments.add(createSegment(
+                regionStart, regionStart + regionLength - 1, SegmentSupport.NONE, GermlineStatus.DIPLOID, defaultBafCount,
+                1.0, defaultObsTumorRatio, defaultDwCount));
+
+        SupersegmentResult result = SupersegmentIdentifier.identify(segments);
+
+        assertEquals(2, result.Supersegments.size());
+        assertTrue(result.Supersegments.get(0).SkippableMembers.isEmpty());
+
+        // test 2: breaks on various deletions
+        segments.clear();
+
+        regionStart = 1000;
+
+        segments.add(createSegment(
+                regionStart, regionStart + regionLength - 1, SegmentSupport.NONE, GermlineStatus.DIPLOID, defaultBafCount,
+                defaultBaf, defaultObsTumorRatio, defaultDwCount));
+
+        regionStart += regionLength;
+
+        segments.add(createSegment(
+                regionStart, regionStart + regionLength - 1, SegmentSupport.NONE, GermlineStatus.DIPLOID, defaultBafCount,
+                defaultBaf, defaultObsTumorRatio, defaultDwCount));
+
+        regionStart += regionLength;
+
+        segments.add(createSegment(
+                regionStart, regionStart + regionLength - 1, SegmentSupport.NONE, GermlineStatus.DIPLOID, defaultBafCount,
+                1.0, defaultObsTumorRatio, defaultDwCount));
+
+        regionStart += regionLength;
+
+        segments.add(createSegment(
+                regionStart, regionStart + regionLength - 1, SegmentSupport.NONE, GermlineStatus.DIPLOID, defaultBafCount,
+                defaultBaf, defaultObsTumorRatio, defaultDwCount));
+
+        regionStart += regionLength;
+
+        segments.add(createSegment(
+                regionStart, regionStart + regionLength - 1, SegmentSupport.NONE, GermlineStatus.DIPLOID, defaultBafCount,
+                defaultBaf, defaultObsTumorRatio, defaultDwCount));
+
+        result = SupersegmentIdentifier.identify(segments);
+
+        assertEquals(3, result.Supersegments.size());
+
+        // test 3: breaks on various deletions
+        segments.clear();
+
+        regionStart = 1000;
+
+        segments.add(createSegment(
+                regionStart, regionStart + regionLength - 1, SegmentSupport.NONE, GermlineStatus.DIPLOID, defaultBafCount,
+                defaultBaf, defaultObsTumorRatio, defaultDwCount));
+
+        regionStart += regionLength;
+
+        segments.add(createSegment(
+                regionStart, regionStart + regionLength - 1, SegmentSupport.NONE, GermlineStatus.DIPLOID, defaultBafCount,
+                defaultBaf, defaultObsTumorRatio, defaultDwCount));
+
+        regionStart += regionLength;
+
+        segments.add(createSegment(
+                regionStart, regionStart + regionLength - 1, SegmentSupport.NONE, GermlineStatus.DIPLOID, defaultBafCount,
+                defaultBaf, defaultObsTumorRatio, defaultDwCount));
+
+        regionStart += regionLength;
+
+        segments.add(createSegment(
+                regionStart, regionStart + regionLength - 1, SegmentSupport.DEL, GermlineStatus.UNKNOWN, defaultBafCount,
+                1.0, defaultObsTumorRatio, defaultDwCount));
+
+        regionStart += regionLength;
+
+        segments.add(createSegment(
+                regionStart, regionStart + regionLength - 1, SegmentSupport.DEL, GermlineStatus.DIPLOID, defaultBafCount,
+                defaultBaf, defaultObsTumorRatio, defaultDwCount));
+
+        regionStart += regionLength;
+
+        segments.add(createSegment(
+                regionStart, regionStart + regionLength - 1, SegmentSupport.NONE, GermlineStatus.DIPLOID, defaultBafCount,
+                defaultBaf, defaultObsTumorRatio, defaultDwCount));
+
+        regionStart += regionLength;
+
+        segments.add(createSegment(
+                regionStart, regionStart + regionLength - 1, SegmentSupport.NONE, GermlineStatus.DIPLOID, defaultBafCount,
+                defaultBaf, defaultObsTumorRatio, defaultDwCount));
+
+        result = SupersegmentIdentifier.identify(segments);
+
+        assertEquals(2, result.Supersegments.size());
+    }
+
+    private static ObservedRegion createSegment(
+            int start, int end, final SegmentSupport support, final GermlineStatus germlineStatus,
+            int bafCount, double observedBaf, double observedTumorRatio, int depthWindowCount)
     {
         return new ObservedRegion(
-                chromosome, start, end, true, support, bafCount, 0.5, depthWindowCount,
-                observedTumorRatio, 1.0, 1.0, germlineStatus, false, gcContent,
+                CHR_1, start, end, true, support, bafCount, observedBaf, depthWindowCount,
+                observedTumorRatio, 1.0, 1.0, germlineStatus, false, 0.45,
                 start, start, 0, 0, 0, 0,
                 0, 0, 0, 0, 0);
     }
 
     private static ObservedRegion bothNoneSegment(
-            final String chromosome, int start, int end, int bafCount, double observedTumorRatio, double gcContent, int depthWindowCount)
+            int start, int end, int bafCount, double observedTumorRatio, int depthWindowCount)
     {
-        return segment(
-                chromosome, start, end, SegmentSupport.NONE, GermlineStatus.DIPLOID,
-                bafCount, observedTumorRatio, gcContent, depthWindowCount);
+        return createSegment(
+                start, end, SegmentSupport.NONE, GermlineStatus.DIPLOID,
+                bafCount, 0.5, observedTumorRatio, depthWindowCount);
     }
 
-    private static ObservedRegion bothNoneSegment(final String chromosome, int start, int end, int bafCount, double observedTumorRatio)
+    private static ObservedRegion bothNoneSegment(int start, int end, int bafCount, double observedTumorRatio)
     {
-        return bothNoneSegment(chromosome, start, end, bafCount, observedTumorRatio, 0.45, 100);
+        return bothNoneSegment(start, end, bafCount, observedTumorRatio, 100);
     }
 }

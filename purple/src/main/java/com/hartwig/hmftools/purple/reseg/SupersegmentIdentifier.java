@@ -24,6 +24,7 @@ public final class SupersegmentIdentifier
         int n = segmentsInOrder.size();
 
         boolean[] bothContinuousDiploid = new boolean[n];
+        boolean[] hasDiploidBafChange = new boolean[n];
         boolean[] canBeSkipped = new boolean[n];
 
         for(int i = 0; i < n; i++)
@@ -34,17 +35,13 @@ public final class SupersegmentIdentifier
             ObservedRegion nextSegment = (i + 1 < n) ? segmentsInOrder.get(i + 1) : null;
             SegmentSupport nextSupport = nextSegment != null ? nextSegment.support() : null;
 
-
             bothContinuousDiploid[i] = segment.support() == SegmentSupport.NONE && nextSupport == SegmentSupport.NONE
                     && segment.germlineStatus() == GermlineStatus.DIPLOID;
 
-            if(bothContinuousDiploid[i])
+            if(bothContinuousDiploid[i] && prevSegment != null && prevSegment.germlineStatus() == GermlineStatus.DIPLOID
+            && segmentsHaveBafDifference(prevSegment, segment))
             {
-                if((prevSegment != null && segmentsHaveBafDifference(prevSegment, segment))
-                || (nextSegment != null && segmentsHaveBafDifference(segment, nextSegment)))
-                {
-                    bothContinuousDiploid[i] = false;
-                }
+                hasDiploidBafChange[i] = true;
             }
 
             boolean isDeletion = segment.germlineStatus() == GermlineStatus.HOM_DELETION
@@ -61,8 +58,8 @@ public final class SupersegmentIdentifier
 
         for(int i = 0; i < n; i++)
         {
-            boolean prevBothNone = i > 0 && bothContinuousDiploid[i - 1];
-            rawNewSuperSegment[i] = bothContinuousDiploid[i] && !prevBothNone;
+            boolean prevBothContinuousDiploid = i > 0 && bothContinuousDiploid[i - 1];
+            rawNewSuperSegment[i] = (bothContinuousDiploid[i] && !prevBothContinuousDiploid) || hasDiploidBafChange[i];
         }
 
         boolean[] skipOver = new boolean[n];
