@@ -2,6 +2,7 @@ package com.hartwig.hmftools.common.bam.reader;
 
 import static java.lang.String.format;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -69,17 +70,20 @@ final class CramContainerReader implements AutoCloseable
         mValidationStringency = validationStringency;
     }
 
-    Container readContainer(long offset)
+    // Reads the whole container in one file read. htsjdk would read its header from the file one byte at a time.
+    Container readContainer(CramContainer cramContainer)
     {
+        byte[] containerBytes = new byte[Math.toIntExact(cramContainer.endOffset() - cramContainer.offset())];
         try
         {
-            mStream.seek(offset);
+            mStream.seek(cramContainer.offset());
+            mStream.readFully(containerBytes);
         }
         catch(IOException e)
         {
-            throw new UncheckedIOException("failed to seek CRAM container at offset " + offset, e);
+            throw new UncheckedIOException("failed to read CRAM container at offset " + cramContainer.offset(), e);
         }
-        return new Container(mVersion, mStream, offset);
+        return new Container(mVersion, new ByteArrayInputStream(containerBytes), cramContainer.offset());
     }
 
     record RecordsWithoutBaseQuals(

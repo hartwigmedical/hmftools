@@ -231,19 +231,23 @@ public class CramContainerReaderTest
         List<T> decoded = new ArrayList<>();
         try(CramContainerReader reader = createReader(cramFile))
         {
-            containerOffsets(cramFile).forEach(offset -> decoded.add(decode.apply(reader, reader.readContainer(offset))));
+            containers(cramFile).forEach(container -> decoded.add(decode.apply(reader, reader.readContainer(container))));
         }
         return decoded;
     }
 
-    private static List<Long> containerOffsets(File cramFile)
+    private static List<CramContainer> containers(File cramFile)
     {
         try(InputStream indexStream = new FileInputStream(cramFile.getPath() + ".crai"))
         {
-            return CRAMCRAIIndexer.readIndex(indexStream).getCRAIEntries().stream()
+            List<Long> offsets = CRAMCRAIIndexer.readIndex(indexStream).getCRAIEntries().stream()
                     .map(CRAIEntry::getContainerStartByteOffset)
                     .distinct()
                     .sorted()
+                    .toList();
+            return IntStream.range(0, offsets.size())
+                    .mapToObj(i -> new CramContainer(
+                            offsets.get(i), i + 1 < offsets.size() ? offsets.get(i + 1) : cramFile.length(), List.of()))
                     .toList();
         }
         catch(IOException e)

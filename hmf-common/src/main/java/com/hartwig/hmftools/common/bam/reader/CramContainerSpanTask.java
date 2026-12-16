@@ -33,7 +33,7 @@ final class CramContainerSpanTask extends ReaderTask
         CramContainerReader cramReader = mThreadReaders.get().cramReader();
         for(CramContainer cramContainer : mContainers)
         {
-            Container container = cramReader.readContainer(cramContainer.offset());
+            Container container = cramReader.readContainer(cramContainer);
             RecordsWithoutBaseQuals recordsWithoutBaseQuals = cramReader.decodeWithoutBaseQuals(container);
             List<SAMRecord> records = recordsWithoutBaseQuals != null ? recordsWithoutBaseQuals.records() : cramReader.decode(container);
             List<Integer> consumeIndices = new ArrayList<>();
