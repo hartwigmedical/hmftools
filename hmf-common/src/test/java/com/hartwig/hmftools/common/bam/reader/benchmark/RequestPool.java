@@ -58,7 +58,7 @@ record RequestPool(
         return laps;
     }
 
-    static List<SAMSequenceRecord> findContigs(SAMFileHeader header, List<String> contigNames)
+    private static List<SAMSequenceRecord> findContigs(SAMFileHeader header, List<String> contigNames)
     {
         return contigNames.stream()
                 .map(contig ->
