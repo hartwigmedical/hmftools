@@ -4,6 +4,7 @@ import java.awt.Color;
 import java.io.IOException;
 import java.io.InputStream;
 
+import com.hartwig.hmftools.common.fonts.NimbusSans;
 import com.hartwig.hmftools.orange.OrangeApplication;
 
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -54,9 +55,6 @@ public class ReportResources
     public static final Color PALETTE_ORANGE_5 = new Color(175, 125, 0);
     public static final Color PALETTE_ORANGE_6 = new Color(155, 115, 0);
 
-    private static final String FONT_REGULAR_PATH = "fonts/nimbus-sans/NimbusSansL-Regular.ttf";
-    private static final String FONT_BOLD_PATH = "fonts/nimbus-sans/NimbusSansL-Bold.ttf";
-
     // Standard font sizes
     public static final float FONT_SIZE_CHAPTER_TITLE = 10;
     public static final float FONT_SIZE_TABLE_TITLE = 8;
@@ -83,7 +81,7 @@ public class ReportResources
 
     public static ReportResources create(final PDDocument document)
     {
-        return new ReportResources(loadFont(document, FONT_REGULAR_PATH), loadFont(document, FONT_BOLD_PATH));
+        return new ReportResources(loadFont(document, NimbusSans.openRegular()), loadFont(document, NimbusSans.openBold()));
     }
 
     public PDFont fontRegular()
@@ -117,14 +115,10 @@ public class ReportResources
         cells.forEach(x -> x.setFillColor(PALETTE_SMOKE_GREY));
     }
 
-    private static PDFont loadFont(final PDDocument document, final String resourcePath)
+    private static PDFont loadFont(final PDDocument document, final InputStream fontStream)
     {
-        try(InputStream is = ReportResources.class.getClassLoader().getResourceAsStream(resourcePath))
+        try(InputStream is = fontStream)
         {
-            if(is == null)
-            {
-                throw new IllegalStateException("Font resource not found: " + resourcePath);
-            }
             return PDType0Font.load(document, is);
         }
         catch(IOException exception)
