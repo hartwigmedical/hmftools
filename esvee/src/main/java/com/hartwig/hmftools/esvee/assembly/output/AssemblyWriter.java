@@ -3,7 +3,6 @@ package com.hartwig.hmftools.esvee.assembly.output;
 import static com.hartwig.hmftools.common.utils.file.FileDelimiters.TSV_DELIM;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.closeBufferedWriter;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.createBufferedWriter;
-import static com.hartwig.hmftools.esvee.assembly.AssemblyConfig.READ_ID_TRIMMER;
 import static com.hartwig.hmftools.esvee.assembly.AssemblyConfig.SV_LOGGER;
 import static com.hartwig.hmftools.esvee.assembly.output.AssemblyWriterUtils.addPhasingHeader;
 import static com.hartwig.hmftools.esvee.assembly.output.AssemblyWriterUtils.addPhasingInfo;
@@ -164,7 +163,7 @@ public class AssemblyWriter
 
             if(mConfig.AssemblyDetailedTsv)
             {
-                sj.add(READ_ID_TRIMMER.restore(assembly.initialReadId()));
+                sj.add(assembly.initialReadId());
                 sj.add(assembly.extBaseBuildInfo());
                 sj.add(String.valueOf(assembly.mismatchReadCount()));
 

@@ -70,7 +70,6 @@ import com.hartwig.hmftools.common.genome.refgenome.RefGenomeVersion;
 import com.hartwig.hmftools.common.region.SpecificRegions;
 import com.hartwig.hmftools.common.utils.config.ConfigBuilder;
 import com.hartwig.hmftools.esvee.assembly.types.Junction;
-import com.hartwig.hmftools.esvee.common.ReadIdTrimmer;
 import com.hartwig.hmftools.esvee.common.WriteType;
 
 import org.apache.logging.log4j.LogManager;
@@ -147,8 +146,6 @@ public class AssemblyConfig
     private static final String ASSEMBLY_TSV_DETAILED = "assembly_detailed_tsv";
 
     public static final Logger SV_LOGGER = LogManager.getLogger(AssemblyConfig.class);
-
-    public static ReadIdTrimmer READ_ID_TRIMMER;
 
     public AssemblyConfig(final ConfigBuilder configBuilder)
     {
@@ -339,8 +336,6 @@ public class AssemblyConfig
         AssemblyRefBaseWriteMax = hasFilters ? 0 : configBuilder.getInteger(ASSEMBLY_REF_BASE_WRITE_MAX);
 
         Threads = parseThreads(configBuilder);
-
-        READ_ID_TRIMMER = new ReadIdTrimmer(!hasFilters && TumorBams.size() == 1);
     }
 
     public List<String> combinedSampleIds()
@@ -470,7 +465,5 @@ public class AssemblyConfig
 
         AssemblyBuildDebug = false;
         WriteCandidateReads = false;
-
-        READ_ID_TRIMMER = new ReadIdTrimmer(false);
     }
 }

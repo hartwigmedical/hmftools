@@ -14,7 +14,6 @@ import static com.hartwig.hmftools.common.bam.SupplementaryReadData.extractAlign
 import static com.hartwig.hmftools.common.genome.region.Orientation.FORWARD;
 import static com.hartwig.hmftools.common.genome.region.Orientation.REVERSE;
 import static com.hartwig.hmftools.common.utils.Arrays.copyArray;
-import static com.hartwig.hmftools.esvee.assembly.AssemblyConfig.READ_ID_TRIMMER;
 import static com.hartwig.hmftools.esvee.assembly.read.ReadAdjustments.findLowBaseQualTrimCount;
 import static com.hartwig.hmftools.esvee.common.IndelCoords.findIndelCoords;
 import static com.hartwig.hmftools.esvee.common.SvConstants.BAM_HEADER_SAMPLE_INDEX_TAG;
@@ -164,7 +163,7 @@ public class Read
     public String id()
     {
         if(mId == null)
-            mId = READ_ID_TRIMMER.trim(mRecord.getReadName());
+            mId = mRecord.getReadName();
 
         return mId;
     }
