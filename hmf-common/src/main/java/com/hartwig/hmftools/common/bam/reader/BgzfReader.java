@@ -52,6 +52,7 @@ final class BgzfReader implements AutoCloseable
         }
     }
 
+    // Moves to a virtual offset. Its upper 48 bits are the block's file offset and its lower 16 the offset in the inflated block.
     void seek(long virtualOffset)
     {
         long blockAddress = virtualOffset >>> 16;
@@ -138,6 +139,7 @@ final class BgzfReader implements AutoCloseable
         }
     }
 
+    // Inflates the block at the file offset and checks its CRC.
     private void loadBlock(long blockAddress)
     {
         int compressedSize = readCompressedSize(blockAddress);
@@ -209,6 +211,8 @@ final class BgzfReader implements AutoCloseable
         }
     }
 
+    // Makes sure the file bytes are in the file buffer and returns their offset in it. Reads several blocks at once to save
+    // file reads.
     private int bufferFileBytes(long fileOffset, int size)
     {
         boolean isBuffered = fileOffset >= mFileBufferStart && fileOffset + size <= mFileBufferStart + mFileBufferSize;

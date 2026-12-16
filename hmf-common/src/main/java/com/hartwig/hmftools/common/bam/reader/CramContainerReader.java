@@ -40,7 +40,8 @@ import htsjdk.samtools.cram.structure.block.Block;
 import htsjdk.samtools.cram.structure.block.BlockCompressionMethod;
 import htsjdk.samtools.seekablestream.SeekableFileStream;
 
-// Reads and decodes single CRAM containers by file offset.
+// Reads and decodes single CRAM containers by file offset. Uses htsjdk's decoder with a faster rANS decoder, and can
+// skip the base quals until the caller knows which records need them.
 final class CramContainerReader implements AutoCloseable
 {
     private static final byte DEFAULT_BASE_QUAL = '?' - '!';
@@ -139,6 +140,8 @@ final class CramContainerReader implements AutoCloseable
         return new RecordsWithoutBaseQuals(container, baseQualContentId, records, sliceCramRecords);
     }
 
+    // Fills the base quals of the records at the given indices. Reads them straight from each slice's base qual block, or
+    // decodes the whole container again if a slice stores them in a way this can't follow.
     void fillBaseQuals(RecordsWithoutBaseQuals decoded, List<Integer> recordIndices)
     {
         int sliceCount = decoded.sliceCramRecords().size();
@@ -210,6 +213,8 @@ final class CramContainerReader implements AutoCloseable
         }
     }
 
+    // Finds where each record's base quals start in the slice's base qual block. Returns null if a record keeps base quals
+    // in read features without a base qual array, since only htsjdk's full decode handles that.
     @Nullable
     private SliceBaseQuals readSliceBaseQuals(RecordsWithoutBaseQuals decoded, int sliceIndex)
     {
@@ -264,6 +269,7 @@ final class CramContainerReader implements AutoCloseable
         return sliceIndex;
     }
 
+    // Copies one record's base quals from the block, converting missing values as htsjdk does.
     private static byte[] resolveStoredBaseQuals(SliceBaseQuals sliceBaseQuals, int sliceRecordIndex)
     {
         int offset = sliceBaseQuals.arrayOffsets()[sliceRecordIndex];
@@ -281,6 +287,7 @@ final class CramContainerReader implements AutoCloseable
         return missingCount == baseQuals.length ? SAMRecord.NULL_QUALS : baseQuals;
     }
 
+    // Uses the same rule as htsjdk's decoder for whether a record stores a base qual array.
     private static boolean hasBaseQualArray(CRAMCompressionRecord cramRecord)
     {
         if(cramRecord.isSegmentUnmapped())
@@ -290,6 +297,7 @@ final class CramContainerReader implements AutoCloseable
         return cramRecord.isForcePreserveQualityScores();
     }
 
+    // Counts the base quals the record's read features store in the block ahead of its base qual array.
     private static int countReadFeatureBaseQuals(CRAMCompressionRecord cramRecord)
     {
         List<ReadFeature> readFeatures = cramRecord.getReadFeatures();
@@ -325,6 +333,8 @@ final class CramContainerReader implements AutoCloseable
         return false;
     }
 
+    // Finds the external block holding the base quals. Returns null if another data series or the embedded reference may
+    // share the block, since skipping a shared block would corrupt other fields.
     @Nullable
     private static Integer getBaseQualContentId(Container container)
     {
@@ -360,6 +370,7 @@ final class CramContainerReader implements AutoCloseable
         return contentId;
     }
 
+    // Lists the external blocks an encoding reads from. Returns null for an unknown encoding, which might read any block.
     @Nullable
     private static List<Integer> getExternalContentIds(EncodingID encodingId, ByteBuffer params)
     {
@@ -400,6 +411,7 @@ final class CramContainerReader implements AutoCloseable
         return encodingId != null ? getExternalContentIds(encodingId, nestedParams) : null;
     }
 
+    // Decodes rANS blocks with our own decoder, which is much faster than htsjdk's.
     private static class RansDecodingCompressorCache extends CompressorCache
     {
         private final Rans4x8Decoder mRansDecoder = new Rans4x8Decoder();
@@ -425,6 +437,7 @@ final class CramContainerReader implements AutoCloseable
         }
     }
 
+    // Gives htsjdk empty base qual blocks instead of decompressing them, so the decode fills every field except base quals.
     private static class SkipBaseQualCompressorCache extends CompressorCache
     {
         private final CompressorCache mCompressorCache;

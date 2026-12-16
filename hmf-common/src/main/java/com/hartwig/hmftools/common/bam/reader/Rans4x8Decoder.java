@@ -14,6 +14,7 @@ final class Rans4x8Decoder
     private static final int LANE_COUNT = 4;
     private static final int HEADER_SIZE = 9;
 
+    // Per context, maps each frequency slot to its symbol, its offset in the symbol's range and the symbol's frequency, packed in one int.
     private final int[] mSlotEntries = new int[SYMBOL_COUNT * TOTAL_FREQ];
     private final int[] mContextFreqTotals = new int[SYMBOL_COUNT];
     private final int[] mStates = new int[LANE_COUNT];
@@ -21,6 +22,7 @@ final class Rans4x8Decoder
     private byte[] mIn;
     private int mInPos;
 
+    // Decodes one rANS 4x8 block. Fails on any corrupt or inconsistent data.
     byte[] decode(byte[] compressed)
     {
         if(compressed.length == 0)
@@ -82,6 +84,7 @@ final class Rans4x8Decoder
         return out;
     }
 
+    // Reads one frequency table per context. Contexts come in ascending order, with a run of consecutive contexts stored as a count.
     private void readOrder1Freqs()
     {
         int runLength = 0;
@@ -109,6 +112,7 @@ final class Rans4x8Decoder
         while(context != 0);
     }
 
+    // Reads one context's symbol frequencies and fills its slots. Symbols come in ascending order, with runs stored as a count.
     private void readContextFreqs(int context, boolean isZeroFreqTotal)
     {
         int slotOffset = context * TOTAL_FREQ;
@@ -122,6 +126,7 @@ final class Rans4x8Decoder
             {
                 freq = ((freq & 127) << 8) | readByte();
             }
+            // an order-1 frequency of 0 stands for the full total
             if(isZeroFreqTotal && freq == 0)
             {
                 freq = TOTAL_FREQ;
@@ -171,6 +176,7 @@ final class Rans4x8Decoder
         }
     }
 
+    // The four lanes take turns, one symbol each.
     private void decodeOrder0(byte[] out)
     {
         for(int i = 0; i < out.length; ++i)
@@ -179,6 +185,8 @@ final class Rans4x8Decoder
         }
     }
 
+    // Each lane decodes its own quarter of the output, with its previous symbol as context. The last lane also decodes the
+    // leftover bytes.
     private void decodeOrder1(byte[] out)
     {
         int laneSize = out.length / LANE_COUNT;
@@ -204,6 +212,7 @@ final class Rans4x8Decoder
         }
     }
 
+    // Decodes the lane's next symbol, then refills the lane's state from the input until it is back in range.
     private int decodeSymbol(int lane, int context)
     {
         int state = mStates[lane];

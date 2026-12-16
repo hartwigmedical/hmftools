@@ -27,6 +27,7 @@ final class CramContainerSpanTask extends ReaderTask
         mThreadReaders = threadReaders;
     }
 
+    // Filters each container's records before filling base quals, so only consumed records get them.
     @Override
     void read(ReaderTaskProcessor processor, RecordCounts counts)
     {
