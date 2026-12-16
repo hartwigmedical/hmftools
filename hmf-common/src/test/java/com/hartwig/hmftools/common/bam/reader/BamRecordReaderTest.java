@@ -135,15 +135,9 @@ public class BamRecordReaderTest
     private static void readWithBamRecordReader(
             File bamFile, ValidationStringency validationStringency, Consumer<BamRecordReader> read)
     {
-        try(SamReader samReader = openWithHtsjdk(bamFile, validationStringency);
-                BamRecordReader reader = new BamRecordReader(
-                        bamFile, samReader.getFileHeader(), samReader.indexing().getIndex(), validationStringency))
+        try(BamRecordReader reader = new BamRecordReader(bamFile, validationStringency))
         {
             read.accept(reader);
-        }
-        catch(IOException e)
-        {
-            throw new UncheckedIOException(e);
         }
     }
 

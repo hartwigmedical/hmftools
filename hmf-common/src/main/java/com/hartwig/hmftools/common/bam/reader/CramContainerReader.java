@@ -28,6 +28,7 @@ import htsjdk.samtools.cram.encoding.readfeatures.ReadFeature;
 import htsjdk.samtools.cram.encoding.readfeatures.Scores;
 import htsjdk.samtools.cram.io.ITF8;
 import htsjdk.samtools.cram.ref.CRAMReferenceSource;
+import htsjdk.samtools.cram.ref.ReferenceSource;
 import htsjdk.samtools.cram.structure.CRAMCompressionRecord;
 import htsjdk.samtools.cram.structure.CompressionHeader;
 import htsjdk.samtools.cram.structure.CompressorCache;
@@ -49,12 +50,14 @@ final class CramContainerReader implements AutoCloseable
     private final SeekableFileStream mStream;
     private final CRAMVersion mVersion;
     private final SAMFileHeader mHeader;
+    @Nullable
+    private final CramRefGenomeSource mRefGenomeSource;
     private final CRAMReferenceRegion mReferenceRegion;
     private final ValidationStringency mValidationStringency;
     private final CompressorCache mCompressorCache = new RansDecodingCompressorCache();
 
     CramContainerReader(
-            File cramFile, CRAMReferenceSource referenceSource, ValidationStringency validationStringency,
+            File cramFile, @Nullable File refGenomeFile, ValidationStringency validationStringency,
             BiFunction<CRAMReferenceSource, SAMFileHeader, CRAMReferenceRegion> refGenomeRegionFactory)
     {
         try
@@ -67,7 +70,9 @@ final class CramContainerReader implements AutoCloseable
         }
         mVersion = CramIO.readCramHeader(mStream).getCRAMVersion();
         mHeader = Container.readSAMFileHeaderContainer(mVersion, mStream, cramFile.getPath());
-        mReferenceRegion = refGenomeRegionFactory.apply(referenceSource, mHeader);
+        mRefGenomeSource = refGenomeFile != null ? new CramRefGenomeSource(refGenomeFile) : null;
+        mReferenceRegion = refGenomeRegionFactory.apply(
+                mRefGenomeSource != null ? mRefGenomeSource : ReferenceSource.getDefaultCRAMReferenceSource(), mHeader);
         mValidationStringency = validationStringency;
     }
 
@@ -189,6 +194,10 @@ final class CramContainerReader implements AutoCloseable
         catch(IOException e)
         {
             throw new UncheckedIOException(e);
+        }
+        if(mRefGenomeSource != null)
+        {
+            mRefGenomeSource.close();
         }
     }
 

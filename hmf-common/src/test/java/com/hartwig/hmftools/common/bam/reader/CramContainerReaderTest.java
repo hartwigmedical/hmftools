@@ -43,7 +43,6 @@ import htsjdk.samtools.cram.encoding.readfeatures.BaseQualityScore;
 import htsjdk.samtools.cram.encoding.readfeatures.ReadBase;
 import htsjdk.samtools.cram.encoding.readfeatures.ReadFeature;
 import htsjdk.samtools.cram.ref.CRAMReferenceSource;
-import htsjdk.samtools.cram.ref.ReferenceSource;
 import htsjdk.samtools.cram.structure.CRAMCompressionRecord;
 import htsjdk.samtools.cram.structure.CompressorCache;
 import htsjdk.samtools.cram.structure.Container;
@@ -259,7 +258,7 @@ public class CramContainerReaderTest
     private CramContainerReader createReader(File cramFile)
     {
         return new CramContainerReader(
-                cramFile, new ReferenceSource(writeReference(mTempFolder.getRoot())), ValidationStringency.STRICT,
+                cramFile, writeReference(mTempFolder.getRoot()), ValidationStringency.STRICT,
                 this::createRefGenomeRegion);
     }
 }

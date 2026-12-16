@@ -1,8 +1,6 @@
 package com.hartwig.hmftools.common.bam.reader;
 
 import java.io.File;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -11,12 +9,9 @@ import java.util.function.BiFunction;
 import org.jetbrains.annotations.Nullable;
 
 import htsjdk.samtools.SAMFileHeader;
-import htsjdk.samtools.SamReader;
-import htsjdk.samtools.SamReaderFactory;
 import htsjdk.samtools.ValidationStringency;
 import htsjdk.samtools.cram.build.CRAMReferenceRegion;
 import htsjdk.samtools.cram.ref.CRAMReferenceSource;
-import htsjdk.samtools.cram.ref.ReferenceSource;
 
 // Holds BAM/CRAM readers for each thread.
 final class ThreadReaders implements AutoCloseable
@@ -53,10 +48,6 @@ final class ThreadReaders implements AutoCloseable
         @Nullable
         private final File mRefGenomeFile;
         @Nullable
-        private CRAMReferenceSource mReferenceSource;
-        @Nullable
-        private SamReader mSamReader;
-        @Nullable
         private CramContainerReader mCramReader;
         @Nullable
         private BamRecordReader mBamRecordReader;
@@ -75,10 +66,7 @@ final class ThreadReaders implements AutoCloseable
         {
             if(mCramReader == null)
             {
-                mReferenceSource = mRefGenomeFile == null
-                        ? ReferenceSource.getDefaultCRAMReferenceSource()
-                        : new CramRefGenomeSource(mRefGenomeFile);
-                mCramReader = new CramContainerReader(mBamFile, mReferenceSource, mValidationStringency, mRefGenomeRegionFactory);
+                mCramReader = new CramContainerReader(mBamFile, mRefGenomeFile, mValidationStringency, mRefGenomeRegionFactory);
             }
             return mCramReader;
         }
@@ -87,9 +75,7 @@ final class ThreadReaders implements AutoCloseable
         {
             if(mBamRecordReader == null)
             {
-                mSamReader = SamReaderFactory.makeDefault().validationStringency(mValidationStringency).open(mBamFile);
-                mBamRecordReader = new BamRecordReader(
-                        mBamFile, mSamReader.getFileHeader(), mSamReader.indexing().getIndex(), mValidationStringency);
+                mBamRecordReader = new BamRecordReader(mBamFile, mValidationStringency);
             }
             return mBamRecordReader;
         }
@@ -101,24 +87,9 @@ final class ThreadReaders implements AutoCloseable
             {
                 mBamRecordReader.close();
             }
-            try
-            {
-                if(mSamReader != null)
-                {
-                    mSamReader.close();
-                }
-            }
-            catch(IOException e)
-            {
-                throw new UncheckedIOException(e);
-            }
             if(mCramReader != null)
             {
                 mCramReader.close();
-            }
-            if(mReferenceSource instanceof CramRefGenomeSource refGenomeSource)
-            {
-                refGenomeSource.close();
             }
         }
     }

@@ -1,6 +1,8 @@
 package com.hartwig.hmftools.common.bam.reader;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.function.Consumer;
@@ -14,6 +16,8 @@ import htsjdk.samtools.SAMFileHeader;
 import htsjdk.samtools.SAMFormatException;
 import htsjdk.samtools.SAMRecord;
 import htsjdk.samtools.SAMUtils;
+import htsjdk.samtools.SamReader;
+import htsjdk.samtools.SamReaderFactory;
 import htsjdk.samtools.ValidationStringency;
 
 // Reads BAM records straight from the file's BGZF blocks, which is faster than htsjdk's reader. It still uses htsjdk's
@@ -24,6 +28,7 @@ final class BamRecordReader implements AutoCloseable
     private static final int FIXED_FIELDS_SIZE = 32;
     private static final int RECORD_PREFIX_SIZE = Integer.BYTES + FIXED_FIELDS_SIZE;
 
+    private final SamReader mSamReader;
     private final BgzfReader mBgzfReader;
     private final SAMFileHeader mHeader;
     private final BAMIndex mIndex;
@@ -31,11 +36,12 @@ final class BamRecordReader implements AutoCloseable
     private final byte[] mRecordPrefix = new byte[RECORD_PREFIX_SIZE];
     private final ByteBuffer mRecordPrefixBuffer = ByteBuffer.wrap(mRecordPrefix).order(ByteOrder.LITTLE_ENDIAN);
 
-    BamRecordReader(File bamFile, SAMFileHeader header, BAMIndex index, ValidationStringency validationStringency)
+    BamRecordReader(File bamFile, ValidationStringency validationStringency)
     {
+        mSamReader = SamReaderFactory.makeDefault().validationStringency(validationStringency).open(bamFile);
         mBgzfReader = new BgzfReader(bamFile);
-        mHeader = header;
-        mIndex = index;
+        mHeader = mSamReader.getFileHeader();
+        mIndex = mSamReader.indexing().getIndex();
         mValidationStringency = validationStringency;
     }
 
@@ -106,6 +112,14 @@ final class BamRecordReader implements AutoCloseable
     public void close()
     {
         mBgzfReader.close();
+        try
+        {
+            mSamReader.close();
+        }
+        catch(IOException e)
+        {
+            throw new UncheckedIOException(e);
+        }
     }
 
     // Checks if the record sorts after the interval. An interval end of 0 or less means the end of the contig.
