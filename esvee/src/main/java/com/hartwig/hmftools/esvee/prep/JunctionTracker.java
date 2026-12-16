@@ -49,7 +49,6 @@ import com.hartwig.hmftools.common.perf.PerformanceCounter;
 import com.hartwig.hmftools.common.region.ChrBaseRegion;
 import com.hartwig.hmftools.common.utils.StartEndPair;
 import com.hartwig.hmftools.esvee.common.IndelCoords;
-import com.hartwig.hmftools.esvee.common.ReadIdTrimmer;
 import com.hartwig.hmftools.esvee.prep.types.DiscordantStats;
 import com.hartwig.hmftools.esvee.prep.types.JunctionData;
 import com.hartwig.hmftools.esvee.prep.types.PrepRead;
@@ -84,7 +83,6 @@ public class JunctionTracker
     private final List<JunctionData> mJunctions; // ordered by position
     private int mRecentJunctionIndex;
 
-    private ReadIdTrimmer mReadIdTrimmer;
     private int mInitialSupportingFrags;
     private final DiscordantStats mDiscordantStats;
 
@@ -119,7 +117,6 @@ public class JunctionTracker
         mRecentJunctionIndex = INVALID_JUNC_INDEX;
         mInitialSupportingFrags = 0;
         mDiscordantStats = new DiscordantStats();
-        mReadIdTrimmer = new ReadIdTrimmer(mConfig.TrimReadId);
 
         mPerfCounters = Lists.newArrayList();
 
@@ -191,13 +188,11 @@ public class JunctionTracker
                 return;
         }
 
-        String readId = mReadIdTrimmer.trim(read.id());
-
-        ReadGroup readGroup = mReadGroupMap.get(readId);
+        ReadGroup readGroup = mReadGroupMap.get(read.id());
 
         if(readGroup == null)
         {
-            readGroup = new ReadGroup(read, readId);
+            readGroup = new ReadGroup(read, read.id());
             mReadGroupMap.put(readGroup.id(), readGroup);
             return;
         }
@@ -232,7 +227,7 @@ public class JunctionTracker
 
         int permittedPositionDiff = isSbx() ? SBX_MAX_DUPLICATE_DISTANCE : 0; // matching Redux
 
-        int duplicateGroups = markSupplementaryDuplicates(mReadGroupMap, mReadIdTrimmer, permittedPositionDiff);
+        int duplicateGroups = markSupplementaryDuplicates(mReadGroupMap, permittedPositionDiff);
 
         if(duplicateGroups > 100)
         {

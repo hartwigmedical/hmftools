@@ -2,6 +2,8 @@ package com.hartwig.hmftools.esvee.common;
 
 public class ReadIdTrimmer
 {
+    // NOTE: currently unused - written to limit string storage, but doesn't work effectively across multiple BAMs give different prefixes
+
     private boolean mEnabled;
     private int mReadIdTrimIndex;
     private String mTrimmedBases;

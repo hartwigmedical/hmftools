@@ -38,7 +38,6 @@ import com.hartwig.hmftools.common.bam.SupplementaryReadData;
 import com.hartwig.hmftools.common.region.BaseRegion;
 import com.hartwig.hmftools.common.region.ChrBaseRegion;
 import com.hartwig.hmftools.common.test.SamRecordTestUtils;
-import com.hartwig.hmftools.esvee.common.ReadIdTrimmer;
 import com.hartwig.hmftools.esvee.prep.types.JunctionData;
 import com.hartwig.hmftools.esvee.prep.types.ReadGroup;
 import com.hartwig.hmftools.esvee.prep.types.PrepRead;
@@ -373,28 +372,26 @@ public class JunctionsTest
                 false, suppDataLower, true, mateCigar));
         primary2.setReadType(CANDIDATE_SUPPORT);
 
-        ReadIdTrimmer readIdTrimmer = new ReadIdTrimmer(true);
-
         Map<String,ReadGroup> readGroupsMap = Maps.newHashMap();
 
-        ReadGroup readGroup1 = new ReadGroup(primary1, readIdTrimmer.trim(primary1.id()));
+        ReadGroup readGroup1 = new ReadGroup(primary1, primary1.id());
         readGroupsMap.put(readGroup1.id(), readGroup1);
 
-        ReadGroup readGroup2 = new ReadGroup(supp2, readIdTrimmer.trim(supp2.id()));
+        ReadGroup readGroup2 = new ReadGroup(supp2, supp2.id());
         readGroupsMap.put(readGroup2.id(), readGroup2);
 
-        JunctionUtils.markSupplementaryDuplicates(readGroupsMap, readIdTrimmer, 0);
+        JunctionUtils.markSupplementaryDuplicates(readGroupsMap, 0);
         assertNotEquals(ReadGroupStatus.DUPLICATE, readGroup1.groupStatus());
         assertEquals(ReadGroupStatus.DUPLICATE, readGroup2.groupStatus());
 
         // test that the upper reads find the same duplicate
-        readGroup1 = new ReadGroup(supp1, readIdTrimmer.trim(supp1.id()));
+        readGroup1 = new ReadGroup(supp1, supp1.id());
         readGroupsMap.put(readGroup1.id(), readGroup1);
 
-        readGroup2 = new ReadGroup(primary2, readIdTrimmer.trim(primary2.id()));
+        readGroup2 = new ReadGroup(primary2, primary2.id());
         readGroupsMap.put(readGroup2.id(), readGroup2);
 
-        JunctionUtils.markSupplementaryDuplicates(readGroupsMap, readIdTrimmer, 0);
+        JunctionUtils.markSupplementaryDuplicates(readGroupsMap, 0);
         assertNotEquals(ReadGroupStatus.DUPLICATE, readGroup1.groupStatus());
         assertEquals(ReadGroupStatus.DUPLICATE, readGroup2.groupStatus());
 
@@ -402,23 +399,23 @@ public class JunctionsTest
         supp2.record().setAttribute(CONSENSUS_READ_ATTRIBUTE, "2:0");
         primary2.record().setAttribute(CONSENSUS_READ_ATTRIBUTE, "2:0");
 
-        readGroup1 = new ReadGroup(primary1, readIdTrimmer.trim(primary1.id()));
+        readGroup1 = new ReadGroup(primary1, primary1.id());
         readGroupsMap.put(readGroup1.id(), readGroup1);
 
-        readGroup2 = new ReadGroup(supp2, readIdTrimmer.trim(supp2.id()));
+        readGroup2 = new ReadGroup(supp2, supp2.id());
         readGroupsMap.put(readGroup2.id(), readGroup2);
 
-        JunctionUtils.markSupplementaryDuplicates(readGroupsMap, readIdTrimmer, 0);
+        JunctionUtils.markSupplementaryDuplicates(readGroupsMap, 0);
         assertEquals(ReadGroupStatus.DUPLICATE, readGroup1.groupStatus());
         assertNotEquals(ReadGroupStatus.DUPLICATE, readGroup2.groupStatus());
 
-        readGroup1 = new ReadGroup(supp1, readIdTrimmer.trim(supp1.id()));
+        readGroup1 = new ReadGroup(supp1, supp1.id());
         readGroupsMap.put(readGroup1.id(), readGroup1);
 
-        readGroup2 = new ReadGroup(primary2, readIdTrimmer.trim(primary2.id()));
+        readGroup2 = new ReadGroup(primary2, primary2.id());
         readGroupsMap.put(readGroup2.id(), readGroup2);
 
-        JunctionUtils.markSupplementaryDuplicates(readGroupsMap, readIdTrimmer, 0);
+        JunctionUtils.markSupplementaryDuplicates(readGroupsMap, 0);
         assertEquals(ReadGroupStatus.DUPLICATE, readGroup1.groupStatus());
         assertNotEquals(ReadGroupStatus.DUPLICATE, readGroup2.groupStatus());
     }
@@ -430,9 +427,6 @@ public class JunctionsTest
 
         String lowerCigar1 = "20S30M";
         String upperCigar1 = "20M30S";
-
-        String lowerCigar2 = "20S31M";
-        String upperCigar2 = "20M31S";
 
         SupplementaryReadData suppDataUpper = new SupplementaryReadData(
                 CHR_3, 1000, SupplementaryReadData.SUPP_POS_STRAND, upperCigar1, DEFAULT_MAP_QUAL);
@@ -464,17 +458,15 @@ public class JunctionsTest
         primary2.record().setReadPairedFlag(false);
         primary2.setReadType(CANDIDATE_SUPPORT);
 
-        ReadIdTrimmer readIdTrimmer = new ReadIdTrimmer(true);
-
         Map<String,ReadGroup> readGroupsMap = Maps.newHashMap();
 
-        ReadGroup readGroup1 = new ReadGroup(primary1, readIdTrimmer.trim(primary1.id()));
+        ReadGroup readGroup1 = new ReadGroup(primary1, primary1.id());
         readGroupsMap.put(readGroup1.id(), readGroup1);
 
-        ReadGroup readGroup2 = new ReadGroup(supp2, readIdTrimmer.trim(supp2.id()));
+        ReadGroup readGroup2 = new ReadGroup(supp2, supp2.id());
         readGroupsMap.put(readGroup2.id(), readGroup2);
 
-        JunctionUtils.markSupplementaryDuplicates(readGroupsMap, readIdTrimmer, 2);
+        JunctionUtils.markSupplementaryDuplicates(readGroupsMap, 2);
         assertNotEquals(ReadGroupStatus.DUPLICATE, readGroup1.groupStatus());
         assertEquals(ReadGroupStatus.DUPLICATE, readGroup2.groupStatus());
     }

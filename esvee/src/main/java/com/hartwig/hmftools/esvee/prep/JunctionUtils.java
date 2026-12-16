@@ -2,7 +2,6 @@ package com.hartwig.hmftools.esvee.prep;
 
 import static java.lang.Math.abs;
 import static java.lang.Math.min;
-import static java.lang.String.format;
 
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.ALIGNMENT_SCORE_ATTRIBUTE;
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.XS_ATTRIBUTE;
@@ -21,7 +20,6 @@ import static com.hartwig.hmftools.esvee.prep.ReadFilters.isChimericRead;
 import static com.hartwig.hmftools.esvee.prep.types.FragmentData.unclippedPosition;
 import static com.hartwig.hmftools.esvee.prep.types.ReadGroupStatus.DUPLICATE;
 
-import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -31,7 +29,6 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.hartwig.hmftools.common.genome.region.Orientation;
-import com.hartwig.hmftools.esvee.common.ReadIdTrimmer;
 import com.hartwig.hmftools.esvee.prep.types.FragmentData;
 import com.hartwig.hmftools.esvee.prep.types.JunctionData;
 import com.hartwig.hmftools.esvee.prep.types.PrepRead;
@@ -429,8 +426,7 @@ public final class JunctionUtils
         return xsScore != null && asScore - xsScore >= MIN_ALIGNMENT_SCORE_DIFF;
     }
 
-    public static int markSupplementaryDuplicates(
-            final Map<String,ReadGroup> readGroupMap, final ReadIdTrimmer readIdTrimmer, int permittedPositionDiff)
+    public static int markSupplementaryDuplicates(final Map<String,ReadGroup> readGroupMap, int permittedPositionDiff)
     {
         Map<Integer,List<PrepRead>> initialPositionMap = Maps.newHashMap();
 
@@ -548,7 +544,7 @@ public final class JunctionUtils
                         markNextAsDuplicate = (firstFrag.IsPrimary == firstFrag.ReadIsLowerVsSuppData);
                     }
 
-                    String duplicateReadId = readIdTrimmer.trim(markNextAsDuplicate ? nextFrag.Read.id() : firstFrag.Read.id());
+                    String duplicateReadId = markNextAsDuplicate ? nextFrag.Read.id() : firstFrag.Read.id();
 
                     SV_LOGGER.trace("duplicate fragment({}) vs other({})",
                             markNextAsDuplicate ? nextFrag : firstFrag, markNextAsDuplicate ? firstFrag : nextFrag);
@@ -557,8 +553,8 @@ public final class JunctionUtils
 
                     if(duplicateGroup == null)
                     {
-                        SV_LOGGER.error("duplicateReadId({}) group not found from read({}), trimmerEnabled({})",
-                                duplicateReadId, markNextAsDuplicate ? nextFrag.Read.id() : firstFrag.Read.id(), readIdTrimmer.enabled());
+                        SV_LOGGER.error("duplicateReadId({}) group not found from read({})",
+                                duplicateReadId, markNextAsDuplicate ? nextFrag.Read.id() : firstFrag.Read.id());
                         return duplicateFragmentCount;
                     }
 

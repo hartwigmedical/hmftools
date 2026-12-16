@@ -80,7 +80,6 @@ public class PrepConfig
 
     public final int Threads;
     public final boolean UseCacheBam;
-    public final boolean TrimReadId;
 
     // debug
     public final SpecificRegions SpecificChrRegions;
@@ -106,7 +105,6 @@ public class PrepConfig
 
     private static final String USE_CACHE_BAM = "use_cache_bam";
     private static final String NO_CLEAN_UP = "no_clean_up";
-    private static final String NO_TRIM_READ_ID = "no_trim_read_id";
     private static final String MAX_FRAG_LENGTH_OVERRIDE = "max_frag_length_override";
     private static final String APPLY_LENIENT_INSERT_AND_SUPP_FILTERS = "apply_lenient_insert_supp_filters";
 
@@ -175,7 +173,6 @@ public class PrepConfig
         MaxFragmentLengthOverride = configBuilder.getInteger(MAX_FRAG_LENGTH_OVERRIDE);
 
         // optimisations and debug
-        TrimReadId = !configBuilder.hasFlag(NO_TRIM_READ_ID) && !SpecificChrRegions.hasFilters() && BamFiles.size() == 1;
         UseCacheBam = !SpecificChrRegions.hasFilters() || configBuilder.hasFlag(USE_CACHE_BAM);
         NoCleanUp = configBuilder.hasFlag(NO_CLEAN_UP);
         PerfDebug = configBuilder.hasFlag(PERF_DEBUG);
@@ -220,7 +217,6 @@ public class PrepConfig
         addSpecificChromosomesRegionsConfig(configBuilder);
         configBuilder.addConfigItem(LOG_READ_IDS, false, LOG_READ_IDS_DESC);
         configBuilder.addFlag(USE_CACHE_BAM, "Write a BAM to cache candidate reads");
-        configBuilder.addFlag(NO_TRIM_READ_ID, "Disable use of a shortened readId internally");
         configBuilder.addFlag(NO_CLEAN_UP, "Keep candidate cache BAM files");
         configBuilder.addFlag(PERF_DEBUG, PERF_DEBUG_DESC);
         configBuilder.addFlag(APPLY_LENIENT_INSERT_AND_SUPP_FILTERS, "Allow short fragments vs aligned score, and supps with low align scores");
@@ -266,7 +262,6 @@ public class PrepConfig
         Threads = 1;
         UseCacheBam = false;
         PerfDebug = false;
-        TrimReadId = false;
         NoCleanUp = false;
         MaxFragmentLengthOverride = -1;
     }

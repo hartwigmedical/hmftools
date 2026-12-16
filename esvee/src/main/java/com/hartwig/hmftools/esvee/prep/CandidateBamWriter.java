@@ -19,7 +19,6 @@ import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import com.hartwig.hmftools.common.bamops.BamMerger;
 import com.hartwig.hmftools.common.perf.TaskExecutor;
-import com.hartwig.hmftools.esvee.common.ReadIdTrimmer;
 import com.hartwig.hmftools.esvee.prep.types.PrepRead;
 import com.hartwig.hmftools.esvee.prep.types.ReadGroup;
 import com.hartwig.hmftools.esvee.prep.types.ReadGroupStatus;
@@ -40,7 +39,6 @@ public class CandidateBamWriter
     private final Map<String, String> mCandidatesWriterBamFiles;
 
     private final Map<String, Set<String>> mChrJunctionReadIds;
-    private final ReadIdTrimmer mReadIdTrimmer;
 
     public CandidateBamWriter(final PrepConfig config)
     {
@@ -48,7 +46,6 @@ public class CandidateBamWriter
         mCandidatesWriters = Maps.newHashMap();
         mCandidatesWriterBamFiles = Maps.newHashMap();
         mChrJunctionReadIds = Maps.newHashMap();
-        mReadIdTrimmer = new ReadIdTrimmer(mConfig.TrimReadId);
     }
 
     public void addJunctionReadId(final Set<String> remotePartitions, final String readId)
@@ -221,10 +218,8 @@ public class CandidateBamWriter
         }
     }
 
-    private boolean checkJunctionRead(final String chromosome, final String readName)
+    private boolean checkJunctionRead(final String chromosome, final String readId)
     {
-        String readId = mReadIdTrimmer.trim(readName);
-
         Set<String> readIds = mChrJunctionReadIds.get(chromosome);
         if(readIds == null)
             return false;
