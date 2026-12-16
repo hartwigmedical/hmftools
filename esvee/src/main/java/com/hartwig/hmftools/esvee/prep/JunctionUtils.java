@@ -24,6 +24,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.Lists;
@@ -460,11 +461,14 @@ public final class JunctionUtils
                 }
                 else
                 {
-                    for(Map.Entry<Integer,List<PrepRead>> entry : initialPositionMap.entrySet())
+                    List<Integer> currentPositions = initialPositionMap.keySet().stream().collect(Collectors.toList());
+                    Collections.sort(currentPositions);
+
+                    for(Integer position : currentPositions)
                     {
-                        if(abs(entry.getKey() - unclippedPosition) <= permittedPositionDiff)
+                        if(abs(position - unclippedPosition) <= permittedPositionDiff)
                         {
-                            matchingGroups = entry.getValue();
+                            matchingGroups = initialPositionMap.get(position);
                             break;
                         }
                     }
@@ -483,8 +487,13 @@ public final class JunctionUtils
 
         int duplicateFragmentCount = 0;
 
-        for(List<PrepRead> reads : initialPositionMap.values())
+        List<Integer> currentPositions = initialPositionMap.keySet().stream().collect(Collectors.toList());
+        Collections.sort(currentPositions);
+
+        for(Integer position : currentPositions)
         {
+            List<PrepRead> reads = initialPositionMap.get(position);
+
             if(reads.size() < 2)
                 continue;
 
