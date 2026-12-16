@@ -23,7 +23,8 @@ python -m pytest tests
 
 ## Layout
 
-- `cuppapy/components/`: preprocessing, feature selection, profile similarity and logistic regression components,
+- `cuppapy/components/`: preprocessing, feature selection, profile similarity, logistic regression, calibration and
+  probability override components (plus `cuppapy/misc/utils.py`),
   copied from pycuppa (`cuppa/components/`). Two changes: the imports, and `logistic_regression.py` no longer silences
   scikit-learn's `ConvergenceWarning` for the whole program, as pycuppa does
 - `cuppapy/classifier/sub_classifiers.py`: the five sub-classifiers (`GenPosClassifier`, `Snv96Classifier`,

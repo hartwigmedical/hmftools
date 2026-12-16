@@ -17,3 +17,8 @@ class SUB_CLF_NAMES:
     @classmethod
     def get_rna_clf_names(cls) -> list[str]:
         return [cls.GENE_EXP, cls.ALT_SJ]
+
+
+## Sex-specific classes ================================
+DEFAULT_KEYWORDS_MALE_CLASSES = ("prostate","penis","penile","testis","testicular")
+DEFAULT_KEYWORDS_FEMALE_CLASSES = ("ovary","fallopian","ovarian","uterus","uterine","endometrium","endometrial","cervix","cervical")
