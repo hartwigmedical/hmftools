@@ -238,12 +238,6 @@ public class PartitionSlicer
 
             mSpanningReadCache.processSpanningReadGroups(mRegion, spanningGroupsMap);
 
-            List<ReadGroup> newExpectedGroups = remoteCandidateGroups.stream()
-                    .filter(x -> x.groupStatus() == EXPECTED).collect(Collectors.toList());
-
-            // ensure candidate groups are now written if they're not waiting on remote reads
-            expectedGroupCount += newExpectedGroups.size();
-
             if(totalGroupCount == 0)
                 return;
 
@@ -251,13 +245,6 @@ public class PartitionSlicer
                     mRegion, totalGroupCount, spanningGroupCount, remoteCandidateCount, expectedGroupCount);
 
             mWriter.writeReadGroups(junctionGroups);
-
-            if(!newExpectedGroups.isEmpty())
-            {
-                SV_LOGGER.debug("region({}) writing {} candidate groups marked as expected", mRegion, newExpectedGroups.size());
-
-                mWriter.writeReadGroups(newExpectedGroups);
-            }
         }
 
         if(mConfig.WriteTypes.contains(PREP_JUNCTION))

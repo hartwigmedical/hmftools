@@ -104,7 +104,6 @@ public class SpanningReadCache
                     .filter(x -> mConfig.SpecificChrRegions.Chromosomes.isEmpty() || !ignoreChromosome(chrFromChrPartition(x)))
                     .collect(Collectors.toList());
 
-            // NOTE: never executes so left off for now
             if(readGroup.conditionalOnRemoteReads())
             {
                 processCandidateReads(unprocessedPartitions, readGroup);
@@ -161,8 +160,10 @@ public class SpanningReadCache
 
     private void processCandidateReads(final List<String> unprocessedPartitions, final ReadGroup readGroup)
     {
-        if(unprocessedPartitions.isEmpty())
-            return;
+        // write all candidate groups (not already identified as expected from a prior junction group) to the cache
+
+        // NOTE: previously the unprocessed partition state was checked, and the read group dropped if its remote partition(s) had
+        // already been processed, but this opened up race conditions
 
         if(readGroup.reads().stream().allMatch(x -> ignoreChromosome(x.Chromosome)))
             return;
@@ -170,13 +171,11 @@ public class SpanningReadCache
         if(mConfig.UseCacheBam)
         {
             readGroup.reads().forEach(x -> mCandidateBamWriter.writeCandidateRead(x));
-            return;
         }
         else
         {
             mCandidateReadCache.processCandidateReads(unprocessedPartitions, readGroup);
         }
-
     }
 
     private void purgePartition(final String chrPartition)
