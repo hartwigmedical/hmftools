@@ -17,6 +17,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -33,6 +34,7 @@ import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.Nullable;
 
 import htsjdk.samtools.SAMFileHeader;
+import htsjdk.samtools.SAMSequenceRecord;
 import htsjdk.samtools.ValidationStringency;
 import htsjdk.samtools.cram.build.CRAMReferenceRegion;
 
@@ -118,13 +120,11 @@ public class ReaderTaskStrategySweep
         SAMFileHeader header = ParallelBamReaderBenchmark.readHeader(bamFile);
         List<String> contigs = Arrays.asList(configBuilder.getValue("contigs").split(","));
         Map<Scope, List<ChrBaseRegion>> scopeRegions = Map.of(
-                Scope.MAPPED, ParallelBamReaderBenchmark.wholeContigs(header).stream()
-                        .filter(region -> contigs.contains(region.chromosome()))
-                        .toList(),
-                Scope.SMALL_REGIONS, ParallelBamReaderBenchmark.smallRegions(
+                Scope.MAPPED, wholeContigs(header, contigs),
+                Scope.SMALL_REGIONS, smallRegions(
                         header, contigs, configBuilder.getInteger("small_region_count"), configBuilder.getInteger("small_region_length"),
                         configBuilder.getInteger("seed")),
-                Scope.DENSE_REGIONS, ParallelBamReaderBenchmark.smallRegions(
+                Scope.DENSE_REGIONS, smallRegions(
                         header, contigs, configBuilder.getInteger("dense_region_count"), configBuilder.getInteger("dense_region_length"),
                         configBuilder.getInteger("seed")));
         List<Scope> scopes = configBuilder.hasValue("scopes")
@@ -177,6 +177,43 @@ public class ReaderTaskStrategySweep
             }
         }
         LOGGER.info("reader task strategy sweep complete");
+    }
+
+    private static List<ChrBaseRegion> wholeContigs(SAMFileHeader header, List<String> contigNames)
+    {
+        return RequestPool.findContigs(header, contigNames).stream()
+                .map(contig -> new ChrBaseRegion(contig.getSequenceName(), 1, contig.getSequenceLength()))
+                .toList();
+    }
+
+    // Spreads the regions over the contigs in proportion to contig length, one region at a random offset in each equal slot.
+    // The slots keep the regions apart, so every record belongs to at most one region.
+    private static List<ChrBaseRegion> smallRegions(
+            SAMFileHeader header, List<String> contigNames, int regionCount, int regionLength, long seed)
+    {
+        List<SAMSequenceRecord> contigs = RequestPool.findContigs(header, contigNames);
+        long totalLength = contigs.stream().mapToLong(SAMSequenceRecord::getSequenceLength).sum();
+        Random random = new Random(seed);
+        List<ChrBaseRegion> regions = new ArrayList<>();
+        for(SAMSequenceRecord contig : contigs)
+        {
+            int contigRegionCount = (int) Math.round((double) regionCount * contig.getSequenceLength() / totalLength);
+            if(contigRegionCount == 0)
+            {
+                continue;
+            }
+            int slotLength = contig.getSequenceLength() / contigRegionCount;
+            if(slotLength < regionLength)
+            {
+                throw new IllegalArgumentException("too many small regions to fit apart on " + contig.getSequenceName());
+            }
+            for(int slot = 0; slot < contigRegionCount; ++slot)
+            {
+                int start = slot * slotLength + 1 + random.nextInt(slotLength - regionLength + 1);
+                regions.add(new ChrBaseRegion(contig.getSequenceName(), start, start + regionLength - 1));
+            }
+        }
+        return regions;
     }
 
     // The maximum gap only matters between separate regions, so the contiguous scope varies only the maximum task size.
@@ -256,7 +293,13 @@ public class ReaderTaskStrategySweep
 
         if(variant.reader() == BenchmarkReader.HTSJDK_PER_THREAD)
         {
-            HtsjdkPerThreadReader.read(bamFile, refGenome, new ReadSelection(regions, false), processorFactory, threads);
+            try(HtsjdkPerThreadReader reader = new HtsjdkPerThreadReader(bamFile, refGenome))
+            {
+                if(!executeRunnables(reader.createTasks(new ReadSelection(regions, false), processorFactory), threads))
+                {
+                    throw new IllegalStateException("htsjdk reader tasks failed: " + bamFile);
+                }
+            }
             return new ReadResult(-1, BenchmarkProcessor.sumCounts(processors));
         }
 
