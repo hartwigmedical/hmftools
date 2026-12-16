@@ -5,6 +5,7 @@ import static org.junit.Assert.assertThrows;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Random;
 
@@ -76,6 +77,28 @@ public class Rans4x8DecoderTest
         byte[] expected = "AAAAAAAA".getBytes();
         assertArrayEquals(expected, new CompressorCache().getCompressorForMethod(BlockCompressionMethod.RANS, 1).uncompress(compressed));
         assertArrayEquals(expected, new Rans4x8Decoder().decode(compressed));
+    }
+
+    @Test
+    public void testDecodeHtscodecs()
+    {
+        // base qual blocks of fake reads, from CRAM 3.0 files written by samtools 1.25, whose rANS encoder is htscodecs, not htsjdk.
+        // They decode to 263 and 871 bytes, so each leaves 3 bytes after the lanes' equal shares.
+        byte[] order0 = HexFormat.of().parseHex(
+                "00460000000701000002809b0a8156168329258ae5009940000c30ff090f088e181486a0e30844f50479c81332743a51"
+                        + "553c5443cc5db17b1c1262607fb3dae4ef8bbe825bfe480e00921e0ce44608");
+        byte[] order1 = HexFormat.of().parseHex(
+                "019f00000067030000000287ff1688000002028de30a80871680fb25809a000a0280cd0a8e6616662566001602809c0a"
+                        + "80ad168dc42580f200250280850a80b2168137258d9100000080870e821ed10e8eadd200b8922975ec75ed5c7370f83c"
+                        + "9ff1efa4ecbc9547a4481540e3bdd953064d6859b4ae093ee0376e81d5f472028f6a2ce1d39ecfccadc12be5eeb2060b"
+                        + "05d2c01ea900349a2b9d2e4a140f2c2a7c77e38c399d3128");
+
+        Rans4x8Decoder decoder = new Rans4x8Decoder();
+        for(byte[] compressed : List.of(order0, order1))
+        {
+            byte[] htsjdkDecoded = new CompressorCache().getCompressorForMethod(BlockCompressionMethod.RANS, compressed[0]).uncompress(compressed);
+            assertArrayEquals(htsjdkDecoded, decoder.decode(compressed));
+        }
     }
 
     @Test
