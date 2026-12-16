@@ -29,11 +29,11 @@ public class MsIndelErrorPrep implements CategoryPrep
 
     private static final SourceTool SOURCE_TOOL = SourceTool.REDUX;
 
-    private static final int MAX_REF_UNIT_COUNT = 15;
+    public static final int MAX_REF_UNIT_COUNT = 15;
 
-    private static final String FIELD_REPEAT_TYPE = "RepeatUnitType";
-    private static final String FIELD_CONSENSUS_TYPE = "ConsensusType";
-    private static final String FIELD_REF_NUM_UNITS = "RefNumUnits";
+    public static final String FIELD_REPEAT_TYPE = "RepeatUnitType";
+    public static final String FIELD_CONSENSUS_TYPE = "ConsensusType";
+    public static final String FIELD_REF_NUM_UNITS = "RefNumUnits";
 
     public MsIndelErrorPrep(QseeConfig config)
     {
