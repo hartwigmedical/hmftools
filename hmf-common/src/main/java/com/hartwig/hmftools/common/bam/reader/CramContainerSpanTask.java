@@ -12,11 +12,11 @@ import htsjdk.samtools.SAMRecord;
 // Only for CRAM. Optimised for faster CRAM decode.
 final class CramContainerSpanTask extends ReaderTask
 {
-    private final List<CramContainer> mContainers;
+    private final List<SelectedCramContainer> mContainers;
     private final List<QueryInterval> mIntervals;
     private final ThreadReaders mThreadReaders;
 
-    CramContainerSpanTask(List<CramContainer> containers, String description, ReaderRequest request, ThreadReaders threadReaders)
+    CramContainerSpanTask(List<SelectedCramContainer> containers, String description, ReaderRequest request, ThreadReaders threadReaders)
     {
         super(description, request);
         mContainers = containers;
@@ -29,9 +29,9 @@ final class CramContainerSpanTask extends ReaderTask
     void read(ReaderTaskProcessor processor, RecordCounts counts)
     {
         CramContainerReader cramReader = mThreadReaders.get().cramReader();
-        for(CramContainer cramContainer : mContainers)
+        for(SelectedCramContainer cramContainer : mContainers)
         {
-            DecodedContainer decoded = cramReader.decodeDeferringBaseQuals(cramReader.readContainer(cramContainer));
+            DecodedCramContainer decoded = cramReader.decodeDeferringBaseQuals(cramReader.readContainer(cramContainer));
             List<SAMRecord> records = decoded.records();
             List<Integer> consumeIndices = new ArrayList<>();
             for(int i = 0; i < records.size(); ++i)

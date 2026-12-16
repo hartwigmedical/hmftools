@@ -77,7 +77,7 @@ final class CramContainerReader implements AutoCloseable
     }
 
     // Reads the whole container in one file read. htsjdk would read its header from the file one byte at a time.
-    Container readContainer(CramContainer cramContainer)
+    Container readContainer(SelectedCramContainer cramContainer)
     {
         byte[] containerBytes = new byte[Math.toIntExact(cramContainer.endOffset() - cramContainer.offset())];
         try
@@ -102,13 +102,13 @@ final class CramContainerReader implements AutoCloseable
 
     // Decodes the container faster by leaving the base quals empty, unless skipping them is unsafe.
     // fillBaseQuals() later adds the base quals to the chosen records.
-    DecodedContainer decodeDeferringBaseQuals(Container container)
+    DecodedCramContainer decodeDeferringBaseQuals(Container container)
     {
         // If the base quals aren't in their own block, then can't safely decode without them.
         Integer baseQualContentId = getBaseQualContentId(container);
         if(baseQualContentId == null)
         {
-            return new FullyDecodedContainer(decode(container));
+            return new FullyDecodedCramContainer(decode(container));
         }
 
         List<Slice> slices = container.getSlices();
@@ -133,14 +133,14 @@ final class CramContainerReader implements AutoCloseable
             }
             sliceCramRecords.add(cramRecords);
         }
-        return new DeferredBaseQualContainer(container, baseQualContentId, records, sliceCramRecords);
+        return new DeferredBaseQualCramContainer(container, baseQualContentId, records, sliceCramRecords);
     }
 
     // Fills the base quals of the records at the given indices. Reads them straight from each slice's base qual block,
     // or decodes the whole container again if a slice stores them in a way this can't follow.
-    void fillBaseQuals(DecodedContainer decoded, List<Integer> recordIndices)
+    void fillBaseQuals(DecodedCramContainer decoded, List<Integer> recordIndices)
     {
-        if(decoded instanceof DeferredBaseQualContainer deferred)
+        if(decoded instanceof DeferredBaseQualCramContainer deferred)
         {
             fillDeferredBaseQuals(deferred, recordIndices);
         }
@@ -168,7 +168,7 @@ final class CramContainerReader implements AutoCloseable
         }
     }
 
-    private void fillDeferredBaseQuals(DeferredBaseQualContainer decoded, List<Integer> recordIndices)
+    private void fillDeferredBaseQuals(DeferredBaseQualCramContainer decoded, List<Integer> recordIndices)
     {
         int sliceCount = decoded.sliceCramRecords().size();
         int[] sliceStarts = new int[sliceCount];
@@ -200,7 +200,7 @@ final class CramContainerReader implements AutoCloseable
         }
     }
 
-    private void fillBaseQualsFromFullDecode(DeferredBaseQualContainer decoded, List<Integer> recordIndices)
+    private void fillBaseQualsFromFullDecode(DeferredBaseQualCramContainer decoded, List<Integer> recordIndices)
     {
         List<SAMRecord> fullRecords = decode(decoded.container());
         if(fullRecords.size() != decoded.records().size())
@@ -224,7 +224,7 @@ final class CramContainerReader implements AutoCloseable
     // Finds where each record's base quals start in the slice's base qual block. Returns null if a record keeps base
     // quals in read features without a base qual array, since only htsjdk's full decode handles that.
     @Nullable
-    private SliceBaseQuals readSliceBaseQuals(DeferredBaseQualContainer decoded, int sliceIndex)
+    private SliceBaseQuals readSliceBaseQuals(DeferredBaseQualCramContainer decoded, int sliceIndex)
     {
         List<CRAMCompressionRecord> cramRecords = decoded.sliceCramRecords().get(sliceIndex);
         int[] arrayOffsets = new int[cramRecords.size()];

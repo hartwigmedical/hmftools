@@ -4,7 +4,7 @@ import java.util.List;
 
 import htsjdk.samtools.SAMRecord;
 
-sealed interface DecodedContainer permits FullyDecodedContainer, DeferredBaseQualContainer
+sealed interface DecodedCramContainer permits FullyDecodedCramContainer, DeferredBaseQualCramContainer
 {
     List<SAMRecord> records();
 }

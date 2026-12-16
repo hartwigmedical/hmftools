@@ -183,10 +183,10 @@ public class ParallelBamReaderTest
     {
         // Gaps of 0, 30 and 140 bytes with a maximum gap of 100. The 1090 byte container joins neither neighbour,
         // as either group would span more than 1000 bytes.
-        List<CramContainer> containers = List.of(
+        List<SelectedCramContainer> containers = List.of(
                 container(0, 10), container(10, 20), container(50, 60), container(200, 210),
                 container(210, 1300), container(1300, 1310));
-        List<List<CramContainer>> expected = List.of(
+        List<List<SelectedCramContainer>> expected = List.of(
                 List.of(container(0, 10), container(10, 20), container(50, 60)),
                 List.of(container(200, 210)),
                 List.of(container(210, 1300)),
@@ -262,9 +262,9 @@ public class ParallelBamReaderTest
                 bamFile, writeReference(mTempFolder.getRoot()), validationStringency, this::createRefGenomeRegion);
     }
 
-    private static CramContainer container(long offset, long endOffset)
+    private static SelectedCramContainer container(long offset, long endOffset)
     {
-        return new CramContainer(offset, endOffset, List.of());
+        return new SelectedCramContainer(offset, endOffset, List.of());
     }
 
     private static CRAIEntry craiEntry(int sequenceId, int alignmentStart, int alignmentSpan)

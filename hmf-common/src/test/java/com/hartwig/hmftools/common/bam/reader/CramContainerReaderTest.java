@@ -129,7 +129,7 @@ public class CramContainerReaderTest
         List<SAMRecord> filled = flatten(decodeEachContainer(
                 cramFile, (reader, container) ->
                 {
-                    DeferredBaseQualContainer decoded = (DeferredBaseQualContainer) reader.decodeDeferringBaseQuals(container);
+                    DeferredBaseQualCramContainer decoded = (DeferredBaseQualCramContainer) reader.decodeDeferringBaseQuals(container);
                     decoded.sliceCramRecords().forEach(cramRecords -> cramRecords.set(cramRecords.size() - 1, readFeatureBaseQualRecord()));
                     reader.fillBaseQuals(decoded, allIndices(decoded));
                     return decoded.records();
@@ -167,12 +167,12 @@ public class CramContainerReaderTest
     // Decodes the container deferring base quals, then fills the base quals of the selected records.
     private static List<SAMRecord> fillSelected(CramContainerReader reader, Container container, IntPredicate isSelected)
     {
-        DecodedContainer decoded = reader.decodeDeferringBaseQuals(container);
+        DecodedCramContainer decoded = reader.decodeDeferringBaseQuals(container);
         reader.fillBaseQuals(decoded, allIndices(decoded).stream().filter(isSelected::test).toList());
         return decoded.records();
     }
 
-    private static List<Integer> allIndices(DecodedContainer decoded)
+    private static List<Integer> allIndices(DecodedCramContainer decoded)
     {
         return IntStream.range(0, decoded.records().size()).boxed().toList();
     }
@@ -233,7 +233,7 @@ public class CramContainerReaderTest
         return decoded;
     }
 
-    private static List<CramContainer> containers(File cramFile)
+    private static List<SelectedCramContainer> containers(File cramFile)
     {
         try(InputStream indexStream = new FileInputStream(cramFile.getPath() + ".crai"))
         {
@@ -243,7 +243,7 @@ public class CramContainerReaderTest
                     .sorted()
                     .toList();
             return IntStream.range(0, offsets.size())
-                    .mapToObj(i -> new CramContainer(
+                    .mapToObj(i -> new SelectedCramContainer(
                             offsets.get(i), i + 1 < offsets.size() ? offsets.get(i + 1) : cramFile.length(), List.of()))
                     .toList();
         }

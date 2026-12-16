@@ -6,11 +6,11 @@ import htsjdk.samtools.SAMRecord;
 import htsjdk.samtools.cram.structure.CRAMCompressionRecord;
 import htsjdk.samtools.cram.structure.Container;
 
-record DeferredBaseQualContainer(
+record DeferredBaseQualCramContainer(
         Container container,
         int baseQualContentId,
         List<SAMRecord> records,
         List<List<CRAMCompressionRecord>> sliceCramRecords
-) implements DecodedContainer
+) implements DecodedCramContainer
 {
 }

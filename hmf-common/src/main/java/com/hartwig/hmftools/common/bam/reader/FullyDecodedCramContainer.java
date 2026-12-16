@@ -4,8 +4,8 @@ import java.util.List;
 
 import htsjdk.samtools.SAMRecord;
 
-record FullyDecodedContainer(
+record FullyDecodedCramContainer(
         List<SAMRecord> records
-) implements DecodedContainer
+) implements DecodedCramContainer
 {
 }

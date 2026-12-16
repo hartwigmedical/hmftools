@@ -40,12 +40,13 @@ final class ReaderTasks
     {
         TreeMap<Long, List<CRAIEntry>> containerEntries = craiEntries.stream()
                 .collect(Collectors.groupingBy(CRAIEntry::getContainerStartByteOffset, TreeMap::new, Collectors.toList()));
-        List<CramContainer> selectedContainers = new ArrayList<>();
+        List<SelectedCramContainer> selectedContainers = new ArrayList<>();
         for(Map.Entry<Long, List<CRAIEntry>> entry : containerEntries.entrySet())
         {
             Long nextOffset = containerEntries.higherKey(entry.getKey());
             long endOffset = nextOffset != null ? nextOffset : cramFileSize;
-            CramContainer container = selectContainer(entry.getKey(), endOffset, entry.getValue(), intervals, request.includeUnmapped());
+            SelectedCramContainer container = selectContainer(
+                    entry.getKey(), endOffset, entry.getValue(), intervals, request.includeUnmapped());
             if(container != null)
             {
                 selectedContainers.add(container);
@@ -117,7 +118,8 @@ final class ReaderTasks
     }
 
     // Groups containers that are close in the file into tasks of at most the max bytes.
-    static List<List<CramContainer>> groupNearbyContainers(List<CramContainer> containers, long maxGapBytes, long maxTaskBytes)
+    static List<List<SelectedCramContainer>> groupNearbyContainers(
+            List<SelectedCramContainer> containers, long maxGapBytes, long maxTaskBytes)
     {
         return groupNearby(
                 containers, (group, container) ->
@@ -154,7 +156,7 @@ final class ReaderTasks
     }
 
     // Returns the container with the requested intervals it overlaps, or null if it holds no requested records.
-    private static CramContainer selectContainer(
+    private static SelectedCramContainer selectContainer(
             long offset, long endOffset, List<CRAIEntry> entries, List<QueryInterval> intervals, boolean includeUnmapped)
     {
         List<QueryInterval> overlappingIntervals = entries.stream()
@@ -164,7 +166,9 @@ final class ReaderTasks
                 .toList();
         boolean hasSelectedUnmapped = includeUnmapped
                 && entries.stream().anyMatch(entry -> entry.getSequenceId() == SAMRecord.NO_ALIGNMENT_REFERENCE_INDEX);
-        return !overlappingIntervals.isEmpty() || hasSelectedUnmapped ? new CramContainer(offset, endOffset, overlappingIntervals) : null;
+        return !overlappingIntervals.isEmpty() || hasSelectedUnmapped
+                ? new SelectedCramContainer(offset, endOffset, overlappingIntervals)
+                : null;
     }
 
     private static List<QueryInterval> findOverlappingIntervals(CRAIEntry entry, List<QueryInterval> intervals)
