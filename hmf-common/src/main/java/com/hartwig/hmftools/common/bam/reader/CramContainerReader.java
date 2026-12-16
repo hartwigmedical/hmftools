@@ -92,24 +92,6 @@ final class CramContainerReader implements AutoCloseable
         return new Container(mVersion, new ByteArrayInputStream(containerBytes), cramContainer.offset());
     }
 
-    sealed interface DecodedContainer permits FullyDecoded, DeferredBaseQuals
-    {
-        List<SAMRecord> records();
-    }
-
-    record FullyDecoded(List<SAMRecord> records) implements DecodedContainer
-    {
-    }
-
-    record DeferredBaseQuals(
-            Container container,
-            int baseQualContentId,
-            List<SAMRecord> records,
-            List<List<CRAMCompressionRecord>> sliceCramRecords
-    ) implements DecodedContainer
-    {
-    }
-
     private record SliceBaseQuals(
             byte[] blockContent,
             int[] arrayOffsets,
@@ -126,7 +108,7 @@ final class CramContainerReader implements AutoCloseable
         Integer baseQualContentId = getBaseQualContentId(container);
         if(baseQualContentId == null)
         {
-            return new FullyDecoded(decode(container));
+            return new FullyDecodedContainer(decode(container));
         }
 
         List<Slice> slices = container.getSlices();
@@ -151,14 +133,14 @@ final class CramContainerReader implements AutoCloseable
             }
             sliceCramRecords.add(cramRecords);
         }
-        return new DeferredBaseQuals(container, baseQualContentId, records, sliceCramRecords);
+        return new DeferredBaseQualContainer(container, baseQualContentId, records, sliceCramRecords);
     }
 
     // Fills the base quals of the records at the given indices. Reads them straight from each slice's base qual block,
     // or decodes the whole container again if a slice stores them in a way this can't follow.
     void fillBaseQuals(DecodedContainer decoded, List<Integer> recordIndices)
     {
-        if(decoded instanceof DeferredBaseQuals deferred)
+        if(decoded instanceof DeferredBaseQualContainer deferred)
         {
             fillDeferredBaseQuals(deferred, recordIndices);
         }
@@ -186,7 +168,7 @@ final class CramContainerReader implements AutoCloseable
         }
     }
 
-    private void fillDeferredBaseQuals(DeferredBaseQuals decoded, List<Integer> recordIndices)
+    private void fillDeferredBaseQuals(DeferredBaseQualContainer decoded, List<Integer> recordIndices)
     {
         int sliceCount = decoded.sliceCramRecords().size();
         int[] sliceStarts = new int[sliceCount];
@@ -218,7 +200,7 @@ final class CramContainerReader implements AutoCloseable
         }
     }
 
-    private void fillBaseQualsFromFullDecode(DeferredBaseQuals decoded, List<Integer> recordIndices)
+    private void fillBaseQualsFromFullDecode(DeferredBaseQualContainer decoded, List<Integer> recordIndices)
     {
         List<SAMRecord> fullRecords = decode(decoded.container());
         if(fullRecords.size() != decoded.records().size())
@@ -242,7 +224,7 @@ final class CramContainerReader implements AutoCloseable
     // Finds where each record's base quals start in the slice's base qual block. Returns null if a record keeps base
     // quals in read features without a base qual array, since only htsjdk's full decode handles that.
     @Nullable
-    private SliceBaseQuals readSliceBaseQuals(DeferredBaseQuals decoded, int sliceIndex)
+    private SliceBaseQuals readSliceBaseQuals(DeferredBaseQualContainer decoded, int sliceIndex)
     {
         List<CRAMCompressionRecord> cramRecords = decoded.sliceCramRecords().get(sliceIndex);
         int[] arrayOffsets = new int[cramRecords.size()];
@@ -488,7 +470,7 @@ final class CramContainerReader implements AutoCloseable
                 {
                     for(Block block : mBaseQualBlocks)
                     {
-                        // htsjdk passes each block's own compressed array, so matching by reference finds the base qual block
+                        // htsjdk passes each block's own compressed array, so matching by reference finds the base qual block.
                         if(block.getCompressedContent() == data)
                         {
                             return new byte[block.getUncompressedContentSize()];

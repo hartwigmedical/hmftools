@@ -70,7 +70,7 @@ final class BgzfReader implements AutoCloseable
         mBlockOffset = blockOffset;
     }
 
-    // At the end of a block, gives the start of the next block, as htsjdk does, so index chunk ends compare the same way
+    // At the end of a block, gives the start of the next block, as htsjdk does, so index chunk ends compare the same way.
     long virtualOffset()
     {
         if(mBlockOffset == mBlockSize)

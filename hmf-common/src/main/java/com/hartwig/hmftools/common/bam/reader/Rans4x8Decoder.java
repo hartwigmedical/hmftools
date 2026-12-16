@@ -129,7 +129,7 @@ final class Rans4x8Decoder
             {
                 freq = ((freq & 127) << 8) | readByte();
             }
-            // an order-1 frequency of 0 stands for the full total
+            // An order-1 frequency of 0 stands for the full total.
             if(isZeroFreqTotal && freq == 0)
             {
                 freq = TOTAL_FREQ;

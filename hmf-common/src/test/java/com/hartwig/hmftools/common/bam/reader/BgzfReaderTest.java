@@ -25,7 +25,7 @@ public class BgzfReaderTest
     @Rule
     public TemporaryFolder mTempFolder = new TemporaryFolder();
 
-    // one BGZF block each, followed by the empty end-of-file block
+    // One BGZF block each, followed by the empty end-of-file block.
     private final List<byte[]> mBlocks = List.of(randomBytes(10, 1), randomBytes(5000, 2), randomBytes(3, 3));
 
     @Test
@@ -43,7 +43,7 @@ public class BgzfReaderTest
             reader.readFully(restOfSecond, restOfSecond.length);
             assertArrayEquals(Arrays.copyOfRange(mBlocks.get(1), 10, mBlocks.get(1).length), restOfSecond);
 
-            // at the end of a block, the virtual offset points to the start of the next block, as in htsjdk
+            // At the end of a block, the virtual offset points to the start of the next block, as in htsjdk.
             assertEquals((long) bgzfFile.blockStarts().get(2), reader.virtualOffset());
         }
     }
@@ -77,10 +77,10 @@ public class BgzfReaderTest
         long thirdBlockAddress = bgzfFile.blockStarts().get(2) >>> 16;
         int totalSize = mBlocks.stream().mapToInt(block -> block.length).sum();
 
-        // reading past the last block
+        // Reading past the last block.
         assertThrows(IllegalStateException.class, () -> readAll(bgzfFile, totalSize + 1));
 
-        // each corruption is in the second block, which reading all the bytes must reach
+        // Each corruption is in the second block, which reading all the bytes must reach.
         File badHeader = corruptCopy(bgzfFile.file(), secondBlockAddress, "bad_header.gz");
         assertThrows(IllegalStateException.class, () -> readAll(new BgzfFile(badHeader, bgzfFile.blockStarts()), totalSize));
 
@@ -94,7 +94,10 @@ public class BgzfReaderTest
         assertThrows(IllegalStateException.class, () -> readAll(new BgzfFile(truncated, bgzfFile.blockStarts()), totalSize));
     }
 
-    private record BgzfFile(File file, List<Long> blockStarts)
+    private record BgzfFile(
+            File file,
+            List<Long> blockStarts
+    )
     {
     }
 
@@ -108,7 +111,7 @@ public class BgzfReaderTest
             {
                 blockStarts.add(stream.getFilePointer());
                 stream.write(block);
-                // ends the block
+                // Ends the block.
                 stream.flush();
             }
         }

@@ -5,8 +5,6 @@ import static com.hartwig.hmftools.common.bam.reader.ReaderTasks.isStartInInterv
 import java.util.ArrayList;
 import java.util.List;
 
-import com.hartwig.hmftools.common.bam.reader.CramContainerReader.DecodedContainer;
-
 import htsjdk.samtools.QueryInterval;
 import htsjdk.samtools.SAMRecord;
 

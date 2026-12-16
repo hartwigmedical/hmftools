@@ -60,7 +60,7 @@ public class ParallelBamReaderTest
             unmappedRead("U", true, reversed(refBases(1))),
             unmappedRead("U", false, reversed(refBases(1))));
 
-    // the ref genome region constructor differs between htsjdk versions, so a test on another version overrides this
+    // The ref genome region constructor differs between htsjdk versions, so a test on another version overrides this method.
     protected CRAMReferenceRegion createRefGenomeRegion(CRAMReferenceSource referenceSource, SAMFileHeader header)
     {
         return new CRAMReferenceRegion(referenceSource, header);
@@ -69,7 +69,7 @@ public class ParallelBamReaderTest
     @Test
     public void testCreateTasksRegions()
     {
-        // duplicated, overlapping, nearby and whole-contig regions select each record that starts in them once.
+        // Duplicated, overlapping, nearby and whole-contig regions select each record that starts in them once.
         // C at 600-619 overlaps the region at 615 but doesn't start in it.
         List<ChrBaseRegion> regions = List.of(
                 new ChrBaseRegion("1", 90, 120), new ChrBaseRegion("1", 100, 110), new ChrBaseRegion("1", 110, 160),
@@ -115,7 +115,7 @@ public class ParallelBamReaderTest
     @Test
     public void testCreateTasksUnsortedCram()
     {
-        // contig 2's container comes before contig 1's, though the header says coordinate sorted
+        // Contig 2's container comes before contig 1's, though the header says coordinate sorted.
         List<SAMRecord> unsorted = List.of(
                 mappedRead("D", true, "2", 100, "2", 100, refBases(100)), mappedRead("A", true, "1", 100, "1", 100, refBases(100)));
         File cramFile = writeCram(mTempFolder.getRoot(), unsorted, containersOf(1));
@@ -127,7 +127,7 @@ public class ParallelBamReaderTest
     @Test
     public void testValidationStringency() throws IOException
     {
-        // the header's @SQ line has a field without a colon, which STRICT rejects and LENIENT tolerates
+        // The header's @SQ line has a field without a colon, which STRICT rejects and LENIENT tolerates.
         File samFile = new File(mTempFolder.getRoot(), "bad_header.sam");
         Files.writeString(samFile.toPath(), "@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:1\tLN:1000\tBAD\n");
         assertThrows(SAMFormatException.class, () -> createReader(samFile, ValidationStringency.STRICT));
@@ -137,7 +137,7 @@ public class ParallelBamReaderTest
     @Test
     public void testCreateTasksBamTaskStrategy()
     {
-        // regions 89 bases apart group only with a maximum gap of at least 89, and a 1000 base contig splits into 100 base tasks
+        // Regions 89 bases apart group only with a maximum gap of at least 89, and a 1000 base contig splits into 100 base tasks.
         File bamFile = writeBam(mTempFolder.getRoot(), mRecords);
         List<ChrBaseRegion> nearbyRegions = List.of(new ChrBaseRegion("1", 100, 110), new ChrBaseRegion("1", 200, 210));
         assertEquals(2, createTaskCount(bamFile, nearbyRegions, new ReaderTaskStrategy(88, REF_LENGTH, 0, 1)));
@@ -148,7 +148,8 @@ public class ParallelBamReaderTest
     @Test
     public void testCreateTasksCramTaskStrategy()
     {
-        // containers of 2 records: A and B, A and C, then the D pair. The regions select the first and third, with the second between.
+        // Containers of 2 records hold A and B, A and C, then the D pair. The regions select the first and third containers but not
+        // the second.
         File cramFile = writeCram(mTempFolder.getRoot(), mRecords, containersOf(2));
         List<ChrBaseRegion> regions = List.of(new ChrBaseRegion("1", 100, 160), new ChrBaseRegion("2", 100, 110));
         assertEquals(2, createTaskCount(cramFile, regions, new ReaderTaskStrategy(0, 1, 0, Long.MAX_VALUE)));
@@ -159,7 +160,7 @@ public class ParallelBamReaderTest
     @Test
     public void testGroupNearbyIntervals()
     {
-        // gaps of 39 and 139 bases with a maximum gap of 100, then a new contig, then an interval split into 1000 base pieces.
+        // Gaps of 39 and 139 bases with a maximum gap of 100, then a new contig, then an interval split into 1000 base pieces.
         // The first piece doesn't join the interval before it, as the group would span more than 1000 bases.
         List<QueryInterval> intervals = List.of(
                 new QueryInterval(0, 1, 10), new QueryInterval(0, 50, 60), new QueryInterval(0, 200, 210),
@@ -180,7 +181,7 @@ public class ParallelBamReaderTest
     @Test
     public void testGroupNearbyContainers()
     {
-        // gaps of 0, 30 and 140 bytes with a maximum gap of 100. The 1090 byte container joins neither neighbour,
+        // Gaps of 0, 30 and 140 bytes with a maximum gap of 100. The 1090 byte container joins neither neighbour,
         // as either group would span more than 1000 bytes.
         List<CramContainer> containers = List.of(
                 container(0, 10), container(10, 20), container(50, 60), container(200, 210),
@@ -196,7 +197,7 @@ public class ParallelBamReaderTest
     @Test
     public void testDescribeTask()
     {
-        // shows the first and last bases of the intervals, without the gaps between them
+        // Shows the first and last bases of the intervals, without the gaps between intervals.
         SAMSequenceDictionary dictionary = TestBamFiles.HEADER.getSequenceDictionary();
         List<QueryInterval> contig1Intervals = List.of(new QueryInterval(0, 100, 200), new QueryInterval(0, 1500, 2000));
         assertEquals("1:100-2,000", describeTask(contig1Intervals, false, dictionary));
@@ -210,7 +211,7 @@ public class ParallelBamReaderTest
     @Test
     public void testDescribeCramSpan()
     {
-        // shows the bases the containers hold, from the first entry's start to the last entry's end
+        // Shows the bases the containers hold, from the first entry's start to the last entry's end.
         SAMSequenceDictionary dictionary = TestBamFiles.HEADER.getSequenceDictionary();
         List<CRAIEntry> entries = List.of(
                 craiEntry(0, 100, 101), craiEntry(1, 10, 41), craiEntry(SAMRecord.NO_ALIGNMENT_REFERENCE_INDEX, 0, 0));
@@ -222,7 +223,7 @@ public class ParallelBamReaderTest
     {
         File bamFile = writeBam(mTempFolder.getRoot(), mRecords);
         File cramFile = writeCram(mTempFolder.getRoot(), mRecords, containersOf(2));
-        // default encoding puts all records in one container, holding both contigs and the unmapped reads
+        // The default encoding puts all records in one container, holding both contigs and the unmapped reads.
         File multiRefCramFile = writeCram(mTempFolder.getRoot(), mRecords, new CRAMEncodingStrategy(), "multi_ref.cram");
         return List.of(bamFile, cramFile, multiRefCramFile);
     }

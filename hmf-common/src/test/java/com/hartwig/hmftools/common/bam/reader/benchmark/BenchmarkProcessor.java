@@ -3,8 +3,6 @@ package com.hartwig.hmftools.common.bam.reader.benchmark;
 import java.util.List;
 
 import com.hartwig.hmftools.common.bam.reader.ReaderTaskProcessor;
-import com.hartwig.hmftools.common.bam.reader.benchmark.ParallelBamReaderBenchmark.BaseQualUse;
-import com.hartwig.hmftools.common.bam.reader.benchmark.ParallelBamReaderBenchmark.RecordCounts;
 
 import htsjdk.samtools.CigarElement;
 import htsjdk.samtools.SAMRecord;
@@ -52,7 +50,7 @@ class BenchmarkProcessor implements ReaderTaskProcessor
     static boolean isPassed(SAMRecord record, double passFraction)
     {
         long hash = mix64(((long) record.getReadName().hashCode() << 32) ^ record.getFlags());
-        // top 53 bits as a uniform double in [0, 1)
+        // Takes the top 53 bits as a uniform double in [0, 1).
         return (hash >>> 11) * 0x1.0p-53 < passFraction;
     }
 
@@ -85,7 +83,7 @@ class BenchmarkProcessor implements ReaderTaskProcessor
         return sum;
     }
 
-    // SplitMix64 finaliser, so that similar read names give unrelated hashes
+    // Uses the SplitMix64 finaliser, so that similar read names give unrelated hashes.
     private static long mix64(long value)
     {
         long mixed = (value ^ (value >>> 30)) * 0xbf58476d1ce4e5b9L;

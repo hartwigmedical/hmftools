@@ -41,15 +41,15 @@ public class BamRecordReaderTest
     @Test
     public void testReadIntervalChunks()
     {
-        // enough 20 base reads across contig 1 bases 1-900 to fill several BGZF blocks, so some records cross blocks
+        // Enough 20 base reads across contig 1 bases 1-900 to fill several BGZF blocks, so some records cross blocks.
         List<SAMRecord> records = IntStream.range(0, 3000).mapToObj(i -> read("1", 1 + i * 900 / 3000, "R" + i)).toList();
         File bamFile = writeBam(mTempFolder.getRoot(), records);
 
         List<QueryInterval[]> intervalSets = List.of(
                 new QueryInterval[] { new QueryInterval(0, 1, REF_LENGTH) },
-                // reads which start before an interval and overlap it
+                // Reads which start before an interval and overlap the interval.
                 new QueryInterval[] { new QueryInterval(0, 105, 110), new QueryInterval(0, 500, 500), new QueryInterval(1, 50, 60) },
-                // no reads in the region, then no reads on the whole contig, where htsjdk's index gives no chunks
+                // No reads in the region, then no reads on the whole contig, where htsjdk's index gives no chunks.
                 new QueryInterval[] { new QueryInterval(0, 950, REF_LENGTH) },
                 new QueryInterval[] { new QueryInterval(1, 1, REF_LENGTH) });
         for(QueryInterval[] intervals : intervalSets)
@@ -63,7 +63,7 @@ public class BamRecordReaderTest
     @Test
     public void testReadIntervalChunksValidationStringency()
     {
-        // an unpaired read flagged first of pair, which STRICT rejects and SILENT reads as htsjdk does
+        // An unpaired read flagged first of pair, which STRICT rejects and SILENT reads as htsjdk does.
         SAMRecord invalidRead = read("1", 100, "A");
         invalidRead.setReadPairedFlag(false);
         File bamFile = writeBam(mTempFolder.getRoot(), List.of(invalidRead));
@@ -80,7 +80,7 @@ public class BamRecordReaderTest
     @Test
     public void testReadUnmapped()
     {
-        // enough unmapped reads to fill several BGZF blocks, after mapped reads on both contigs
+        // Enough unmapped reads to fill several BGZF blocks, after mapped reads on both contigs.
         List<SAMRecord> mappedRecords = IntStream.range(0, 1000)
                 .mapToObj(i -> read(i < 500 ? "1" : "2", 1 + i % 500, "M" + i))
                 .toList();
@@ -97,7 +97,7 @@ public class BamRecordReaderTest
     @Test
     public void testReadUnmappedWithoutMappedReads()
     {
-        // the index has no mapped reads, so reading starts after the header
+        // The index has no mapped reads, so reading starts after the header.
         List<SAMRecord> unmappedRecords = IntStream.range(0, 10)
                 .mapToObj(i -> unmappedRead("U" + i, true, reversed(refBases(1 + i))))
                 .toList();

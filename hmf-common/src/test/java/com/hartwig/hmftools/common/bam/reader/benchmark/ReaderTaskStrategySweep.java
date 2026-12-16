@@ -25,10 +25,6 @@ import com.hartwig.hmftools.common.bam.reader.ReaderRequest;
 import com.hartwig.hmftools.common.bam.reader.ReaderTask;
 import com.hartwig.hmftools.common.bam.reader.ReaderTaskProcessor;
 import com.hartwig.hmftools.common.bam.reader.ReaderTaskStrategy;
-import com.hartwig.hmftools.common.bam.reader.benchmark.ParallelBamReaderBenchmark.BaseQualUse;
-import com.hartwig.hmftools.common.bam.reader.benchmark.ParallelBamReaderBenchmark.ReadSelection;
-import com.hartwig.hmftools.common.bam.reader.benchmark.ParallelBamReaderBenchmark.Reader;
-import com.hartwig.hmftools.common.bam.reader.benchmark.ParallelBamReaderBenchmark.RecordCounts;
 import com.hartwig.hmftools.common.region.ChrBaseRegion;
 import com.hartwig.hmftools.common.utils.config.ConfigBuilder;
 
@@ -50,27 +46,40 @@ public class ReaderTaskStrategySweep
 
     private enum Scope
     {
-        // the whole of the data contigs, without the unmapped block, which is one task whatever the limits. Other contigs are
+        // The whole of the data contigs, without the unmapped block, which is one task whatever the limits. Other contigs are
         // left out because their tasks would hold no records, unlike in a whole genome, and so overstate per-task overhead.
         MAPPED,
-        // regions far enough apart to rarely share a 16 kb BAM index window, like a gene panel
+        // Regions far enough apart to rarely share a 16 kb BAM index window, like a gene panel.
         SMALL_REGIONS,
-        // regions several to a 16 kb BAM index window, like an Amber site list
+        // Regions several to a 16 kb BAM index window, like an Amber site list.
         DENSE_REGIONS
     }
 
-    // A ParallelBamReader with the given task strategy, or the htsjdk reference when it is null
-    private record Variant(Reader reader, @Nullable ReaderTaskStrategy strategy)
+    // A ParallelBamReader with the given task strategy, or the htsjdk reference, which has no strategy.
+    private record Variant(
+            BenchmarkReader reader,
+            @Nullable ReaderTaskStrategy strategy
+    )
     {
     }
 
     private record Measurement(
-            Variant variant, Scope scope, int round, int taskCount, int iterations, double wallSeconds, double cpuSeconds,
-            RecordCounts counts)
+            Variant variant,
+            Scope scope,
+            int round,
+            int taskCount,
+            int iterations,
+            double wallSeconds,
+            double cpuSeconds,
+            RecordCounts counts
+    )
     {
     }
 
-    private record ReadResult(int taskCount, RecordCounts counts)
+    private record ReadResult(
+            int taskCount,
+            RecordCounts counts
+    )
     {
     }
 
@@ -126,8 +135,8 @@ public class ReaderTaskStrategySweep
         for(Scope scope : scopes)
         {
             List<Variant> variants = new ArrayList<>();
-            variants.add(new Variant(Reader.HTSJDK_PER_THREAD, null));
-            strategies(isCram, scope).forEach(strategy -> variants.add(new Variant(Reader.PARALLEL_BAM_READER, strategy)));
+            variants.add(new Variant(BenchmarkReader.HTSJDK_PER_THREAD, null));
+            strategies(isCram, scope).forEach(strategy -> variants.add(new Variant(BenchmarkReader.PARALLEL_BAM_READER, strategy)));
             scopeVariants.put(scope, variants);
         }
 
@@ -170,7 +179,7 @@ public class ReaderTaskStrategySweep
         LOGGER.info("reader task strategy sweep complete");
     }
 
-    // The maximum gap only matters between separate regions, so the contiguous scope varies only the maximum task size
+    // The maximum gap only matters between separate regions, so the contiguous scope varies only the maximum task size.
     private static List<ReaderTaskStrategy> strategies(boolean isCram, Scope scope)
     {
         ReaderTaskStrategy defaults = ReaderTaskStrategy.DEFAULT;
@@ -192,7 +201,7 @@ public class ReaderTaskStrategySweep
         }
         else
         {
-            // from one query per region, to every region of a task in one query
+            // Ranges from one query per region to every region of a task in one query.
             return Stream.of(0, 10_000, 25_000, 100_000, 1_000_000)
                     .map(maxGapBases -> bamStrategy(maxGapBases, defaults.bamMaxTaskBases()))
                     .toList();
@@ -245,7 +254,7 @@ public class ReaderTaskStrategySweep
             return processor;
         };
 
-        if(variant.reader() == Reader.HTSJDK_PER_THREAD)
+        if(variant.reader() == BenchmarkReader.HTSJDK_PER_THREAD)
         {
             HtsjdkPerThreadReader.read(bamFile, refGenome, new ReadSelection(regions, false), processorFactory, threads);
             return new ReadResult(-1, BenchmarkProcessor.sumCounts(processors));

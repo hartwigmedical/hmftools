@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.function.Supplier;
 
 import com.hartwig.hmftools.common.bam.reader.ReaderTaskProcessor;
-import com.hartwig.hmftools.common.bam.reader.benchmark.ParallelBamReaderBenchmark.ReadSelection;
 import com.hartwig.hmftools.common.region.ChrBaseRegion;
 
 import htsjdk.samtools.SAMRecord;
@@ -22,12 +21,12 @@ import htsjdk.samtools.SamReader;
 import htsjdk.samtools.SamReaderFactory;
 import htsjdk.samtools.ValidationStringency;
 
-// The BAM reading pattern most hmftools tools use: each thread opens its own SamReader, with its own ref genome source,
-// and runs one htsjdk query per partition. Selects the same records as ParallelBamReader: those starting in the regions,
-// and the unplaced unmapped records if requested.
+// Reads BAMs the way most hmftools tools do. Each thread opens its own SamReader, with its own ref genome source, and runs
+// one htsjdk query per partition. It selects the same records as ParallelBamReader. These are the records starting in the
+// regions, plus the unplaced unmapped records if requested.
 final class HtsjdkPerThreadReader
 {
-    // the usual hmftools partition size, as in Esvee prep and bam-tools
+    // The usual hmftools partition size, as in Esvee prep and bam-tools.
     private static final int PARTITION_SIZE = 1_000_000;
 
     static void read(

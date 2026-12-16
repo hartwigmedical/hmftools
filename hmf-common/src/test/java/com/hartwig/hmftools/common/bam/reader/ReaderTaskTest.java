@@ -43,7 +43,7 @@ public class ReaderTaskTest
     @Rule
     public TemporaryFolder mTempFolder = new TemporaryFolder();
 
-    // two records per container: A pair, B pair, unmapped U pair
+    // Two records per container, holding the A pair, the B pair and the unmapped U pair.
     private final List<SAMRecord> mFragments = List.of(
             mappedRead("A", true, "1", 100, "1", 300, TELOMERIC_BASES),
             mappedRead("A", false, "1", 300, "1", 100, refBases(300)),
@@ -54,7 +54,7 @@ public class ReaderTaskTest
 
     private final List<ChrBaseRegion> mWholeContig1 = List.of(new ChrBaseRegion("1", 1, REF_LENGTH));
 
-    // the ref genome region constructor differs between htsjdk versions, so a test on another version overrides this
+    // The ref genome region constructor differs between htsjdk versions, so a test on another version overrides this method.
     protected CRAMReferenceRegion createRefGenomeRegion(CRAMReferenceSource referenceSource, SAMFileHeader header)
     {
         return new CRAMReferenceRegion(referenceSource, header);
@@ -63,7 +63,7 @@ public class ReaderTaskTest
     @Test
     public void testReadCram()
     {
-        // the filter sees each record once without base quals, and passes A's telomeric read then its mate.
+        // The filter sees each record once without base quals, and passes A's telomeric read then its mate.
         // Only A's records get base quals, for the consumer.
         File cramFile = writeCram(mTempFolder.getRoot(), mFragments, containersOf(2));
         TaskResult result = single(read(cramFile, mWholeContig1, true, ReaderTaskTest::telomericFragmentFilter));
@@ -77,7 +77,7 @@ public class ReaderTaskTest
     @Test
     public void testReadCramSharedBlock()
     {
-        // base quals can't be skipped, so every container is decoded once with them
+        // Base quals can't be skipped, so every container is decoded once with base quals.
         File cramFile = writeCram(mTempFolder.getRoot(), mFragments, baseQualsSharingBlock(DataSeries.RN_ReadName));
         TaskResult result = single(read(cramFile, mWholeContig1, true, ReaderTaskTest::telomericFragmentFilter));
 
@@ -89,7 +89,7 @@ public class ReaderTaskTest
     @Test
     public void testReadCramAll()
     {
-        // the consumer gets the passed records in the order the filter passed them
+        // The consumer gets the passed records in the order the filter passed them.
         File cramFile = writeCram(mTempFolder.getRoot(), mFragments, containersOf(2));
         TaskResult result = single(read(cramFile, mWholeContig1, true, () -> record -> true));
 
@@ -139,7 +139,7 @@ public class ReaderTaskTest
         }
     }
 
-    // records the records the reader passes to one task's processor
+    // Records the records the reader passes to one task's processor.
     private static class RecordingProcessor implements ReaderTaskProcessor
     {
         private final Predicate<SAMRecord> mFilter;
@@ -154,7 +154,7 @@ public class ReaderTaskTest
         @Override
         public boolean filterWithoutBaseQuals(SAMRecord record)
         {
-            // copies the record as the filter sees it, since the reader may later fill in base quals on the same object
+            // Copies the record as the filter sees it, since the reader may later fill in base quals on the same object.
             mFiltered.add(record.deepCopy());
             return mFilter.test(record);
         }
@@ -166,11 +166,14 @@ public class ReaderTaskTest
         }
     }
 
-    private record TaskResult(RecordCounts counts, RecordingProcessor processor)
+    private record TaskResult(
+            RecordCounts counts,
+            RecordingProcessor processor
+    )
     {
     }
 
-    // filters as Teal does: a telomeric read passes, then later records with its name pass
+    // Filters as Teal does. A telomeric read passes, then later records with its name pass.
     private static Predicate<SAMRecord> telomericFragmentFilter()
     {
         Set<String> seedNames = new HashSet<>();
@@ -185,13 +188,13 @@ public class ReaderTaskTest
         };
     }
 
-    // reads each task with a new processor, with unmapped records included, and returns each task's counts and processor
+    // Reads each task with a new processor, with unmapped records included, and returns each task's counts and processor.
     private List<TaskResult> read(
             File bamFile, List<ChrBaseRegion> regions, boolean includeBaseQuals, Supplier<Predicate<SAMRecord>> createFilter)
     {
         Supplier<RecordingProcessor> createProcessor = () -> new RecordingProcessor(createFilter.get());
         ReaderRequest request = new ReaderRequest(regions, true, includeBaseQuals, createProcessor::get);
-        // a CRAM gap wide enough for one task to span the skipped container
+        // A CRAM gap wide enough for one task to span the skipped container.
         ReaderTaskStrategy taskStrategy = new ReaderTaskStrategy(
                 ReaderTaskStrategy.DEFAULT.bamMaxGapBases(), ReaderTaskStrategy.DEFAULT.bamMaxTaskBases(), Long.MAX_VALUE, Long.MAX_VALUE);
         try(ParallelBamReader reader = new ParallelBamReader(

@@ -22,7 +22,7 @@ public class Rans4x8DecoderTest
     public void testDecode()
     {
         List<byte[]> inputs = new ArrayList<>();
-        // sizes around the 4 interleaved lanes and their remainders
+        // Sizes around the 4 interleaved lanes and their remainders.
         for(int size = 0; size <= 9; ++size)
         {
             inputs.add(Arrays.copyOf("ACGTTGCAN".getBytes(), size));
@@ -44,7 +44,7 @@ public class Rans4x8DecoderTest
     @Test
     public void testDecodeRandom()
     {
-        // random sizes and symbol distributions, from a single symbol to all 256
+        // Random sizes and symbol distributions, from a single symbol to all 256.
         Random random = new Random(2);
         Rans4x8Decoder decoder = new Rans4x8Decoder();
         for(int i = 0; i < 500; ++i)
@@ -67,7 +67,7 @@ public class Rans4x8DecoderTest
     @Test
     public void testDecodeOrder1ZeroFreq()
     {
-        // order 1 stores a frequency of 4096 as 0: contexts 0 and A each always give A, and the states never change
+        // Order 1 stores a frequency of 4096 as 0. Contexts 0 and A each always give A, and the states never change.
         byte[] stateBytes = { 0, 0, (byte) 0x80, 0 };
         byte[] compressed = concat(
                 new byte[] { 1, 25, 0, 0, 0, 8, 0, 0, 0 },
@@ -82,7 +82,7 @@ public class Rans4x8DecoderTest
     @Test
     public void testDecodeHtscodecs()
     {
-        // base qual blocks of fake reads, from CRAM 3.0 files written by samtools 1.25, whose rANS encoder is htscodecs, not htsjdk.
+        // Base qual blocks of fake reads, from CRAM 3.0 files written by samtools 1.25, whose rANS encoder is htscodecs, not htsjdk.
         // They decode to 263 and 871 bytes, so each leaves 3 bytes after the lanes' equal shares.
         byte[] order0 = HexFormat.of().parseHex(
                 "00460000000701000002809b0a8156168329258ae5009940000c30ff090f088e181486a0e30844f50479c81332743a51"
@@ -96,7 +96,8 @@ public class Rans4x8DecoderTest
         Rans4x8Decoder decoder = new Rans4x8Decoder();
         for(byte[] compressed : List.of(order0, order1))
         {
-            byte[] htsjdkDecoded = new CompressorCache().getCompressorForMethod(BlockCompressionMethod.RANS, compressed[0]).uncompress(compressed);
+            byte[] htsjdkDecoded =
+                    new CompressorCache().getCompressorForMethod(BlockCompressionMethod.RANS, compressed[0]).uncompress(compressed);
             assertArrayEquals(htsjdkDecoded, decoder.decode(compressed));
         }
     }
@@ -123,17 +124,17 @@ public class Rans4x8DecoderTest
             byte[] trailingByte = withCompressedSize(Arrays.copyOf(compressed, compressed.length + 1));
             assertThrows(IllegalArgumentException.class, () -> decoder.decode(trailingByte));
 
-            // a corrupt byte in the encoded data leaves the decoder in an invalid state
+            // A corrupt byte in the encoded data leaves the decoder in an invalid state.
             byte[] corruptData = compressed.clone();
             corruptData[compressed.length / 2] ^= 1;
             assertThrows(IllegalArgumentException.class, () -> decoder.decode(corruptData));
 
-            // the decoder recovers after invalid input
+            // The decoder recovers after invalid input.
             assertArrayEquals(input, decoder.decode(compressed));
         }
 
-        // order 0 frequency table lists B (slots 0-2047) before A (slots 2048-4094), but symbols must ascend
-        // the first state is slot 2050 of A, which decodes to A and ends in the final state, so htsjdk accepts it
+        // The order 0 frequency table lists B (slots 0-2047) before A (slots 2048-4094), but symbols must ascend.
+        // The first state is slot 2050 of A, which decodes to A and ends in the final state, so htsjdk accepts the stream.
         byte[] stateBytes = { 0, 0, (byte) 0x80, 0 };
         byte[] descendingSymbols = concat(
                 new byte[] { 0, 23, 0, 0, 0, 1, 0, 0, 0 },
@@ -143,7 +144,7 @@ public class Rans4x8DecoderTest
         assertArrayEquals("A".getBytes(), htsjdkDecoded);
         assertThrows(IllegalArgumentException.class, () -> decoder.decode(descendingSymbols));
 
-        // A has slots 0-2047, and the first state is in unassigned slot 3000
+        // A has slots 0-2047, and the first state is in unassigned slot 3000.
         byte[] unassignedSlot = concat(
                 new byte[] { 0, 21, 0, 0, 0, 1, 0, 0, 0 },
                 new byte[] { 'A', (byte) 0x88, 0, 0 },
@@ -151,7 +152,7 @@ public class Rans4x8DecoderTest
                 new byte[] { 0 });
         assertThrows(IllegalArgumentException.class, () -> new Rans4x8Decoder().decode(unassignedSlot));
 
-        // nothing to decode, but the first state is not the final state
+        // There is nothing to decode, but the first state is not the final state.
         byte[] wrongFinalState = concat(
                 new byte[] { 0, 20, 0, 0, 0, 0, 0, 0, 0 },
                 new byte[] { 'A', (byte) 0x88, 0, 0 },

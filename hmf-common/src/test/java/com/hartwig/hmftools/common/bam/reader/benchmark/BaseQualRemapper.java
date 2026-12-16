@@ -22,7 +22,7 @@ import htsjdk.samtools.ValidationStringency;
 // reproducible.
 public class BaseQualRemapper
 {
-    // each 4-level binned base qual to the nearby levels of the 8-level binning, chosen between uniformly
+    // Maps each 4-level binned base qual to the nearby levels of the 8-level binning, with each level equally likely.
     private static final Map<Byte, byte[]> NEARBY_LEVELS = Map.of(
             (byte) 37, new byte[] { 33, 37, 40 },
             (byte) 25, new byte[] { 22, 27 },
