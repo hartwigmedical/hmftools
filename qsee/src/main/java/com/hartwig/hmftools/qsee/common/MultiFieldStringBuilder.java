@@ -1,7 +1,9 @@
 package com.hartwig.hmftools.qsee.common;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.StringJoiner;
 
 import org.apache.commons.lang3.tuple.Pair;
@@ -73,6 +75,16 @@ public class MultiFieldStringBuilder
             keyValuePairs.add(Pair.of(keyValue[0], keyValue[1]));
         }
         return keyValuePairs;
+    }
+
+    public static Map<String, String> parseMultiFieldAsMap(String fields)
+    {
+        Map<String, String> keyValues = new LinkedHashMap<>();
+        for(Pair<String, String> keyValuePair : parseMultiFieldAsPairs(fields))
+        {
+            keyValues.put(keyValuePair.getKey(), keyValuePair.getValue());
+        }
+        return keyValues;
     }
 
     public static String[] parseMultiFieldAsArray(String fields)
