@@ -39,8 +39,8 @@ final class BamRecordReader implements AutoCloseable
         mValidationStringency = validationStringency;
     }
 
-    // Passes every record in the intervals' index chunks to the action, stopping after the last interval. The caller picks
-    // records by start, which avoids htsjdk's overlap filter and its slow cigar decode.
+    // Passes every record in the intervals' index chunks to the action, stopping after the last interval. The caller
+    // picks records by start, which avoids htsjdk's overlap filter and its slow cigar decode.
     void readIntervalChunks(QueryInterval[] intervals, Consumer<SAMRecord> action)
     {
         BAMFileSpan span = BAMFileReader.getFileSpan(intervals, mIndex);

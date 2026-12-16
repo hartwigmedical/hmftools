@@ -140,8 +140,8 @@ final class CramContainerReader implements AutoCloseable
         return new RecordsWithoutBaseQuals(container, baseQualContentId, records, sliceCramRecords);
     }
 
-    // Fills the base quals of the records at the given indices. Reads them straight from each slice's base qual block, or
-    // decodes the whole container again if a slice stores them in a way this can't follow.
+    // Fills the base quals of the records at the given indices. Reads them straight from each slice's base qual block,
+    // or decodes the whole container again if a slice stores them in a way this can't follow.
     void fillBaseQuals(RecordsWithoutBaseQuals decoded, List<Integer> recordIndices)
     {
         int sliceCount = decoded.sliceCramRecords().size();
@@ -213,8 +213,8 @@ final class CramContainerReader implements AutoCloseable
         }
     }
 
-    // Finds where each record's base quals start in the slice's base qual block. Returns null if a record keeps base quals
-    // in read features without a base qual array, since only htsjdk's full decode handles that.
+    // Finds where each record's base quals start in the slice's base qual block. Returns null if a record keeps base
+    // quals in read features without a base qual array, since only htsjdk's full decode handles that.
     @Nullable
     private SliceBaseQuals readSliceBaseQuals(RecordsWithoutBaseQuals decoded, int sliceIndex)
     {
@@ -333,8 +333,8 @@ final class CramContainerReader implements AutoCloseable
         return false;
     }
 
-    // Finds the external block holding the base quals. Returns null if another data series or the embedded reference may
-    // share the block, since skipping a shared block would corrupt other fields.
+    // Finds the external block holding the base quals. Returns null if another data series or the embedded reference
+    // may share the block, since skipping a shared block would corrupt other fields.
     @Nullable
     private static Integer getBaseQualContentId(Container container)
     {
@@ -370,7 +370,8 @@ final class CramContainerReader implements AutoCloseable
         return contentId;
     }
 
-    // Lists the external blocks an encoding reads from. Returns null for an unknown encoding, which might read any block.
+    // Lists the external blocks an encoding reads from. Returns null for an unknown encoding, which might read any
+    // block.
     @Nullable
     private static List<Integer> getExternalContentIds(EncodingID encodingId, ByteBuffer params)
     {
@@ -437,7 +438,8 @@ final class CramContainerReader implements AutoCloseable
         }
     }
 
-    // Gives htsjdk empty base qual blocks instead of decompressing them, so the decode fills every field except base quals.
+    // Gives htsjdk empty base qual blocks instead of decompressing them, so the decode fills every field except base
+    // quals.
     private static class SkipBaseQualCompressorCache extends CompressorCache
     {
         private final CompressorCache mCompressorCache;
