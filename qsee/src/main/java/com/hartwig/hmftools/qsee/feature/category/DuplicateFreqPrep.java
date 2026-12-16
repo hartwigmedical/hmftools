@@ -18,7 +18,7 @@ public class DuplicateFreqPrep implements CategoryPrep
 
     private static final SourceTool SOURCE_TOOL = SourceTool.REDUX;
 
-    private static final String FIELD_READ_COUNT = "ReadCount";
+    public static final String FIELD_READ_COUNT = "ReadCount";
 
     public DuplicateFreqPrep(QseeConfig config)
     {
