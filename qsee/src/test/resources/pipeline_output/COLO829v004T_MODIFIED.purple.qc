@@ -1,0 +1,13 @@
+QCStatus	PASS
+Method	NORMAL
+CopyNumberSegments	287
+UnsupportedCopyNumberSegments	0
+Purity	0.9900
+AmberGender	MALE
+CobaltGender	MALE
+DeletedGenes	4
+Contamination	0.0000
+GermlineAberrations	NONE
+AmberMeanDepth	115
+LohPercent	0.1522
+TincLevel	0.0000

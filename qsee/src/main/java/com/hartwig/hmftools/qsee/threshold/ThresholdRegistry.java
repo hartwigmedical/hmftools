@@ -23,7 +23,6 @@ import static com.hartwig.hmftools.qsee.threshold.ComparisonOperator.Direction.G
 import static com.hartwig.hmftools.qsee.threshold.ComparisonOperator.Direction.LESS;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -76,14 +75,12 @@ public class ThresholdRegistry
     {
         validateThresholds(configurableThresholds);
 
-        Map<ThresholdKey, QcThreshold> thresholds = new LinkedHashMap<>();
+        mThresholds = new LinkedHashMap<>();
 
         for(QcThreshold threshold : configurableThresholds)
         {
-            thresholds.put(threshold.key(), threshold);
+            mThresholds.put(threshold.key(), threshold);
         }
-
-        mThresholds = Collections.unmodifiableMap(thresholds);
     }
 
     public QcThreshold getThreshold(String featureName, SampleType sampleType, QcStatusType qcStatusType)
@@ -102,6 +99,15 @@ public class ThresholdRegistry
     public QcThreshold getThreshold(SummaryTableFeature feature, SampleType sampleType, QcStatusType qcStatusType)
     {
         return getThreshold(feature.name(), sampleType, qcStatusType);
+    }
+
+    @VisibleForTesting
+    public void modifyThreshold(String featureName, SampleType sampleType, QcStatusType qcStatusType, double thresholdValue)
+    {
+        QcThreshold oldThreshold = getThreshold(featureName, sampleType, qcStatusType);
+
+        QcThreshold newThreshold = new QcThreshold(featureName, sampleType, qcStatusType, oldThreshold.operator(), thresholdValue);
+        mThresholds.put(newThreshold.key(), newThreshold);
     }
 
     @VisibleForTesting
