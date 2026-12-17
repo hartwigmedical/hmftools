@@ -1,7 +1,5 @@
 package com.hartwig.hmftools.common.bam.reader;
 
-import static com.hartwig.hmftools.common.bam.reader.ReaderTasks.isStartInIntervals;
-
 import java.util.List;
 
 import htsjdk.samtools.QueryInterval;
@@ -23,9 +21,8 @@ final class BamIntervalsTask extends ReaderTask
     @Override
     void read(ReaderTaskProcessor processor, RecordCounts counts)
     {
-        QueryInterval[] queryIntervals = mIntervals.toArray(QueryInterval[]::new);
-        mThreadReaders.get().bamRecordReader().readIntervalChunks(
-                queryIntervals, record ->
+        mThreadReaders.get().bamRecordReader().readIntervals(
+                mIntervals, record ->
                 {
                     if(shouldConsume(record, processor, counts))
                     {
@@ -35,5 +32,5 @@ final class BamIntervalsTask extends ReaderTask
     }
 
     @Override
-    boolean isRequested(SAMRecord record) { return isStartInIntervals(record, mIntervals); }
+    boolean isRequested(SAMRecord record) { return true; }
 }

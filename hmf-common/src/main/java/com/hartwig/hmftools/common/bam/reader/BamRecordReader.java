@@ -2,11 +2,14 @@ package com.hartwig.hmftools.common.bam.reader;
 
 import static java.lang.String.format;
 
+import static com.hartwig.hmftools.common.bam.reader.ReaderTasks.isStartInIntervals;
+
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.List;
 import java.util.OptionalLong;
 import java.util.function.Consumer;
 
@@ -67,32 +70,42 @@ final class BamRecordReader implements AutoCloseable
         }
     }
 
-    // Passes every record in the intervals' index chunks to the action, stopping after the last interval. The caller
-    // picks records by start, which avoids htsjdk's overlap filter and its slow cigar decode.
-    void readIntervalChunks(QueryInterval[] intervals, Consumer<SAMRecord> action)
+    // Passes the records which start in the intervals to the action, stopping after the last interval. Other records in the
+    // intervals' index chunks are skipped without decoding, which avoids htsjdk's overlap filter and its slow cigar decode.
+    void readIntervals(List<QueryInterval> intervals, Consumer<SAMRecord> action)
     {
-        BAMFileSpan span = BAMFileReader.getFileSpan(intervals, mIndex);
+        BAMFileSpan span = BAMFileReader.getFileSpan(intervals.toArray(QueryInterval[]::new), mIndex);
         long[] chunks = span != null ? span.toCoordinateArray() : null;
         if(chunks == null)
         {
             return;
         }
 
-        QueryInterval lastInterval = intervals[intervals.length - 1];
+        QueryInterval lastInterval = intervals.get(intervals.size() - 1);
         long recordNumber = 0;
         for(int i = 0; i < chunks.length; i += 2)
         {
             mBgzfReader.seek(chunks[i]);
             while(mBgzfReader.virtualOffset() < chunks[i + 1])
             {
-                SAMRecord record = readRecord();
+                int recordSize = readRecordPrefix();
                 ++recordNumber;
-                validate(record, recordNumber);
-                if(isAfter(record, lastInterval))
+                int referenceIndex = mScratchView.getInt(4);
+                int start = mScratchView.getInt(8) + 1;
+                if(isAfter(referenceIndex, start, lastInterval))
                 {
                     return;
                 }
-                action.accept(record);
+                else if(isStartInIntervals(referenceIndex, start, intervals))
+                {
+                    SAMRecord record = readRecordRest(recordSize);
+                    validate(record, recordNumber);
+                    action.accept(record);
+                }
+                else
+                {
+                    mBgzfReader.skipFully(recordSize - FIXED_FIELDS_SIZE);
+                }
             }
         }
     }
@@ -158,16 +171,15 @@ final class BamRecordReader implements AutoCloseable
     }
 
     // Checks if the record sorts after the interval. An interval end of 0 or less means the end of the contig.
-    private static boolean isAfter(SAMRecord record, QueryInterval interval)
+    private static boolean isAfter(int referenceIndex, int start, QueryInterval interval)
     {
-        int referenceIndex = record.getReferenceIndex();
         if(referenceIndex == SAMRecord.NO_ALIGNMENT_REFERENCE_INDEX || referenceIndex > interval.referenceIndex)
         {
             return true;
         }
         else
         {
-            return referenceIndex == interval.referenceIndex && interval.end > 0 && record.getAlignmentStart() > interval.end;
+            return referenceIndex == interval.referenceIndex && interval.end > 0 && start > interval.end;
         }
     }
 
@@ -307,14 +319,23 @@ final class BamRecordReader implements AutoCloseable
 
     private SAMRecord readRecord()
     {
+        return readRecordRest(readRecordPrefix());
+    }
+
+    private int readRecordPrefix()
+    {
         mBgzfReader.readFully(mScratch, RECORD_PREFIX_SIZE);
-        ByteBuffer prefix = mScratchView;
-        int recordSize = prefix.getInt(0);
+        int recordSize = mScratchView.getInt(0);
         if(recordSize < FIXED_FIELDS_SIZE)
         {
             throw new SAMFormatException("Invalid record length: " + recordSize);
         }
+        return recordSize;
+    }
 
+    private SAMRecord readRecordRest(int recordSize)
+    {
+        ByteBuffer prefix = mScratchView;
         byte[] variableFields = new byte[recordSize - FIXED_FIELDS_SIZE];
         mBgzfReader.readFully(variableFields, variableFields.length);
         // htsjdk's BAM reader also calls setHeader here. That call only repeats the contig lookups the constructor did, so skip it.

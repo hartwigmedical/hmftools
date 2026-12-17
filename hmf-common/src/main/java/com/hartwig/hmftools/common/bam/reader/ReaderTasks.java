@@ -132,8 +132,11 @@ final class ReaderTasks
     // The intervals must be sorted and must not overlap.
     static boolean isStartInIntervals(SAMRecord record, List<QueryInterval> intervals)
     {
-        int referenceIndex = record.getReferenceIndex();
-        int start = record.getAlignmentStart();
+        return isStartInIntervals(record.getReferenceIndex(), record.getAlignmentStart(), intervals);
+    }
+
+    static boolean isStartInIntervals(int referenceIndex, int start, List<QueryInterval> intervals)
+    {
         int index = binarySearch(
                 intervals, interval ->
                 {

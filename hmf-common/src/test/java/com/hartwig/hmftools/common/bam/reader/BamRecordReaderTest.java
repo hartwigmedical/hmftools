@@ -39,7 +39,7 @@ public class BamRecordReaderTest
     public TemporaryFolder mTempFolder = new TemporaryFolder();
 
     @Test
-    public void testReadIntervalChunks()
+    public void testReadIntervals()
     {
         // Enough 20 base reads across contig 1 bases 1-900 to fill several BGZF blocks, so some records cross blocks.
         List<SAMRecord> records = IntStream.range(0, 3000).mapToObj(i -> read("1", 1 + i * 900 / 3000, "R" + i)).toList();
@@ -55,13 +55,13 @@ public class BamRecordReaderTest
         for(QueryInterval[] intervals : intervalSets)
         {
             List<SAMRecord> expected = queryOverlappingWithHtsjdk(bamFile, intervals, ValidationStringency.STRICT);
-            List<SAMRecord> actual = readIntervalChunks(bamFile, intervals, ValidationStringency.STRICT);
-            assertEquals(toSamStrings(startingIn(expected, intervals)), toSamStrings(startingIn(actual, intervals)));
+            List<SAMRecord> actual = readIntervals(bamFile, intervals, ValidationStringency.STRICT);
+            assertEquals(toSamStrings(startingIn(expected, intervals)), toSamStrings(actual));
         }
     }
 
     @Test
-    public void testReadIntervalChunksValidationStringency()
+    public void testReadIntervalsValidationStringency()
     {
         // An unpaired read flagged first of pair, which STRICT rejects and SILENT reads as htsjdk does.
         SAMRecord invalidRead = read("1", 100, "A");
@@ -70,11 +70,12 @@ public class BamRecordReaderTest
         QueryInterval[] intervals = { new QueryInterval(0, 1, REF_LENGTH) };
 
         assertThrows(SAMFormatException.class, () -> queryOverlappingWithHtsjdk(bamFile, intervals, ValidationStringency.STRICT));
-        assertThrows(SAMFormatException.class, () -> readIntervalChunks(bamFile, intervals, ValidationStringency.STRICT));
+        assertThrows(SAMFormatException.class, () -> readIntervals(bamFile, intervals, ValidationStringency.STRICT));
 
         List<SAMRecord> expected = queryOverlappingWithHtsjdk(bamFile, intervals, ValidationStringency.SILENT);
         assertFalse(expected.isEmpty());
-        assertEquals(toSamStrings(expected), toSamStrings(readIntervalChunks(bamFile, intervals, ValidationStringency.SILENT)));
+        List<SAMRecord> actual = readIntervals(bamFile, intervals, ValidationStringency.SILENT);
+        assertEquals(toSamStrings(expected), toSamStrings(actual));
     }
 
     @Test
@@ -141,10 +142,12 @@ public class BamRecordReaderTest
         return records.stream().filter(record -> ReaderTasks.isStartInIntervals(record, List.of(intervals))).toList();
     }
 
-    private static List<SAMRecord> readIntervalChunks(File bamFile, QueryInterval[] intervals, ValidationStringency validationStringency)
+    private static List<SAMRecord> readIntervals(
+            File bamFile, QueryInterval[] intervals, ValidationStringency validationStringency)
     {
         List<SAMRecord> records = new ArrayList<>();
-        readWithBamRecordReader(bamFile, validationStringency, reader -> reader.readIntervalChunks(intervals, records::add));
+        readWithBamRecordReader(
+                bamFile, validationStringency, reader -> reader.readIntervals(List.of(intervals), records::add));
         return records;
     }
 

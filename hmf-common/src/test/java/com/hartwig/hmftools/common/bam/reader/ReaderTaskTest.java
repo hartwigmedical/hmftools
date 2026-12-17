@@ -112,8 +112,8 @@ public class ReaderTaskTest
     @Test
     public void testReadCounts()
     {
-        // The region 1:110-650 holds B, A's mate and C, and the filter rejects B. A at 100-119 overlaps the region,
-        // so the BAM query decodes it, but it doesn't start in the region. The BAM unmapped task reads U's pair.
+        // The region 1:110-650 holds B, A's mate and C, and the filter rejects B. A at 100-119 overlaps the region but
+        // doesn't start in it, so the BAM reader skips it without decoding. The BAM unmapped task reads U's pair.
         // The CRAM reads one span of containers [A, B], [A's mate, C] and [U, U], skipping D's container.
         List<SAMRecord> records = List.of(
                 mappedRead("A", true, "1", 100, "1", 300, refBases(100)),
@@ -131,7 +131,7 @@ public class ReaderTaskTest
         for(boolean includeBaseQuals : List.of(true, false))
         {
             assertEquals(
-                    List.of(List.of(2L, 2L, 2L), List.of(4L, 3L, 2L)),
+                    List.of(List.of(2L, 2L, 2L), List.of(3L, 3L, 2L)),
                     read(bamFile, regions, includeBaseQuals, createFilter).stream().map(result -> countsOf(result.counts())).toList());
             assertEquals(
                     List.of(List.of(6L, 5L, 4L)),
