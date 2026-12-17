@@ -70,8 +70,8 @@ final class BamRecordReader implements AutoCloseable
         }
     }
 
-    // Passes the records which start in the intervals to the action, stopping after the last interval. Other records in the
-    // intervals' index chunks are skipped without decoding, which avoids htsjdk's overlap filter and its slow cigar decode.
+    // Passes the records which start in the intervals to the action, stopping after the last interval. Other records
+    // are skipped without decoding, which avoids htsjdk's overlap filter and its slow cigar decode.
     void readIntervals(List<QueryInterval> intervals, Consumer<SAMRecord> action)
     {
         BAMFileSpan span = BAMFileReader.getFileSpan(intervals.toArray(QueryInterval[]::new), mIndex);
