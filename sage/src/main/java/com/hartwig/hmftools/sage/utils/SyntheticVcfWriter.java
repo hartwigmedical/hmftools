@@ -2,45 +2,48 @@ package com.hartwig.hmftools.sage.utils;
 
 import static java.lang.String.format;
 
+import static com.hartwig.hmftools.common.bam.SamRecordUtils.NUM_MUTATONS_ATTRIBUTE;
 import static com.hartwig.hmftools.common.genome.refgenome.RefGenomeSource.REF_GENOME;
 import static com.hartwig.hmftools.common.genome.refgenome.RefGenomeSource.REF_GENOME_CFG_DESC;
 import static com.hartwig.hmftools.common.utils.config.CommonConfig.SAMPLE;
 import static com.hartwig.hmftools.common.utils.config.CommonConfig.SAMPLE_DESC;
 import static com.hartwig.hmftools.common.utils.config.ConfigUtils.addLoggingOptions;
-import static com.hartwig.hmftools.common.utils.file.CommonFields.FLD_ALT;
-import static com.hartwig.hmftools.common.utils.file.CommonFields.FLD_CHROMOSOME;
-import static com.hartwig.hmftools.common.utils.file.CommonFields.FLD_POSITION;
-import static com.hartwig.hmftools.common.utils.file.CommonFields.FLD_REF;
-import static com.hartwig.hmftools.common.utils.file.FileDelimiters.TSV_DELIM;
-import static com.hartwig.hmftools.common.utils.file.FileDelimiters.TSV_EXTENSION;
 import static com.hartwig.hmftools.common.utils.config.VersionInfo.fromAppName;
 import static com.hartwig.hmftools.common.variant.CommonVcfTags.PASS_FILTER;
+import static com.hartwig.hmftools.common.variant.SageVcfTags.AVG_EDGE_DISTANCE_PERC;
 import static com.hartwig.hmftools.common.variant.SageVcfTags.AVG_RECALIBRATED_BASE_QUAL;
+import static com.hartwig.hmftools.common.variant.SageVcfTags.MAP_QUAL_FACTOR;
+import static com.hartwig.hmftools.common.variant.SageVcfTags.MIN_COORDS_COUNT;
 import static com.hartwig.hmftools.common.variant.SageVcfTags.READ_CONTEXT_COUNT;
 import static com.hartwig.hmftools.common.variant.SageVcfTags.READ_CONTEXT_QUALITY;
+import static com.hartwig.hmftools.common.variant.SageVcfTags.READ_STRAND_BIAS;
+import static com.hartwig.hmftools.common.variant.SageVcfTags.UMI_TYPE_COUNTS;
 import static com.hartwig.hmftools.sage.ReferenceData.loadRefGenome;
 import static com.hartwig.hmftools.sage.SageCommon.APP_NAME;
 import static com.hartwig.hmftools.sage.SageCommon.SG_LOGGER;
 import static com.hartwig.hmftools.sage.SageConstants.DEFAULT_FLANK_LENGTH;
 import static com.hartwig.hmftools.sage.vcf.VariantContextFactory.NO_CALL;
+import static com.hartwig.hmftools.sage.vcf.VcfTags.AVG_FINAL_ALT_MAP_QUAL;
+import static com.hartwig.hmftools.sage.vcf.VcfTags.AVG_FINAL_BASE_QUAL;
 import static com.hartwig.hmftools.sage.vcf.VcfTags.AVG_READ_MAP_QUALITY;
+import static com.hartwig.hmftools.sage.vcf.VcfTags.AVG_SEQ_TECH_BASE_QUAL;
 import static com.hartwig.hmftools.sage.vcf.VcfTags.FRAG_STRAND_BIAS;
+import static com.hartwig.hmftools.sage.vcf.VcfTags.MAX_READ_EDGE_DISTANCE;
 import static com.hartwig.hmftools.sage.vcf.VcfTags.READ_CONTEXT_IMPROPER_PAIR;
 import static com.hartwig.hmftools.sage.vcf.VcfTags.READ_CONTEXT_JITTER;
+import static com.hartwig.hmftools.sage.vcf.VcfTags.SIMPLE_ALT_COUNT;
+import static com.hartwig.hmftools.sage.vcf.VcfTags.TUMOR_QUALITY_PROB;
 
-import java.nio.file.Files;
-import java.nio.file.Paths;
+import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 
 import com.google.common.collect.Lists;
 import com.hartwig.hmftools.common.genome.chromosome.HumanChromosome;
 import com.hartwig.hmftools.common.region.ChrBaseRegion;
 import com.hartwig.hmftools.common.utils.config.ConfigBuilder;
-import com.hartwig.hmftools.common.utils.file.FileReaderUtils;
 import com.hartwig.hmftools.common.utils.config.VersionInfo;
-import com.hartwig.hmftools.common.variant.VcfFileReader;
+import com.hartwig.hmftools.common.variant.SimpleVariant;
 import com.hartwig.hmftools.sage.common.RefSequence;
 import com.hartwig.hmftools.sage.common.VariantReadContext;
 import com.hartwig.hmftools.sage.common.VariantReadContextBuilder;
@@ -49,8 +52,7 @@ import com.hartwig.hmftools.sage.candidate.Candidate;
 import com.hartwig.hmftools.common.variant.VariantTier;
 import com.hartwig.hmftools.sage.vcf.VariantVCF;
 
-import org.jetbrains.annotations.NotNull;
-
+import htsjdk.samtools.SAMRecord;
 import htsjdk.samtools.SAMSequenceDictionary;
 import htsjdk.samtools.SAMSequenceRecord;
 import htsjdk.samtools.reference.IndexedFastaSequenceFile;
@@ -70,7 +72,7 @@ public class SyntheticVcfWriter
     private final String mInputFilename;
 
     private final IndexedFastaSequenceFile mRefGenome;
-    private final List<VariantData> mVariants;
+    private final List<SimpleVariant> mVariants;
     private final VariantContextWriter mWriter;
 
     private static final String OUTPUT_VCF_FILE = "output_vcf_file";
@@ -97,7 +99,7 @@ public class SyntheticVcfWriter
 
         SG_LOGGER.info("build ref context for {} variants", mVariants.size());
 
-        for(VariantData variant : mVariants)
+        for(SimpleVariant variant : mVariants)
         {
             buildAndWriteVariant(variant);
         }
@@ -107,98 +109,17 @@ public class SyntheticVcfWriter
         SG_LOGGER.info("compilation complete");
     }
 
-    private class VariantData implements Comparable<VariantData>
-    {
-        public final String Chromosome;
-        public final int Position;
-        public final String Ref;
-        public final String Alt;
-
-        public VariantData(final String chromosome, final int position, final String ref, final String alt)
-        {
-            Chromosome = chromosome;
-            Position = position;
-            Ref = ref;
-            Alt = alt;
-        }
-
-        @Override
-        public int compareTo(@NotNull final VariantData other)
-        {
-            if(Chromosome.equals(other.Chromosome))
-            {
-                if(Position != other.Position)
-                    return Position < other.Position ? -1 : 1;
-                else
-                    return 0;
-            }
-
-            int rank1 = HumanChromosome.chromosomeRank(Chromosome);
-            int rank2 = HumanChromosome.chromosomeRank(other.Chromosome);
-
-            if(rank1 == rank2)
-                return 0;
-
-            return rank1 < rank2 ? -1 : 1;
-        }
-
-        public String toString()
-        {
-            return format("%s:%d %s>%s", Chromosome, Position, Ref, Alt);
-        }
-    }
-
     private void loadVariants()
     {
-        if(mInputFilename.endsWith(TSV_EXTENSION))
+        try
         {
-            try
-            {
-                List<String> lines = Files.readAllLines(Paths.get(mInputFilename));
-
-                String header = lines.get(0);
-                lines.remove(0);
-
-                Map<String,Integer> fieldIndexMap = FileReaderUtils.createFieldsIndexMap(header, TSV_DELIM);
-
-                int chrIndex = fieldIndexMap.get(FLD_CHROMOSOME);
-                int posIndex = fieldIndexMap.get(FLD_POSITION);
-                int refIndex = fieldIndexMap.get(FLD_REF);
-                int altIndex = fieldIndexMap.get(FLD_ALT);
-
-                for(String line : lines)
-                {
-                    String[] values = line.split(TSV_DELIM, -1);
-
-                    mVariants.add(new VariantData(values[chrIndex], Integer.parseInt(values[posIndex]), values[refIndex], values[altIndex]));
-                }
-
-            }
-            catch(Exception e)
-            {
-                SG_LOGGER.error("failed to read variant output file: {}", e.toString());
-                System.exit(1);
-            }
+            mVariants.addAll(SimpleVariant.loadSimpleVariants(mInputFilename));
         }
-        else
+        catch(IOException e)
         {
-            VcfFileReader vcfFileReader = new VcfFileReader(mInputFilename);
-
-            if(!vcfFileReader.fileValid())
-            {
-                System.exit(1);
-                return;
-            }
-
-            for(VariantContext variantContext : vcfFileReader.iterator())
-            {
-                mVariants.add(new VariantData(
-                        variantContext.getContig(), variantContext.getStart(),
-                        variantContext.getReference().getBaseString(), variantContext.getAlternateAlleles().get(0).toString()));
-            }
+            SG_LOGGER.error("failed to read variant file({}): {}", mInputFilename, e.toString());
         }
 
-        // ensure variants are sorted
         Collections.sort(mVariants);
     }
 
@@ -213,10 +134,7 @@ public class SyntheticVcfWriter
         VersionInfo version = fromAppName(APP_NAME);
         VCFHeader header = VariantVCF.createHeader(version.version(), List.of(mSampleId), false);
 
-        // CLEAN-UP: something needs to set the tri-nuc, MH and Repeat headers and values if necessary
-        // mRefContextEnrichment.appendHeader(header);
-
-        final SAMSequenceDictionary condensedDictionary = new SAMSequenceDictionary();
+        SAMSequenceDictionary condensedDictionary = new SAMSequenceDictionary();
         for(SAMSequenceRecord sequence : sequenceDictionary.getSequences())
         {
             if(HumanChromosome.contains(sequence.getContig()))
@@ -231,7 +149,58 @@ public class SyntheticVcfWriter
         return writer;
     }
 
-    private VariantReadContext buildReadContext(final VariantData variant)
+    private void buildAndWriteVariant(final SimpleVariant variant)
+    {
+        Genotype genotype = new GenotypeBuilder(mSampleId)
+                .DP(0)
+                .AD(new int[] { 0, 0 })
+                .attribute(READ_CONTEXT_QUALITY, 0)
+                .attribute(READ_CONTEXT_COUNT, 0)
+                .attribute(READ_CONTEXT_IMPROPER_PAIR, 0)
+                .attribute(READ_CONTEXT_JITTER, 0)
+                .attribute(FRAG_STRAND_BIAS, 0.5)
+                .attribute(AVG_RECALIBRATED_BASE_QUAL, new int[] { 40, 40 })
+                .attribute(AVG_READ_MAP_QUALITY, new int[] { 60, 60 })
+                .attribute(AVG_SEQ_TECH_BASE_QUAL, 40)
+                .attribute(AVG_EDGE_DISTANCE_PERC, new double[] {0.5, 0.5})
+                .attribute(VCFConstants.ALLELE_FREQUENCY_KEY, 0)
+                .attribute(AVG_FINAL_BASE_QUAL, 40)
+                .attribute(AVG_FINAL_ALT_MAP_QUAL, 60)
+                .attribute(FRAG_STRAND_BIAS, new double[] {0.5, 0.5})
+                .attribute(READ_STRAND_BIAS, new double[] {0.5, 0.5})
+                .attribute(VCFConstants.ALLELE_FREQUENCY_KEY, 0.5)
+                .attribute(SIMPLE_ALT_COUNT, 1)
+                .attribute(MIN_COORDS_COUNT, 2)
+                .attribute(UMI_TYPE_COUNTS, new int[] {0, 0, 0, 0, 0, 0})
+                .alleles(NO_CALL)
+                .make();
+
+        VariantReadContext readContext = buildReadContext(variant);
+
+        if(readContext == null)
+            return;
+
+        Candidate candidate = new Candidate(VariantTier.PANEL, readContext);
+
+        VariantContextBuilder builder = CandidateSerialisation.toContext(candidate)
+                .log10PError(0)
+                .genotypes(genotype)
+                .filters(PASS_FILTER);
+
+        builder.attribute(MAX_READ_EDGE_DISTANCE, 50);
+
+        builder.attribute(TUMOR_QUALITY_PROB, 1.0);
+        builder.attribute(MAP_QUAL_FACTOR, 0);
+
+        VariantContext variantContext = builder.make();
+
+        mWriter.add(variantContext);
+
+        SG_LOGGER.debug("variant({}) readContext({} - {} - {}) index({})",
+                variant, readContext.leftFlankStr(), readContext.coreStr(), readContext.rightFlankStr(), readContext.toString());
+    }
+
+    private VariantReadContext buildReadContext(final SimpleVariant variant)
     {
         VariantReadContextBuilder readContextBuilder = new VariantReadContextBuilder(DEFAULT_FLANK_LENGTH);
 
@@ -248,75 +217,58 @@ public class SyntheticVcfWriter
         // form synthetic read bases
         String readBases = refBasesBefore + variant.Alt + refBasesAfter.substring(variant.Ref.length());
 
-        int readIndex = readFlankLength;
+        String cigarStr;
 
-        VariantReadContext readContext = null;
-
-        /* CLEAN=UP
-        if(variant.isDelete())
-            readContext =  readContextBuilder.createIndelContext(variant.Ref, variant.Position, readIndex, readBases.getBytes(), refSequence);
-        else if(variant.isInsert())
-            readContext = readContextBuilder.createInsertContext(variant.Alt, variant.Position, readIndex, readBases.getBytes(), refSequence);
-        else
-            readContext = readContextBuilder.createMNVContext(variant.Position, readIndex, variant.Ref.length(), readBases.getBytes(), refSequence);
-
-        if(readContext.hasIncompleteCore() || readContext.hasIncompleteFlanks())
+        if(variant.isInsert())
         {
-            SG_LOGGER.error("var({}) incomplete core: core({}) indexed({})",
-                    variant, readContext.toString(), readContext.indexedBases().toString());
+            cigarStr = format("%dM%dI%dM", refBasesBefore.length() + 1, variant.Alt.length() - 1, refBasesAfter.length());
+        }
+        else if(variant.isDelete())
+        {
+            cigarStr = format("%dM%dD%dM", refBasesBefore.length(), variant.refLength(), refBasesAfter.length());
+        }
+        else
+        {
+            cigarStr = format("%dM", refBasesBefore.length() + variant.altLength() + refBasesAfter.length());
+        }
+
+        int varReadIndex = readFlankLength;
+
+        byte[] baseQualities = new byte[readBases.length()];
+
+        for(int i = 0; i < baseQualities.length; ++i)
+        {
+            baseQualities[i] = 40;
+        }
+
+        SAMRecord record = new SAMRecord(null);
+        record.setReadName("");
+        record.setReferenceName(variant.Chromosome);
+        record.setAlignmentStart(refLocationStart);
+        record.setCigarString(cigarStr);
+        record.setReadString(readBases);
+        record.setBaseQualities(baseQualities);
+        record.setMappingQuality(60);
+        record.setProperPairFlag(true);
+        record.setReadPairedFlag(true);
+        record.setAttribute(NUM_MUTATONS_ATTRIBUTE, 1);
+
+        VariantReadContext readContext = readContextBuilder.createContext(variant, record, varReadIndex, refSequence);
+
+        if(readContext == null || readContext.markedInvalid())
+        {
+            SG_LOGGER.error("variant({}) failed to build read context", variant);
             return null;
         }
-        */
 
         return readContext;
-    }
-
-    private void buildAndWriteVariant(final VariantData variant)
-    {
-        Genotype genotype = new GenotypeBuilder(mSampleId)
-                .DP(0)
-                .AD(new int[] { 0, 0 })
-                .attribute(READ_CONTEXT_QUALITY, 0)
-                .attribute(READ_CONTEXT_COUNT, 0)
-                .attribute(READ_CONTEXT_IMPROPER_PAIR, 0)
-                .attribute(READ_CONTEXT_JITTER, 0)
-                .attribute(FRAG_STRAND_BIAS, 0)
-                .attribute(AVG_RECALIBRATED_BASE_QUAL, new int[] { 0, 0 })
-                .attribute(AVG_READ_MAP_QUALITY, new int[] { 0, 0 })
-                .attribute(VCFConstants.ALLELE_FREQUENCY_KEY, 0)
-                .alleles(NO_CALL)
-                .make();
-
-        // SimpleVariant simpledVariant = new SimpleVariant(variant.Chromosome, variant.Position, variant.Ref, variant.Alt);
-
-        VariantReadContext readContext = buildReadContext(variant);
-
-        if(readContext == null)
-            return;
-
-        Candidate candidate = new Candidate(VariantTier.PANEL, readContext);
-
-        VariantContextBuilder builder = CandidateSerialisation.toContext(candidate)
-                .log10PError(0)
-                .genotypes(genotype)
-                .filters(PASS_FILTER);
-
-        VariantContext variantContext = builder.make();
-
-        // CLEAN-UP: set those 3 fields or ignore if only for passing SNVs??
-
-        // mRefContextEnrichment.processVariant(variantContext);
-        mWriter.add(variantContext);
-
-        SG_LOGGER.debug("variant({}) readContext({} - {} - {}) index({})",
-                variant, readContext.leftFlankStr(), readContext.coreStr(), readContext.rightFlankStr(), readContext.toString());
     }
 
     public static void main(final String[] args)
     {
         ConfigBuilder configBuilder = new ConfigBuilder();
         configBuilder.addConfigItem(OUTPUT_VCF_FILE, true, "Output filename");
-        configBuilder.addPath(INPUT_FILE, true, "Input VCF or TSV");
+        configBuilder.addPath(INPUT_FILE, true, "Variant TSV file");
         configBuilder.addConfigItem(SAMPLE, SAMPLE_DESC);
         configBuilder.addPath(REF_GENOME, true, REF_GENOME_CFG_DESC);
         addLoggingOptions(configBuilder);
