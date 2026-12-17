@@ -285,7 +285,8 @@ public class ParallelBamReaderBenchmark
         {
             if(lap.size() > firstLapTaskCount)
             {
-                throw new IllegalStateException(format("%s has a lap of %d tasks after a first lap of %d", scenario, lap.size(), firstLapTaskCount));
+                throw new IllegalStateException(
+                        format("%s has a lap of %d tasks after a first lap of %d", scenario, lap.size(), firstLapTaskCount));
             }
             for(int position = 0; position < lap.size(); ++position)
             {
