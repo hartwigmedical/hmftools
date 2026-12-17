@@ -28,12 +28,15 @@ public class SiteBamProcessor implements Callable<Void>
     private final List<CpGSite> mSites;
     private final BamSlicerFilter mRecordFilter;
     private final BufferedWriter mWriter;
+    private final MethlyConfig mConfig;
 
     public SiteBamProcessor(
-            final RefGenomeInterface refGenome, final String bamFile, final String refGenomeFile, final BufferedWriter writer)
+            final RefGenomeInterface refGenome, final String bamFile, final String refGenomeFile, final BufferedWriter writer,
+            final MethlyConfig config)
     {
         mRefGenome = refGenome;
         mWriter = writer;
+        mConfig = config;
 
         mSamReader = SamReaderFactory.makeDefault().referenceSequence(new File(refGenomeFile)).open(new File(bamFile));
 
@@ -94,7 +97,7 @@ public class SiteBamProcessor implements Callable<Void>
             }
 
             sliceBamRegion(proximateSites);
-            index = nextIndex + 1;
+            index = nextIndex;
 
             if(index >= nextLog)
             {
@@ -122,7 +125,7 @@ public class SiteBamProcessor implements Callable<Void>
 
             for(CpGSite site : sites)
             {
-                site.processRead(read);
+                site.processRead(read, mConfig);
             }
         }
 
@@ -133,7 +136,13 @@ public class SiteBamProcessor implements Callable<Void>
     {
         mSites.clear();
 
-        byte[] refBases = mRefGenome.getBases(mCurrentRegion.Chromosome, mCurrentRegion.start(), mCurrentRegion.end());
+        int regionStart = mCurrentRegion.start();
+        int regionEnd = mCurrentRegion.end();
+
+        if(regionStart == regionEnd) // to capture this site
+            ++regionEnd;
+
+        byte[] refBases = mRefGenome.getBases(mCurrentRegion.Chromosome, regionStart, regionEnd);
 
         if(refBases == null)
         {

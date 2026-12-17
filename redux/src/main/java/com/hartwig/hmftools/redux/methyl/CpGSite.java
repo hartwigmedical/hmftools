@@ -1,5 +1,6 @@
 package com.hartwig.hmftools.redux.methyl;
 
+import static java.lang.Math.min;
 import static java.lang.String.format;
 
 import static com.hartwig.hmftools.common.codon.Nucleotides.DNA_A_BYTE;
@@ -21,6 +22,7 @@ public class CpGSite
     private final String mChromosome;
     private final int mPosition;
 
+    private int mLowBaseQual;
     private int mTotalForwardCount;
     private int mTotalReverseCount;
     private int mRefForwardCount;
@@ -30,16 +32,15 @@ public class CpGSite
 
     private final List<MutationData> mAllCombinations;
 
-
     protected static final String MUT_C_TO_T = "C>T";
-    protected static final String MUT_C_TO_NON_T = "C>nonT";
     protected static final String MUT_G_TO_A = "G>A";
-    protected static final String MUT_G_TO_NON_A = "G>nonA";
 
     public CpGSite(final String chromosome, final int position)
     {
         mChromosome = chromosome;
         mPosition = position;
+
+        mLowBaseQual = 0;
         mTotalForwardCount = 0;
         mTotalReverseCount = 0;
         mRefForwardCount = 0;
@@ -54,6 +55,7 @@ public class CpGSite
     public String chromosome() { return mChromosome; }
     public int position() { return mPosition; }
 
+    public int lowBaseQual() { return mLowBaseQual; }
     public int totalForwardCount() { return mTotalForwardCount; }
     public int totalReverseCount() { return mTotalReverseCount; }
     public int refForwardCount() { return mRefForwardCount; }
@@ -73,7 +75,7 @@ public class CpGSite
         return mAllCombinations.stream().filter(x -> x.Orient.isReverse() && x.Alt.startsWith("C")).findFirst().orElse(null);
     }
 
-    public void processRead(final SAMRecord record)
+    public void processRead(final SAMRecord record, final MethlyConfig config)
     {
         int readIndex = CigarUtils.getReadIndexFromPosition(record.getAlignmentStart(), record.getCigar().getCigarElements(), mPosition);
 
@@ -89,6 +91,15 @@ public class CpGSite
 
         byte cBase = record.getReadBases()[readIndex];
         byte gBase = record.getReadBases()[readIndex + 1];
+
+        byte cQual = record.getBaseQualities()[readIndex];
+        byte gQual = record.getBaseQualities()[readIndex + 1];
+
+        if(min(cQual, gQual) < config.BaseQualThreshold)
+        {
+            ++mLowBaseQual;
+            return;
+        }
 
         boolean cIsRef = cBase == DNA_C_BYTE;
         boolean cIsMeth = cBase == DNA_T_BYTE; // a candidate
@@ -131,9 +142,9 @@ public class CpGSite
         {
             boolean standardMeth = fragmentOrientation == Orientation.FORWARD ? (cIsMeth && gIsRef) : (gIsMeth && cIsRef);
 
-            RD_LOGGER.trace("read({}) {} fragOrient({}) bases({}-{}) quals({}-{}) cStatus({}) gStatus({})",
-                    record.getReadName(), standardMeth ? "STD_METH" : "OTHER", fragmentOrientation, cBase, gBase, cBaseQual, gBaseQual,
-                    cIsRef ? "ref" : (cIsMeth ? "meth" : "alt"), gIsRef ? "ref" : (gIsMeth ? "meth" : "alt"));
+            RD_LOGGER.trace("site({}:{}) read({}) {} fragOrient({}) bases({}-{}) quals({}-{}) cStatus({}) gStatus({})",
+                    mChromosome, mPosition, record.getReadName(), standardMeth ? "STD_METH" : "OTHER", fragmentOrientation,
+                    cBase, gBase, cBaseQual, gBaseQual, cIsRef ? "ref" : (cIsMeth ? "meth" : "alt"), gIsRef ? "ref" : (gIsMeth ? "meth" : "alt"));
         }
 
         if(fragmentOrientation == Orientation.FORWARD)
