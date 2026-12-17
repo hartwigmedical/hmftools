@@ -16,7 +16,6 @@
     <name>HMF Tools - Qsee</name>
 
     <properties>
-        <kotlin.version>2.3.20</kotlin.version>
         <lets-plot-kotlin.version>4.15.0</lets-plot-kotlin.version>
         <kotlin-dataframe.version>1.0.0</kotlin-dataframe.version>
     </properties>

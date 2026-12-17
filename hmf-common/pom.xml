@@ -14,7 +14,6 @@
     <name>HMF Tools - Common</name>
 
     <properties>
-        <kotlin.version>2.3.20</kotlin.version>
         <lets-plot-kotlin.version>4.15.0</lets-plot-kotlin.version>
     </properties>
 
