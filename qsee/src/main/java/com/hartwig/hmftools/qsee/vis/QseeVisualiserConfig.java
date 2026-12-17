@@ -1,4 +1,4 @@
-package com.hartwig.hmftools.qsee.plot;
+package com.hartwig.hmftools.qsee.vis;
 
 import static com.hartwig.hmftools.common.perf.TaskExecutor.THREADS;
 import static com.hartwig.hmftools.common.perf.TaskExecutor.THREADS_DESC;
@@ -23,33 +23,31 @@ import com.hartwig.hmftools.common.utils.config.ConfigBuilder;
 import com.hartwig.hmftools.common.utils.config.ConfigUtils;
 import com.hartwig.hmftools.qsee.common.SampleIdsLoader;
 
-public class QseePlotConfig
+import org.jetbrains.annotations.Nullable;
+
+public class QseeVisualiserConfig
 {
-    public final String VisDataFile;
+    @Nullable public final String VisDataFile;
 
     public final List<String> TumorIds;
     public final List<String> ReferenceIds;
 
-    public final String CohortPercentilesFile;
+    @Nullable public final String CohortPercentilesFile;
 
-    public final boolean ShowPlotWarnings;
     public final boolean MergePlots;
 
     public final String OutputDir;
-    public final String OutputId;
+    @Nullable public final String OutputId;
 
     public final int Threads;
 
     public static final String VIS_DATA_FILE = "vis_data_file";
     public static final String VIS_DATA_FILE_DESC = "Path to the vis data file";
 
-    public static final String SHOW_PLOT_WARNINGS = "show_plot_warnings";
-    public static final String SHOW_PLOT_WARNINGS_DESC = "Show ggplot2 warnings";
-
     public static final String MERGE_PLOTS = "merge_plots";
     public static final String MERGE_PLOTS_DESC = "In multisample mode, merge plots into one file and delete the individual plot files";
 
-    public QseePlotConfig(final ConfigBuilder configBuilder)
+    public QseeVisualiserConfig(final ConfigBuilder configBuilder)
     {
         VisDataFile = configBuilder.getValue(VIS_DATA_FILE);
 
@@ -59,7 +57,6 @@ public class QseePlotConfig
 
         CohortPercentilesFile = configBuilder.getValue(COHORT_PERCENTILES_FILE_CFG);
 
-        ShowPlotWarnings = configBuilder.hasFlag(SHOW_PLOT_WARNINGS);
         MergePlots = configBuilder.hasFlag(MERGE_PLOTS);
 
         OutputDir = parseOutputDir(configBuilder);
@@ -76,7 +73,6 @@ public class QseePlotConfig
         configBuilder.addConfigItem(REFERENCE, false, REFERENCE_IDS_DESC);
         configBuilder.addPath(SAMPLE_ID_FILE, false, SAMPLE_ID_FILE_DESC);
 
-        configBuilder.addFlag(SHOW_PLOT_WARNINGS, SHOW_PLOT_WARNINGS_DESC);
         configBuilder.addFlag(MERGE_PLOTS, MERGE_PLOTS_DESC);
 
         configBuilder.addPath(COHORT_PERCENTILES_FILE_CFG, false, COHORT_PERCENTILES_FILE_CFG_DESC);

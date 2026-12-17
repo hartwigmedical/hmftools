@@ -1,4 +1,4 @@
-package com.hartwig.hmftools.qsee.plot;
+package com.hartwig.hmftools.qsee.vis;
 
 import static com.hartwig.hmftools.common.utils.file.FileDelimiters.TSV_DELIM;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.createBufferedWriter;
@@ -29,7 +29,7 @@ import org.jetbrains.annotations.Nullable;
 
 public class VisDataFile
 {
-    private static final String COL_PLOT_METADATA = "PlotMetadata";
+    public static final String COL_PLOT_METADATA = "PlotMetadata";
 
     private static final Set<FeatureType> KEEP_NAN_FEATURE_TYPES = Set.of(
             FeatureType.BQR_PER_ORIG_QUAL,

@@ -1,0 +1,5 @@
+SampleId	SampleType	SourceTool	FeatureType	FeatureName	FeatureValue	PlotMetadata
+TUMOR_ID	TUMOR	BAM_METRICS	SUMMARY_TABLE	MEAN_COVERAGE	100	FeatureGroup:Mapping;DisplayName:Mean coverage;NumberFormat:NUMBER;QcStatus:PASS;QcThreshold:<70
+NORMAL_ID	NORMAL	BAM_METRICS	SUMMARY_TABLE	MEAN_COVERAGE	30	FeatureGroup:Mapping;DisplayName:Mean coverage;NumberFormat:NUMBER;QcStatus:WARN;QcThreshold:<40
+OTHER_ID	TUMOR	BAM_METRICS	SUMMARY_TABLE	MEAN_COVERAGE	50	FeatureGroup:Mapping;DisplayName:Mean coverage;NumberFormat:NUMBER;QcStatus:PASS;QcThreshold:<70
+TUMOR_ID	TUMOR	ESVEE	DISCORDANT_FRAG_FREQ	DiscordantFragType:DEL_DUP_SHORT	0.2	DisplayName:Del/Dup 1K-5K

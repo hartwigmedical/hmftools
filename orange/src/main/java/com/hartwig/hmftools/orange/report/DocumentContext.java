@@ -8,7 +8,9 @@ import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDFont;
+import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject;
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
+import org.apache.pdfbox.util.Matrix;
 
 import be.quodlibet.boxable.BaseTable;
 
@@ -236,6 +238,40 @@ public class DocumentContext
         }
 
         mCursorY = yPos - 5; // small spacing after image
+    }
+
+    public void addForm(final PDFormXObject form, float maxWidth, float maxHeight) throws IOException
+    {
+        // Draw a PDF form (e.g. a page imported from another PDF) at the cursor, centered and scaled to fit
+        ensurePage();
+
+        PDRectangle formBox = form.getBBox();
+        float formWidth = formBox.getWidth();
+        float formHeight = formBox.getHeight();
+
+        float scale = Math.min(maxWidth / formWidth, maxHeight / formHeight);
+        float drawWidth = formWidth * scale;
+        float drawHeight = formHeight * scale;
+
+        if(!hasSpaceFor(drawHeight))
+        {
+            newPage();
+        }
+
+        float xPos = mMarginLeft + (contentWidth() - drawWidth) / 2;
+        float yPos = mCursorY - drawHeight;
+
+        try(PDPageContentStream cs = new PDPageContentStream(mDocument, mCurrentPage, PDPageContentStream.AppendMode.APPEND, true, true))
+        {
+            cs.saveGraphicsState();
+            cs.transform(Matrix.getTranslateInstance(xPos, yPos));
+            cs.transform(Matrix.getScaleInstance(scale, scale));
+            cs.transform(Matrix.getTranslateInstance(-formBox.getLowerLeftX(), -formBox.getLowerLeftY()));
+            cs.drawForm(form);
+            cs.restoreGraphicsState();
+        }
+
+        mCursorY = yPos - 5; // small spacing after form
     }
 
     public BaseTable createTableAtX(float width, float xStart) throws IOException

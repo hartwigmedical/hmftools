@@ -16,7 +16,7 @@ public final class MiscToolFiles
         return format(".sage.%s_%s_%d_%s_%s", geneName, enforceChrPrefix(chromosome), position, ref, alt);
     }
 
-    public static String QSEE_PLOT_FILE_ID = ".qsee.vis.report.png";
+    public static String QSEE_PLOT_FILE_ID = ".qsee.vis.report.pdf";
 
     public static String generateQseeVisPlot(final String basePath, final String sampleId)
     {
