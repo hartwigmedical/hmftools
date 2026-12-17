@@ -108,6 +108,29 @@ public class BamRecordReaderTest
         assertEquals(toSamStrings(expected), toSamStrings(readUnmapped(bamFile)));
     }
 
+    @Test
+    public void testUnmappedSearchStartDuringRead()
+    {
+        // Without mapped reads the index gives no search start. Asking for it partway through a read must not move the reader.
+        List<SAMRecord> unmappedRecords = IntStream.range(0, 10)
+                .mapToObj(i -> unmappedRead("U" + i, true, reversed(refBases(1 + i))))
+                .toList();
+        File bamFile = writeBam(mTempFolder.getRoot(), unmappedRecords);
+
+        List<SAMRecord> records = new ArrayList<>();
+        readWithBamRecordReader(
+                bamFile, ValidationStringency.STRICT, reader -> reader.readUnmapped(
+                        null, null, record ->
+                        {
+                            records.add(record);
+                            if(records.size() == 5)
+                            {
+                                reader.unmappedSearchStart();
+                            }
+                        }));
+        assertEquals(toSamStrings(queryUnmappedWithHtsjdk(bamFile)), toSamStrings(records));
+    }
+
     private static SAMRecord read(String contig, int start, String name)
     {
         return mappedRead(name, true, contig, start, contig, start, refBases(start));
@@ -128,7 +151,7 @@ public class BamRecordReaderTest
     private static List<SAMRecord> readUnmapped(File bamFile)
     {
         List<SAMRecord> records = new ArrayList<>();
-        readWithBamRecordReader(bamFile, ValidationStringency.STRICT, reader -> reader.readUnmapped(records::add));
+        readWithBamRecordReader(bamFile, ValidationStringency.STRICT, reader -> reader.readUnmapped(null, null, records::add));
         return records;
     }
 

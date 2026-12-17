@@ -8,6 +8,7 @@ import java.io.RandomAccessFile;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.OptionalLong;
 import java.util.zip.CRC32;
 import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
@@ -82,33 +83,58 @@ final class BgzfReader implements AutoCloseable
 
     void readFully(byte[] dest, int length)
     {
-        int destOffset = 0;
-        while(destOffset < length)
+        int readSize = read(dest, length);
+        if(readSize < length)
         {
-            if(!hasMoreData())
-            {
-                throw new IllegalStateException(format("%s: file ends with %d bytes still to read", mFile, length - destOffset));
-            }
+            throw new IllegalStateException(format("%s: file ends with %d bytes still to read", mFile, length - readSize));
+        }
+    }
+
+    int read(byte[] dest, int length)
+    {
+        int destOffset = 0;
+        while(destOffset < length && hasMoreData())
+        {
             int copySize = Math.min(length - destOffset, mBlockSize - mBlockOffset);
             System.arraycopy(mBlock, mBlockOffset, dest, destOffset, copySize);
             mBlockOffset += copySize;
             destOffset += copySize;
         }
+        return destOffset;
     }
 
     void skipFully(long length)
     {
-        long remaining = length;
-        while(remaining > 0)
+        long skippedSize = skip(length);
+        if(skippedSize < length)
         {
-            if(!hasMoreData())
-            {
-                throw new IllegalStateException(format("%s: file ends with %d bytes still to skip", mFile, remaining));
-            }
-            int skipSize = (int) Math.min(remaining, mBlockSize - mBlockOffset);
-            mBlockOffset += skipSize;
-            remaining -= skipSize;
+            throw new IllegalStateException(format("%s: file ends with %d bytes still to skip", mFile, length - skippedSize));
         }
+    }
+
+    long skip(long length)
+    {
+        long skippedSize = 0;
+        while(skippedSize < length && hasMoreData())
+        {
+            int skipSize = (int) Math.min(length - skippedSize, mBlockSize - mBlockOffset);
+            mBlockOffset += skipSize;
+            skippedSize += skipSize;
+        }
+        return skippedSize;
+    }
+
+    // Finds the first BGZF block header at or after the file offset, by its magic bytes.
+    OptionalLong findBlock(long fileOffset)
+    {
+        for(long offset = fileOffset; offset + HEADER_SIZE <= mFileSize; ++offset)
+        {
+            if(isBgzfHeader(bufferFileBytes(offset, HEADER_SIZE)))
+            {
+                return OptionalLong.of(offset);
+            }
+        }
+        return OptionalLong.empty();
     }
 
     // Loads the next block when the current one is used up. Returns false only at the end of the file.
@@ -170,8 +196,24 @@ final class BgzfReader implements AutoCloseable
     private int readCompressedSize(long blockAddress)
     {
         int headerStart = bufferFileBytes(blockAddress, HEADER_SIZE);
+        if(!isBgzfHeader(headerStart))
+        {
+            throw new IllegalStateException(format("%s: invalid BGZF block header at offset %d", mFile, blockAddress));
+        }
+
+        int compressedSize = Short.toUnsignedInt(mFileBufferView.getShort(headerStart + 16)) + 1;
+        if(compressedSize < HEADER_SIZE + FOOTER_SIZE)
+        {
+            throw new IllegalStateException(
+                    format("%s: BGZF block at offset %d has invalid compressed size %d", mFile, blockAddress, compressedSize));
+        }
+        return compressedSize;
+    }
+
+    private boolean isBgzfHeader(int headerStart)
+    {
         ByteBuffer header = mFileBufferView;
-        boolean isBgzfHeader = Byte.toUnsignedInt(header.get(headerStart)) == 31
+        return Byte.toUnsignedInt(header.get(headerStart)) == 31
                 && Byte.toUnsignedInt(header.get(headerStart + 1)) == 139
                 && header.get(headerStart + 2) == 8
                 && header.get(headerStart + 3) == 4
@@ -179,18 +221,6 @@ final class BgzfReader implements AutoCloseable
                 && header.get(headerStart + 12) == 'B'
                 && header.get(headerStart + 13) == 'C'
                 && header.getShort(headerStart + 14) == 2;
-        if(!isBgzfHeader)
-        {
-            throw new IllegalStateException(format("%s: invalid BGZF block header at offset %d", mFile, blockAddress));
-        }
-
-        int compressedSize = Short.toUnsignedInt(header.getShort(headerStart + 16)) + 1;
-        if(compressedSize < HEADER_SIZE + FOOTER_SIZE)
-        {
-            throw new IllegalStateException(
-                    format("%s: BGZF block at offset %d has invalid compressed size %d", mFile, blockAddress, compressedSize));
-        }
-        return compressedSize;
     }
 
     private void inflate(long blockAddress, int dataStart, int dataSize, int size)

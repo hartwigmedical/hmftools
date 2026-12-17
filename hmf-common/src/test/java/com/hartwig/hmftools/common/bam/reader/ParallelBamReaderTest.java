@@ -11,6 +11,7 @@ import static com.hartwig.hmftools.common.bam.reader.TestBamFiles.processorOf;
 import static com.hartwig.hmftools.common.bam.reader.TestBamFiles.readWithHtsjdk;
 import static com.hartwig.hmftools.common.bam.reader.TestBamFiles.refBases;
 import static com.hartwig.hmftools.common.bam.reader.TestBamFiles.reversed;
+import static com.hartwig.hmftools.common.bam.reader.TestBamFiles.toSamStrings;
 import static com.hartwig.hmftools.common.bam.reader.TestBamFiles.toSortedSamStrings;
 import static com.hartwig.hmftools.common.bam.reader.TestBamFiles.unmappedRead;
 import static com.hartwig.hmftools.common.bam.reader.TestBamFiles.writeBam;
@@ -19,7 +20,9 @@ import static com.hartwig.hmftools.common.bam.reader.TestBamFiles.writeReference
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -27,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Predicate;
+import java.util.stream.IntStream;
 
 import com.hartwig.hmftools.common.region.ChrBaseRegion;
 
@@ -34,6 +38,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
+import htsjdk.samtools.BAMRecordCodec;
 import htsjdk.samtools.QueryInterval;
 import htsjdk.samtools.SAMFileHeader;
 import htsjdk.samtools.SAMFormatException;
@@ -140,9 +145,44 @@ public class ParallelBamReaderTest
         // Regions 89 bases apart group only with a maximum gap of at least 89, and a 1000 base contig splits into 100 base tasks.
         File bamFile = writeBam(mTempFolder.getRoot(), mRecords);
         List<ChrBaseRegion> nearbyRegions = List.of(new ChrBaseRegion("1", 100, 110), new ChrBaseRegion("1", 200, 210));
-        assertEquals(2, createTaskCount(bamFile, nearbyRegions, new ReaderTaskStrategy(88, REF_LENGTH, 0, 1)));
-        assertEquals(1, createTaskCount(bamFile, nearbyRegions, new ReaderTaskStrategy(89, REF_LENGTH, 0, 1)));
-        assertEquals(10, createTaskCount(bamFile, List.of(new ChrBaseRegion("1", 1, REF_LENGTH)), new ReaderTaskStrategy(0, 100, 0, 1)));
+        assertEquals(2, createTaskCount(bamFile, nearbyRegions, new ReaderTaskStrategy(88, REF_LENGTH, 1, 0, 1)));
+        assertEquals(1, createTaskCount(bamFile, nearbyRegions, new ReaderTaskStrategy(89, REF_LENGTH, 1, 0, 1)));
+        assertEquals(10, createTaskCount(bamFile, List.of(new ChrBaseRegion("1", 1, REF_LENGTH)), new ReaderTaskStrategy(0, 100, 1, 0, 1)));
+    }
+
+    @Test
+    public void testCreateTasksBamUnmappedSplits()
+    {
+        // Unmapped reads fill several BGZF blocks. Splits every 100 bytes give tasks that read nothing, and other splits fall
+        // inside blocks and inside records.
+        File bamFile = writeBam(mTempFolder.getRoot(), withManyUnmappedReads(List.of()));
+        List<SAMRecord> expected = readWithHtsjdk(mTempFolder.getRoot(), bamFile).stream()
+                .filter(SAMRecord::getReadUnmappedFlag)
+                .toList();
+        for(long maxUnmappedTaskBytes : List.of(100L, 2_000L, Long.MAX_VALUE))
+        {
+            assertEquals(toSamStrings(expected), toSamStrings(readBamUnmapped(bamFile, maxUnmappedTaskBytes)));
+        }
+    }
+
+    @Test
+    public void testCreateTasksBamUnmappedFalseRecordStart()
+    {
+        // A read's tag holds copies of an encoded unmapped record, so a split inside the tag finds a false record start. The task
+        // before the split reads past that start, and fails.
+        byte[] fakeRecord = encode(unmappedRead("F", true, "ACGT"));
+        byte[] tag = new byte[fakeRecord.length * 2_000];
+        for(int i = 0; i < tag.length; i += fakeRecord.length)
+        {
+            System.arraycopy(fakeRecord, 0, tag, i, fakeRecord.length);
+        }
+        SAMRecord read = unmappedRead("T", true, refBases(1));
+        read.setAttribute("XB", tag);
+        File bamFile = writeBam(mTempFolder.getRoot(), withManyUnmappedReads(List.of(read)));
+
+        assertEquals(3001, readBamUnmapped(bamFile, Long.MAX_VALUE).size());
+        IllegalStateException error = assertThrows(IllegalStateException.class, () -> readBamUnmapped(bamFile, 100));
+        assertTrue(error.getMessage().endsWith("is not a record start"));
     }
 
     @Test
@@ -152,9 +192,9 @@ public class ParallelBamReaderTest
         // the second.
         File cramFile = writeCram(mTempFolder.getRoot(), mRecords, containersOf(2));
         List<ChrBaseRegion> regions = List.of(new ChrBaseRegion("1", 100, 160), new ChrBaseRegion("2", 100, 110));
-        assertEquals(2, createTaskCount(cramFile, regions, new ReaderTaskStrategy(0, 1, 0, Long.MAX_VALUE)));
-        assertEquals(1, createTaskCount(cramFile, regions, new ReaderTaskStrategy(0, 1, Long.MAX_VALUE, Long.MAX_VALUE)));
-        assertEquals(2, createTaskCount(cramFile, regions, new ReaderTaskStrategy(0, 1, Long.MAX_VALUE, 1)));
+        assertEquals(2, createTaskCount(cramFile, regions, new ReaderTaskStrategy(0, 1, 1, 0, Long.MAX_VALUE)));
+        assertEquals(1, createTaskCount(cramFile, regions, new ReaderTaskStrategy(0, 1, 1, Long.MAX_VALUE, Long.MAX_VALUE)));
+        assertEquals(2, createTaskCount(cramFile, regions, new ReaderTaskStrategy(0, 1, 1, Long.MAX_VALUE, 1)));
     }
 
     @Test
@@ -240,6 +280,48 @@ public class ParallelBamReaderTest
             reader.createTasks(request).forEach(ReaderTask::run);
         }
         return scanned;
+    }
+
+    // Mapped reads on both contigs, then 3000 unmapped reads with the extra reads in the middle. Contig 1's reads fill the first
+    // BGZF block, so the unmapped records' search start is past it.
+    private static List<SAMRecord> withManyUnmappedReads(List<SAMRecord> extraUnmappedReads)
+    {
+        List<SAMRecord> records = new ArrayList<>();
+        for(String contig : List.of("1", "2"))
+        {
+            for(int i = 0; i < 1000; ++i)
+            {
+                int start = 1 + i * 900 / 1000;
+                records.add(mappedRead("M" + i, true, contig, start, contig, start, refBases(start)));
+            }
+        }
+        IntStream.range(0, 1500).forEach(i -> records.add(unmappedRead("U" + i, true, reversed(refBases(1 + i % 900)))));
+        records.addAll(extraUnmappedReads);
+        IntStream.range(1500, 3000).forEach(i -> records.add(unmappedRead("U" + i, true, reversed(refBases(1 + i % 900)))));
+        return records;
+    }
+
+    private static byte[] encode(SAMRecord record)
+    {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        BAMRecordCodec codec = new BAMRecordCodec(record.getHeader());
+        codec.setOutputStream(bytes);
+        codec.encode(record);
+        return bytes.toByteArray();
+    }
+
+    // Reads the unmapped records with each task run in order.
+    private List<SAMRecord> readBamUnmapped(File bamFile, long maxUnmappedTaskBytes)
+    {
+        ReaderTaskStrategy taskStrategy = new ReaderTaskStrategy(0, 1, maxUnmappedTaskBytes, 0, 1);
+        List<SAMRecord> records = new ArrayList<>();
+        ReaderRequest request = new ReaderRequest(List.of(), true, true, () -> processorOf(record -> true, records::add));
+        try(ParallelBamReader reader = new ParallelBamReader(
+                bamFile, writeReference(mTempFolder.getRoot()), ValidationStringency.STRICT, this::createRefGenomeRegion, taskStrategy))
+        {
+            reader.createTasks(request).forEach(ReaderTask::run);
+        }
+        return records;
     }
 
     private int createTaskCount(File bamFile, List<ChrBaseRegion> regions, ReaderTaskStrategy taskStrategy)

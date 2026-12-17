@@ -7,15 +7,18 @@ package com.hartwig.hmftools.common.bam.reader;
 public record ReaderTaskStrategy(
         int bamMaxGapBases,
         int bamMaxTaskBases,
+        long bamMaxUnmappedTaskBytes,
         long cramMaxGapBytes,
         long cramMaxTaskBytes
 )
 {
-    public static final ReaderTaskStrategy DEFAULT = new ReaderTaskStrategy(10_000, 1_000_000, 0L, 1_000_000L);
+    // Tuned by benchmarks on a MacBook.
+    public static final ReaderTaskStrategy DEFAULT = new ReaderTaskStrategy(10_000, 1_000_000, 4_000_000L, 0L, 1_000_000L);
 
     public ReaderTaskStrategy
     {
-        if(bamMaxGapBases < 0 || bamMaxTaskBases <= 0 || cramMaxGapBytes < 0 || cramMaxTaskBytes <= 0)
+        if(bamMaxGapBases < 0 || bamMaxTaskBases <= 0 || bamMaxUnmappedTaskBytes <= 0
+                || cramMaxGapBytes < 0 || cramMaxTaskBytes <= 0)
         {
             throw new IllegalArgumentException();
         }

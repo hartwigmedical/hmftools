@@ -196,7 +196,8 @@ public class ReaderTaskTest
         ReaderRequest request = new ReaderRequest(regions, true, includeBaseQuals, createProcessor::get);
         // A CRAM gap wide enough for one task to span the skipped container.
         ReaderTaskStrategy taskStrategy = new ReaderTaskStrategy(
-                ReaderTaskStrategy.DEFAULT.bamMaxGapBases(), ReaderTaskStrategy.DEFAULT.bamMaxTaskBases(), Long.MAX_VALUE, Long.MAX_VALUE);
+                ReaderTaskStrategy.DEFAULT.bamMaxGapBases(), ReaderTaskStrategy.DEFAULT.bamMaxTaskBases(),
+                ReaderTaskStrategy.DEFAULT.bamMaxUnmappedTaskBytes(), Long.MAX_VALUE, Long.MAX_VALUE);
         try(ParallelBamReader reader = new ParallelBamReader(
                 bamFile, writeReference(mTempFolder.getRoot()), ValidationStringency.STRICT, this::createRefGenomeRegion, taskStrategy))
         {

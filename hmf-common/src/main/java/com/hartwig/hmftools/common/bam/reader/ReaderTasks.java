@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.BiPredicate;
+import java.util.function.LongSupplier;
 import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
 
@@ -21,12 +22,13 @@ final class ReaderTasks
 {
     static List<ReaderTask> createBamTasks(
             List<QueryInterval> intervals, SAMSequenceDictionary dictionary, ReaderRequest request, ThreadReaders threadReaders,
-            ReaderTaskStrategy strategy)
+            ReaderTaskStrategy strategy, LongSupplier unmappedSearchStartFileOffset, long fileSize)
     {
         List<ReaderTask> tasks = new ArrayList<>();
         if(request.includeUnmapped())
         {
-            tasks.add(new BamUnmappedTask(describeTask(List.of(), true, dictionary), request, threadReaders));
+            tasks.addAll(createBamUnmappedTasks(
+                    unmappedSearchStartFileOffset.getAsLong(), fileSize, strategy.bamMaxUnmappedTaskBytes(), request, threadReaders));
         }
         groupNearbyIntervals(intervals, strategy.bamMaxGapBases(), strategy.bamMaxTaskBases())
                 .forEach(group -> tasks.add(new BamIntervalsTask(group, describeTask(group, false, dictionary), request, threadReaders)));
@@ -153,6 +155,28 @@ final class ReaderTasks
                     }
                 });
         return index >= 0;
+    }
+
+    // Splits the unmapped records into tasks of about the max bytes of the file each. Each task finds its own record start.
+    private static List<BamUnmappedTask> createBamUnmappedTasks(
+            long searchStartFileOffset, long fileSize, long maxTaskBytes, ReaderRequest request, ThreadReaders threadReaders)
+    {
+        List<Long> splitFileOffsets = new ArrayList<>();
+        splitFileOffsets.add(null);
+        for(long offset = searchStartFileOffset; fileSize - offset > maxTaskBytes; offset += maxTaskBytes)
+        {
+            splitFileOffsets.add(offset + maxTaskBytes);
+        }
+        splitFileOffsets.add(null);
+
+        int taskCount = splitFileOffsets.size() - 1;
+        List<BamUnmappedTask> tasks = new ArrayList<>();
+        for(int i = 0; i < taskCount; ++i)
+        {
+            String description = taskCount == 1 ? "unmapped" : format("unmapped part %d of %d", i + 1, taskCount);
+            tasks.add(new BamUnmappedTask(description, request, threadReaders, splitFileOffsets.get(i), splitFileOffsets.get(i + 1)));
+        }
+        return tasks;
     }
 
     // Returns the container with the requested intervals it overlaps, or null if it holds no requested records.
