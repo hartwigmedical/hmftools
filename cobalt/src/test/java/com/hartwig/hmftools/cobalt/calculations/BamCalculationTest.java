@@ -6,14 +6,17 @@ import static com.hartwig.hmftools.common.genome.refgenome.RefGenomeVersion.V38;
 import static org.junit.Assert.assertEquals;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
+import com.google.common.collect.Lists;
 import com.hartwig.hmftools.cobalt.consolidation.NoOpConsolidator;
 import com.hartwig.hmftools.cobalt.consolidation.ResultsConsolidator;
 import com.hartwig.hmftools.cobalt.normalisers.ReadDepthStatisticsNormaliser;
 import com.hartwig.hmftools.cobalt.normalisers.ResultsNormaliser;
 import com.hartwig.hmftools.cobalt.targeted.CobaltScope;
 import com.hartwig.hmftools.common.cobalt.GcMedianReadDepth;
+import com.hartwig.hmftools.common.genome.chromosome.HumanChromosome;
 import com.hartwig.hmftools.common.genome.gc.ImmutableGCBucket;
 import com.hartwig.hmftools.common.genome.refgenome.RefGenomeVersion;
 
@@ -61,6 +64,19 @@ public class BamCalculationTest extends CalculationsTestBase
         // The input to the final normaliser should be the output of the mb scale normaliser.
         assertEquals(1, FinalNormaliser.RecordedValues.size());
         assertEquals(3.0 * 3.0 * 2.0, FinalNormaliser.RecordedValues.get(0), 0.0001);
+    }
+
+    @Test
+    public void calculateRatiosChromosomeOrderTest()
+    {
+        // Normalisers sum doubles across chromosomes, so the order must not depend on hash codes.
+        List<HumanChromosome> chromosomes = Arrays.asList(HumanChromosome.values());
+        for(HumanChromosome chromosome : Lists.reverse(chromosomes))
+        {
+            calculation.addReading(chromosome, dr(chromosome, 1, 1, 0.40));
+        }
+
+        assertEquals(chromosomes, new ArrayList<>(calculation.calculateRatios().keySet()));
     }
 
     @Test
