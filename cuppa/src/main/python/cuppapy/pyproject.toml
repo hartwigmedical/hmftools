@@ -36,3 +36,6 @@ dev = [
 
 [tool.setuptools.packages.find]
 include = ["cuppapy", "cuppapy.*"]
+
+[tool.setuptools.package-data]
+cuppapy = ["resources/*.txt"]
