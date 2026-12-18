@@ -19,6 +19,7 @@ import static com.hartwig.hmftools.redux.ReduxConstants.BQR_SAMPLE_SIZE;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.util.List;
+import java.util.SimpleTimeZone;
 import java.util.StringJoiner;
 import java.util.concurrent.Callable;
 import java.util.stream.Collectors;
@@ -31,6 +32,9 @@ import com.hartwig.hmftools.common.perf.TaskExecutor;
 import com.hartwig.hmftools.common.region.ChrBaseRegion;
 import com.hartwig.hmftools.common.region.SpecificRegions;
 import com.hartwig.hmftools.common.utils.config.ConfigBuilder;
+import com.hartwig.hmftools.common.variant.SimpleVariant;
+
+import org.checkerframework.checker.units.qual.C;
 
 public class MethylationTester
 {
@@ -96,6 +100,22 @@ public class MethylationTester
                 int chrRegionStart = chrRegionEnd - BQR_SAMPLE_SIZE;
 
                 regions.add(new ChrBaseRegion(chrStr, chrRegionStart, chrRegionEnd));
+            }
+        }
+        else if(mConfig.VariantFile != null)
+        {
+            try
+            {
+                List<SimpleVariant> variants = SimpleVariant.loadSimpleVariants(mConfig.VariantFile);
+
+                variants.forEach(x -> regions.add(new ChrBaseRegion(x.Chromosome, x.Position, x.Position)));
+
+                // could merge adjacent regions
+            }
+            catch(IOException e)
+            {
+                RD_LOGGER.error("failed to load variant file: {}", e.toString());
+                System.exit(1);
             }
         }
         else

@@ -27,10 +27,12 @@ public class MethlyConfig
     public final int Threads;
 
     public final boolean UseBqrRegions;
+    public final String VariantFile;
     public final int BaseQualThreshold;
 
     private static final String BAM_FILE = "bam_file";
     private static final String OUTPUT_FILE = "output_file";
+    private static final String VARIANT_FILE = "variant_file";
     private static final String USE_BQR_REGIONS = "use_bqr_regions";
     private static final String BASE_QUAL_THRESHOLD = "bq_threshold";
 
@@ -40,6 +42,7 @@ public class MethlyConfig
         RefGenomeFile = configBuilder.getValue(REF_GENOME);
         RefGenome = RefGenomeSource.loadRefGenome(RefGenomeFile);
         RefGenVersion = RefGenomeSource.deriveRefGenomeVersion(RefGenome);
+        VariantFile = configBuilder.getValue(VARIANT_FILE);
 
         OutputDir = parseOutputDir(configBuilder);
         OutputFile = configBuilder.getValue(OUTPUT_FILE);
@@ -53,6 +56,7 @@ public class MethlyConfig
     public static void registerConfig(final ConfigBuilder configBuilder)
     {
         configBuilder.addPath(BAM_FILE, true, "BAM file path");
+        configBuilder.addPath(VARIANT_FILE, false, "Simple variant TSV");
         configBuilder.addConfigItem(OUTPUT_FILE, true, "Output TSV");
         configBuilder.addFlag(USE_BQR_REGIONS, "Run over BQR regions");
         configBuilder.addInteger(BASE_QUAL_THRESHOLD, "Base qual lower threshold", 30);
