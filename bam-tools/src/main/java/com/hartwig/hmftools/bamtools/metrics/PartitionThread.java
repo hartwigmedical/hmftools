@@ -64,15 +64,7 @@ public class PartitionThread extends Thread
 
                 bamReader.run();
 
-                mMetricsWriter.writePartitionStats(partition.Region, bamReader.partitionStats());
-
-                TargetRegionStats.writeStatistics(mMetricsWriter.targetRegionsWriter(), bamReader.targetRegionStats());
-
-                if(mMetricsWriter.offTargetHighFragmentOverlapWriter() != null)
-                {
-                    OffTargetAnalyser.writeEnrichedRegions(
-                            mMetricsWriter.offTargetHighFragmentOverlapWriter(), bamReader.offTargetFragments().enrichedFragmentSites());
-                }
+                mMetricsWriter.addPartitionResults(partition.Region, bamReader);
             }
             catch(NoSuchElementException e)
             {
