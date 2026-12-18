@@ -14,6 +14,8 @@ import static com.hartwig.hmftools.common.variant.SageVcfTags.READ_CONTEXT_COUNT
 import static com.hartwig.hmftools.common.variant.SageVcfTags.READ_CONTEXT_QUALITY;
 import static com.hartwig.hmftools.common.variant.SageVcfTags.READ_CONTEXT_REPEAT_COUNT;
 import static com.hartwig.hmftools.common.variant.SageVcfTags.READ_CONTEXT_REPEAT_SEQUENCE;
+import static com.hartwig.hmftools.common.variant.VariantTier.HOTSPOT;
+import static com.hartwig.hmftools.common.variant.VariantTier.PANEL;
 import static com.hartwig.hmftools.sage.SageCommon.APP_NAME;
 import static com.hartwig.hmftools.sage.SageCommon.SG_LOGGER;
 import static com.hartwig.hmftools.sage.SageConstants.DEFAULT_FILTERED_MAX_GERMLINE_ALT_SUPPORT;
@@ -81,19 +83,6 @@ public class TincAnalyser
     public void writeVcf(final IndexedFastaSequenceFile refGenome, final String inputVcf, final String outputVcf)
     {
         TincVcfWriter.writeVcf(refGenome, inputVcf, outputVcf, mVariantCache.variants(), mCalculatedTincLevel);
-    }
-
-    protected static boolean filterOutVariant(final VariantData variant)
-    {
-        double reducedAltFrags = variant.calcReducedAltValue(variant.ReferenceAltFrags);
-
-        if(reducedAltFrags <= DEFAULT_FILTERED_MAX_GERMLINE_ALT_SUPPORT)
-            return false;
-
-        if(variant.Context.hasAttribute(LOCAL_PHASE_SET))
-            return false;
-
-        return true;
     }
 
     @VisibleForTesting

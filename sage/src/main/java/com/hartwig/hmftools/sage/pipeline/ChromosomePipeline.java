@@ -138,8 +138,8 @@ public class ChromosomePipeline implements AutoCloseable
             SG_LOGGER.debug("chromosome({}) evidence stats: {}", mChromosome, mRegionResults.evidenceStats().toString());
         }
 
-        if(mConfig.Common.SyncFragments)
-            mRegionResults.logSynCounts();
+        // if(mConfig.Common.SyncFragments) // considered uninteresting now on by default
+        //    mRegionResults.logSynCounts();
 
         SG_LOGGER.info("chromosome({}) analysis complete", mChromosome);
     }

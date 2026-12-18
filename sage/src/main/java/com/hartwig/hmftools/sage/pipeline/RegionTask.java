@@ -232,6 +232,8 @@ public class RegionTask
 
         PhasingUtils.removeUninformativeLps(finalVariants, mPassingPhaseSets);
 
+        mHotspotCache.setNearHotspots(finalVariants);
+
         mResults.addFinalVariants(mTaskId, finalVariants);
 
         if(mConfig.Common.Visualiser.enabled())
@@ -251,8 +253,6 @@ public class RegionTask
 
         mResults.addSynCounts(mEvidenceStage.getSyncCounts());
         mResults.addEvidenceStats(mEvidenceStage.getEvidenceStats());
-
-        mHotspotCache.setNearHotspots(mSageVariants);
 
         if(mConfig.Common.WriteFragmentLengths)
         {
