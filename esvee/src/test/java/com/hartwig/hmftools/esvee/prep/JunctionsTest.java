@@ -378,8 +378,8 @@ public class JunctionsTest
         readGroupsMap.put(readGroup2.id(), readGroup2);
 
         JunctionUtils.markSupplementaryDuplicates(readGroupsMap, 0);
-        assertNotEquals(ReadGroupStatus.DUPLICATE, readGroup1.groupStatus());
-        assertEquals(ReadGroupStatus.DUPLICATE, readGroup2.groupStatus());
+        assertFalse(readGroup1.isDuplicate());
+        assertTrue(readGroup2.isDuplicate());
 
         // test that the upper reads find the same duplicate
         readGroup1 = new ReadGroup(supp1, supp1.id());
@@ -389,8 +389,8 @@ public class JunctionsTest
         readGroupsMap.put(readGroup2.id(), readGroup2);
 
         JunctionUtils.markSupplementaryDuplicates(readGroupsMap, 0);
-        assertNotEquals(ReadGroupStatus.DUPLICATE, readGroup1.groupStatus());
-        assertEquals(ReadGroupStatus.DUPLICATE, readGroup2.groupStatus());
+        assertFalse(readGroup1.isDuplicate());
+        assertTrue(readGroup2.isDuplicate());
 
         // repeat again, checking that consensus reads are favoured over non-consensus
         supp2.record().setAttribute(CONSENSUS_READ_ATTRIBUTE, "2:0");
@@ -403,8 +403,8 @@ public class JunctionsTest
         readGroupsMap.put(readGroup2.id(), readGroup2);
 
         JunctionUtils.markSupplementaryDuplicates(readGroupsMap, 0);
-        assertEquals(ReadGroupStatus.DUPLICATE, readGroup1.groupStatus());
-        assertNotEquals(ReadGroupStatus.DUPLICATE, readGroup2.groupStatus());
+        assertTrue(readGroup1.isDuplicate());
+        assertFalse(readGroup2.isDuplicate());
 
         readGroup1 = new ReadGroup(supp1, supp1.id());
         readGroupsMap.put(readGroup1.id(), readGroup1);
@@ -413,8 +413,8 @@ public class JunctionsTest
         readGroupsMap.put(readGroup2.id(), readGroup2);
 
         JunctionUtils.markSupplementaryDuplicates(readGroupsMap, 0);
-        assertEquals(ReadGroupStatus.DUPLICATE, readGroup1.groupStatus());
-        assertNotEquals(ReadGroupStatus.DUPLICATE, readGroup2.groupStatus());
+        assertTrue(readGroup1.isDuplicate());
+        assertFalse(readGroup2.isDuplicate());
     }
 
     @Test
@@ -464,8 +464,8 @@ public class JunctionsTest
         readGroupsMap.put(readGroup2.id(), readGroup2);
 
         JunctionUtils.markSupplementaryDuplicates(readGroupsMap, 2);
-        assertNotEquals(ReadGroupStatus.DUPLICATE, readGroup1.groupStatus());
-        assertEquals(ReadGroupStatus.DUPLICATE, readGroup2.groupStatus());
+        assertFalse(readGroup1.isDuplicate());
+        assertTrue(readGroup2.isDuplicate());
     }
 
     @Test

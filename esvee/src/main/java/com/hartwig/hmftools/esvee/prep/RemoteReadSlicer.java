@@ -1,13 +1,21 @@
 package com.hartwig.hmftools.esvee.prep;
 
+import static java.lang.Math.abs;
+import static java.lang.Math.min;
+
+import static com.hartwig.hmftools.common.perf.TaskExecutor.runThreadTasks;
 import static com.hartwig.hmftools.esvee.assembly.AssemblyConfig.SV_LOGGER;
 import static com.hartwig.hmftools.esvee.prep.PrepConstants.BAM_RECORD_SAMPLE_ID_TAG;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Queue;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.stream.Collectors;
 
 import com.google.common.collect.Lists;
@@ -18,7 +26,6 @@ import com.hartwig.hmftools.common.region.BaseRegion;
 import com.hartwig.hmftools.common.region.ChrBaseRegion;
 import com.hartwig.hmftools.esvee.prep.types.PrepRead;
 import com.hartwig.hmftools.esvee.prep.types.ReadGroup;
-import com.hartwig.hmftools.esvee.prep.types.ReadGroupStatus;
 import com.hartwig.hmftools.esvee.prep.types.ReadType;
 
 import htsjdk.samtools.SAMRecord;
@@ -31,6 +38,8 @@ public class RemoteReadSlicer
     private final ResultsWriter mResultsWriter;
     private final Map<String,CachedReadGroup> mReadGroupsMap;
 
+    private final Map<String,CachedReadGroup> mBamReadGroupsMap;
+
     private String mCurrentSampleId;
 
     public RemoteReadSlicer(
@@ -39,6 +48,8 @@ public class RemoteReadSlicer
         mConfig = config;
         mResultsWriter = resultsWriter;
         mReadGroupsMap = readGroups;
+
+        mBamReadGroupsMap = Maps.newHashMap();
     }
 
     public void extractRemoteReads()
@@ -50,9 +61,8 @@ public class RemoteReadSlicer
 
         for(int bamIndex = 0; bamIndex < mConfig.BamFiles.size(); ++bamIndex)
         {
-            SamReader samReader = SamReaderFactory.makeDefault()
-                    .validationStringency(mConfig.BamStringency)
-                    .referenceSequence(new File(mConfig.RefGenomeFile)).open(new File(mConfig.BamFiles.get(bamIndex)));
+            String bamFile = mConfig.BamFiles.get(bamIndex);
+            mCurrentSampleId = mConfig.SampleIds.get(bamIndex);
 
             // organise into efficient slices
             List<ChrBaseRegion> remoteRegions = collateRemoteReadRegions(bamIndex);
@@ -60,16 +70,23 @@ public class RemoteReadSlicer
             if(remoteRegions.isEmpty())
                 continue;
 
-            List<RemoteRegionSliceTask> sliceTasks = remoteRegions.stream()
-                    .map(x -> new RemoteRegionSliceTask(samReader, x, mResultsWriter)).collect(Collectors.toList());
+            SV_LOGGER.info("sample({}) slicing {} remote regions for {} reads",
+                    mConfig.SampleIds.get(bamIndex), remoteRegions.size(), mBamReadGroupsMap.size());
 
-            SV_LOGGER.info("bam({}) slicing {} remote regions", bamIndex, remoteRegions.size());
+            Queue<ChrBaseRegion> regionsQueue = new ConcurrentLinkedQueue<>();
+            remoteRegions.forEach(x -> regionsQueue.add(x));
 
-            mCurrentSampleId = mConfig.SampleIds.get(bamIndex);
+            int taskCount = min(remoteRegions.size(), mConfig.Threads);
+            List<RemoteRegionSliceTask> sliceTasks = Lists.newArrayList();
 
-            List<Callable<Void>> callableList = sliceTasks.stream().collect(Collectors.toList());
+            for(int i = 0; i < taskCount; ++i)
+            {
+                sliceTasks.add(new RemoteRegionSliceTask(bamFile, regionsQueue, mResultsWriter));
+            }
 
-            if(!TaskExecutor.executeTasks(callableList, mConfig.Threads))
+            List<Thread> workers = sliceTasks.stream().collect(Collectors.toList());
+
+            if(!runThreadTasks(workers))
                 System.exit(1);
 
             int bamMatched = sliceTasks.stream().mapToInt(x -> x.matchedReads()).sum();
@@ -107,16 +124,21 @@ public class RemoteReadSlicer
         SV_LOGGER.info("remote region slicing complete");
     }
 
-    private static final int REGION_CONSOLIDATION_DISTANCE = 300;
+    private static final int REGION_CONSOLIDATION_DISTANCE = 160;
 
     private List<ChrBaseRegion> collateRemoteReadRegions(int bamIndex)
     {
+        mBamReadGroupsMap.clear();
+
         Map<String,List<BaseRegion>> chrBaseRegions = Maps.newHashMap();
 
         for(CachedReadGroup readGroup : mReadGroupsMap.values())
         {
             if(readGroup.BamIndex != bamIndex)
                 continue;
+
+            // populate a temporary map with just the remote reads relating to the current BAM
+            mBamReadGroupsMap.put(readGroup.ReadId, readGroup);
 
             for(ReadInfo read : readGroup.Reads)
             {
@@ -182,54 +204,83 @@ public class RemoteReadSlicer
         return remoteRegions;
     }
 
-    private class RemoteRegionSliceTask implements Callable<Void>
+    private class RemoteRegionSliceTask extends Thread
     {
         private final SamReader mSamReader;
-        private final ChrBaseRegion mRegion;
+        private final Queue<ChrBaseRegion> mRegionsQueue;
+        private ChrBaseRegion mCurrentRegion;
         private final ResultsWriter mResultsWriter;
 
         private final List<ReadGroup> mMatchedReadGroups;
         private int mMatchedReads;
 
-        public RemoteRegionSliceTask(final SamReader samReader, final ChrBaseRegion region, final ResultsWriter resultsWriter)
+        public RemoteRegionSliceTask(final String bamFile, final Queue<ChrBaseRegion> regionsQueue, final ResultsWriter resultsWriter)
         {
-            mRegion = region;
-            mSamReader = samReader;
+            mRegionsQueue = regionsQueue;
+            mCurrentRegion = null;
+
+            mSamReader = SamReaderFactory.makeDefault()
+                    .validationStringency(mConfig.BamStringency)
+                    .referenceSequence(new File(mConfig.RefGenomeFile)).open(new File(bamFile));
+
             mResultsWriter = resultsWriter;
 
             mMatchedReadGroups = Lists.newArrayList();
             mMatchedReads = 0;
+
+            start();
         }
 
         private static final int READ_GROUP_FLUSH = 1000;
 
-        @Override
-        public Void call()
+        public void run()
         {
-            SV_LOGGER.trace("region({}) slicing for remote reads", mRegion);
+            while(true)
+            {
+                try
+                {
+                    mCurrentRegion = mRegionsQueue.remove();
+                }
+                catch(NoSuchElementException e)
+                {
+                    SV_LOGGER.trace("all tasks complete");
+                    break;
+                }
 
-            BamSlicer bamSlicer = new BamSlicer(0, true, true, false);
+                SV_LOGGER.trace("region({}) slicing for remote reads", mCurrentRegion);
 
-            bamSlicer.slice(mSamReader, mRegion, this::processSamRecord);
+                BamSlicer bamSlicer = new BamSlicer(0, true, true, false);
 
-            mResultsWriter.writeReadGroups(mMatchedReadGroups);
-            mMatchedReadGroups.clear();
+                try
+                {
+                    bamSlicer.slice(mSamReader, mCurrentRegion, this::processSamRecord);
+                }
+                catch(Throwable e)
+                {
+                    SV_LOGGER.error("region({}) thread execution error: {}", mCurrentRegion, e.toString());
+                    e.printStackTrace();
+                    // System.exit(1);
+                }
 
-            SV_LOGGER.trace("region({}) remote slice matched {} reads", mRegion, mMatchedReads);
+                mResultsWriter.writeReadGroups(mMatchedReadGroups);
+                mMatchedReadGroups.clear();
 
-            return null;
+                SV_LOGGER.trace("region({}) remote slice matched {} reads", mCurrentRegion, mMatchedReads);
+            }
         }
 
         public int matchedReads() { return mMatchedReads; }
 
         private void processSamRecord(final SAMRecord record)
         {
+            /*
             if(!mConfig.LogReadIds.isEmpty() && mConfig.LogReadIds.contains(record.getReadName()))
             {
                 SV_LOGGER.debug("remote read matched");
             }
+            */
 
-            CachedReadGroup cachedReadGroup = mReadGroupsMap.get(record.getReadName());
+            CachedReadGroup cachedReadGroup = mBamReadGroupsMap.get(record.getReadName());
 
             if(cachedReadGroup == null)
                 return;
@@ -249,7 +300,6 @@ public class RemoteReadSlicer
             read.setReadType(ReadType.CANDIDATE_SUPPORT);
 
             ReadGroup readGroup = new ReadGroup(read);
-            readGroup.setGroupState(ReadGroupStatus.INCOMPLETE); // TODO: now irrelevant or needs changing
             mMatchedReadGroups.add(readGroup);
 
             if(mMatchedReadGroups.size() >= READ_GROUP_FLUSH)

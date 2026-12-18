@@ -87,7 +87,7 @@ public class PartitionThread extends Thread
 
                 if((processedCount % 10) == 0)
                 {
-                    SV_LOGGER.debug("chromosome({}) processed {} partitions", mChromosome, mPartitions.size());
+                    SV_LOGGER.debug("chromosome({}) processed {} partitions", mChromosome, processedCount);
                 }
             }
             catch(Throwable e)

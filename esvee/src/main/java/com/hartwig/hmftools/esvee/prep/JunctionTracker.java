@@ -215,7 +215,7 @@ public class JunctionTracker
 
         for(ReadGroup readGroup : readGroups)
         {
-            if(readGroup.groupStatus() == ReadGroupStatus.DUPLICATE)
+            if(readGroup.isDuplicate())
                 continue;
 
             // ignore any group with a short overlapping fragment, likely adapter
@@ -733,7 +733,7 @@ public class JunctionTracker
         // any reads no longer in any junction need to be reset to candidates only and will be passed to the spanning partition cache
         for(ReadGroup readGroup : removedReadGroups)
         {
-            if(readGroup.groupStatus() == ReadGroupStatus.DUPLICATE)
+            if(readGroup.isDuplicate())
             {
                 readGroup.reads().forEach(x -> x.setReadType(NO_SUPPORT));
                 continue;

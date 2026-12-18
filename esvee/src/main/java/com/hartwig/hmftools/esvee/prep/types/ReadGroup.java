@@ -3,11 +3,7 @@ package com.hartwig.hmftools.esvee.prep.types;
 import static java.lang.String.format;
 
 import static com.hartwig.hmftools.common.utils.file.FileDelimiters.ITEM_DELIM;
-import static com.hartwig.hmftools.esvee.prep.SpanningReadCache.formChromosomePartition;
-import static com.hartwig.hmftools.esvee.prep.types.ReadFilterType.SOFT_CLIP_LOW_BASE_QUAL;
-import static com.hartwig.hmftools.esvee.prep.types.ReadType.CANDIDATE_SUPPORT;
 import static com.hartwig.hmftools.esvee.prep.types.ReadType.NO_SUPPORT;
-import static com.hartwig.hmftools.esvee.prep.types.ReadType.SUPPORT;
 
 import java.util.Comparator;
 import java.util.List;
@@ -20,17 +16,14 @@ import com.google.common.collect.Lists;
 import com.hartwig.hmftools.common.genome.chromosome.HumanChromosome;
 import com.hartwig.hmftools.common.bam.SupplementaryReadData;
 import com.hartwig.hmftools.common.genome.region.Orientation;
-import com.hartwig.hmftools.common.region.ChrBaseRegion;
 import com.hartwig.hmftools.esvee.prep.ReadInfo;
-
-import htsjdk.samtools.SAMRecord;
 
 public class ReadGroup
 {
     private final String mReadId;
     private final List<PrepRead> mReads;
 
-    private ReadGroupStatus mStatus;
+    private boolean mDuplicate;
     private List<JunctionPosition> mJunctionPositions;
 
     private List<ReadInfo> mReadInfos;
@@ -51,7 +44,7 @@ public class ReadGroup
     {
         mReadId = readId;
         mReads = Lists.newArrayListWithCapacity(2);
-        mStatus = ReadGroupStatus.UNSET;
+        mDuplicate = false;
         mJunctionPositions = null;
 
         mReadInfos = null;
@@ -107,7 +100,8 @@ public class ReadGroup
             mJunctionPositions.clear();
     }
 
-    public ReadGroupStatus groupStatus() { return mStatus; }
+    public void markDuplicate() { mDuplicate = true; }
+    public boolean isDuplicate() { return mDuplicate; }
 
     public boolean isSimpleComplete()
     {
@@ -124,8 +118,6 @@ public class ReadGroup
     public boolean allNoSupport() { return mReads.stream().allMatch(x -> x.readType() == NO_SUPPORT); }
 
     public boolean hasReadType(final ReadType type) { return mReads.stream().anyMatch(x -> x.readType() == type); }
-
-    public void setGroupState(final ReadGroupStatus status) { mStatus = status; }
 
     public List<ReadInfo> deriveReadInfo()
     {
@@ -210,55 +202,5 @@ public class ReadGroup
         {
             return first.reads().get(0).AlignmentStart - second.reads().get(0).AlignmentStart;
         }
-    }
-
-
-    @Deprecated
-    public boolean conditionalOnRemoteReads()
-    {
-        // a candidate or supporting SC low-qual read needs to check that its remote mate read supports a junction
-        // an exception is where a supplementary supporting a junction is paired with a non-supp candidate
-        if(mReads.stream().allMatch(x -> x.readType() == CANDIDATE_SUPPORT
-                || x.readType() == NO_SUPPORT
-                || x.isUnmapped()
-                || (x.readType() == SUPPORT && ReadFilterType.isSet(x.filters(), SOFT_CLIP_LOW_BASE_QUAL))))
-        {
-            return true;
-        }
-
-        return false;
-    }
-
-    @Deprecated
-    public void setPartitionCount(final ChrBaseRegion region, int partitionSize)
-    {
-        /*
-        for(PrepRead read : mReads)
-        {
-            if(read.isUnmapped())
-                continue;
-
-            if(read.hasSuppAlignment())
-            {
-                SupplementaryReadData suppData = read.supplementaryAlignment();
-
-                if(!supplementaryInRegion(suppData, region))
-                {
-                    mRemotePartitions.add(formChromosomePartition(suppData.Chromosome, suppData.Position, partitionSize));
-                }
-            }
-
-            if(read.hasMate() && HumanChromosome.contains(read.MateChromosome) && !region.containsPosition(read.MateChromosome, read.MatePosStart))
-            {
-                mRemotePartitions.add(formChromosomePartition(read.MateChromosome, read.MatePosStart, partitionSize));
-            }
-        }
-        */
-    }
-
-    @Deprecated
-    private static boolean supplementaryInRegion(final SupplementaryReadData suppData, final ChrBaseRegion region)
-    {
-        return suppData != null && region.containsPosition(suppData.Chromosome, suppData.Position);
     }
 }

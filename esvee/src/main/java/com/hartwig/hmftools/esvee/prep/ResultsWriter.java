@@ -88,7 +88,7 @@ public class ResultsWriter
                     int expectedReads = readGroup.deriveReadInfo().size();
                     boolean spansPartitions = !readGroup.isComplete();
 
-                    writeReadData(read, readGroup.size(), expectedReads, readGroup.groupStatus(), spansPartitions, junctionPosStr);
+                    writeReadData(read, readGroup.size(), expectedReads, spansPartitions, junctionPosStr);
                 }
             }
 
@@ -100,7 +100,7 @@ public class ResultsWriter
 
     protected static boolean filterReadGroup(final ReadGroup readGroup)
     {
-        if(readGroup.groupStatus() == ReadGroupStatus.DUPLICATE)
+        if(readGroup.isDuplicate())
             return true;
 
         return false;
@@ -258,7 +258,7 @@ public class ResultsWriter
 
             StringJoiner sj = new StringJoiner(TSV_DELIM);
 
-            sj.add("ReadId").add("SampleId").add("GroupCount").add("ExpectedCount").add("GroupStatus").add("HasExternal").add("ReadType");
+            sj.add("ReadId").add("SampleId").add("GroupCount").add("ExpectedCount").add("SpansPartitions").add("ReadType");
             sj.add("Chromosome").add("PosStart").add("PosEnd").add("Cigar");
             sj.add("FragLength").add("MateChr").add("MatePosStart").add("MapQual").add("SuppData").add("Flags").add("Filters");
             sj.add("FirstInPair").add("ReadReversed").add("MateReversed").add("Unmapped").add("MateUnmapped").add("Supplementary");
@@ -278,8 +278,7 @@ public class ResultsWriter
     }
 
     private void writeReadData(
-            final PrepRead read, int readCount, int expectedReadCount, final ReadGroupStatus status, boolean spansPartitions,
-            final String junctionPositions)
+            final PrepRead read, int readCount, int expectedReadCount, boolean spansPartitions, final String junctionPositions)
     {
         if(mReadWriter == null)
             return;
@@ -293,7 +292,6 @@ public class ResultsWriter
             sj.add(sampleId);
             sj.add(String.valueOf(readCount));
             sj.add(String.valueOf(expectedReadCount));
-            sj.add(String.valueOf(status));
             sj.add(String.valueOf(spansPartitions));
             sj.add(String.valueOf(read.readType()));
             sj.add(read.Chromosome);

@@ -567,7 +567,7 @@ public final class JunctionUtils
                         return duplicateFragmentCount;
                     }
 
-                    duplicateGroup.setGroupState(DUPLICATE);
+                    duplicateGroup.markDuplicate();
                     ++duplicateFragmentCount;
                 }
             }
