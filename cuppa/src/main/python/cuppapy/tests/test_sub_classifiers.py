@@ -87,6 +87,28 @@ def test_transform_and_fit_transform_equal_predict_proba(cls, synthetic_data, fi
     pd.testing.assert_frame_equal(cls().fit_transform(X, y), probs)
 
 
+@pytest.mark.parametrize("cls", SUB_CLASSIFIERS)
+def test_fit_features_and_transform_features_agree(cls, synthetic_data):
+    ## fit_features() returns the training data as the model sees it in fit(); transform_features() must give the same
+    ## for the same samples, since CuppaRandomForest trains on the first and predicts on the second
+    X, y = synthetic_data
+    clf = cls()
+    X_fit, y_fit = clf.fit_features(X, y)
+    X_transform = clf.transform_features(X)
+
+    pd.testing.assert_frame_equal(X_transform, X_fit)
+    expected_samples = X.index[has_rna(X)] if cls in RNA_CLASSIFIERS else X.index
+    assert list(X_fit.index) == list(expected_samples)
+    assert list(y_fit.index) == list(expected_samples)
+
+
+@pytest.mark.parametrize("cls", SUB_CLASSIFIERS)
+def test_transform_features_before_fit_raises(cls, synthetic_data):
+    X, _ = synthetic_data
+    with pytest.raises(NotFittedError):
+        cls().transform_features(X)
+
+
 def test_event_classifier_uses_only_its_two_column_groups(synthetic_data, fitted):
     X, _ = synthetic_data
     features = fitted[EventClassifier]._transform_features(EventClassifier().select_features(X))

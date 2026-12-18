@@ -87,6 +87,27 @@ class SubClassifier(ClassifierMixin, BaseEstimator, LoggerMixin):
     def _transform_features(self, X: pd.DataFrame) -> pd.DataFrame:
         raise NotImplementedError
 
+    def fit_features(self, X: pd.DataFrame, y: pd.Series) -> tuple[pd.DataFrame, pd.Series]:
+        """
+        Fits the components (everything before the model) on this sub-classifier's columns and returns the transformed
+        training data. `fit()` trains the model on this output. Models that take the features instead of the
+        probabilities, such as `CuppaRandomForest`, call it directly.
+
+        Returns
+        -------
+        (X_trans, y_trans)
+            `y` is returned too, because the RNA sub-classifiers drop samples without RNA data.
+        """
+        return self._fit_features(self.select_features(X), y)
+
+    def transform_features(self, X: pd.DataFrame) -> pd.DataFrame:
+        """
+        Applies the fitted components to this sub-classifier's columns: the model's input at prediction time. The RNA
+        sub-classifiers return no row for samples without RNA data.
+        """
+        check_is_fitted(self)
+        return self._transform_features(self.select_features(X))
+
     def fit(self, X: pd.DataFrame, y: pd.Series) -> "SubClassifier":
         """
         Parameters
@@ -101,7 +122,7 @@ class SubClassifier(ClassifierMixin, BaseEstimator, LoggerMixin):
         -------
         self
         """
-        X_trans, y_trans = self._fit_features(self.select_features(X), y)
+        X_trans, y_trans = self.fit_features(X, y)
 
         self.model_ = self._default_model() if self.model is None else clone(self.model)
         self.model_.fit(X_trans, y_trans)
@@ -119,7 +140,7 @@ class SubClassifier(ClassifierMixin, BaseEstimator, LoggerMixin):
         """
         check_is_fitted(self, "model_")
 
-        X_trans = self._transform_features(self.select_features(X))
+        X_trans = self.transform_features(X)
         probs = self.model_.predict_proba(X_trans)
 
         ## pycuppa's LogisticRegression already returns a DataFrame. Other models return a numpy array
