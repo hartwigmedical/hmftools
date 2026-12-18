@@ -69,6 +69,8 @@ public class MetricsWriter
     private BufferedWriter mPartitionWriter;
     private BufferedWriter mTargetRegionsWriter;
     private BufferedWriter mOffTargetHighFragmentOverlapWriter;
+
+    // Buffered and written in partition order, so output does not depend on the order threads finish partitions.
     private final Map<ChrBaseRegion,PartitionResults> mPartitionResults;
 
     private static final int LONG_DISTRIBUTION_THRESHOLD = 3000;
