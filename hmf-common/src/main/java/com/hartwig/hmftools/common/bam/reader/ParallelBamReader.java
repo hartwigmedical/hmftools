@@ -39,6 +39,8 @@ public class ParallelBamReader implements AutoCloseable
     private final ReaderTaskStrategy mTaskStrategy;
     @Nullable
     private List<CRAIEntry> mCraiEntries;
+    @Nullable
+    private Long mBamUnmappedSearchStartFileOffset;
 
     public ParallelBamReader(
             File bamFile, @Nullable File refGenomeFile, ValidationStringency validationStringency,
@@ -89,7 +91,9 @@ public class ParallelBamReader implements AutoCloseable
         }
         else
         {
-            return createBamTasks(optimisedIntervals, mHeader.getSequenceDictionary(), request, mThreadReaders, mTaskStrategy);
+            return createBamTasks(
+                    optimisedIntervals, mHeader.getSequenceDictionary(), request, mThreadReaders, mTaskStrategy,
+                    this::bamUnmappedSearchStartFileOffset, mBamFile.length());
         }
     }
 
@@ -97,6 +101,15 @@ public class ParallelBamReader implements AutoCloseable
     public void close()
     {
         mThreadReaders.close();
+    }
+
+    private synchronized long bamUnmappedSearchStartFileOffset()
+    {
+        if(mBamUnmappedSearchStartFileOffset == null)
+        {
+            mBamUnmappedSearchStartFileOffset = mThreadReaders.get().bamRecordReader().unmappedSearchStart() >>> 16;
+        }
+        return mBamUnmappedSearchStartFileOffset;
     }
 
     private synchronized List<CRAIEntry> craiEntries()

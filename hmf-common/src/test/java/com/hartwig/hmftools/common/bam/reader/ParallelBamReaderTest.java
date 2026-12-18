@@ -11,6 +11,7 @@ import static com.hartwig.hmftools.common.bam.reader.TestBamFiles.processorOf;
 import static com.hartwig.hmftools.common.bam.reader.TestBamFiles.readWithHtsjdk;
 import static com.hartwig.hmftools.common.bam.reader.TestBamFiles.refBases;
 import static com.hartwig.hmftools.common.bam.reader.TestBamFiles.reversed;
+import static com.hartwig.hmftools.common.bam.reader.TestBamFiles.toSamStrings;
 import static com.hartwig.hmftools.common.bam.reader.TestBamFiles.toSortedSamStrings;
 import static com.hartwig.hmftools.common.bam.reader.TestBamFiles.unmappedRead;
 import static com.hartwig.hmftools.common.bam.reader.TestBamFiles.writeBam;
@@ -19,7 +20,9 @@ import static com.hartwig.hmftools.common.bam.reader.TestBamFiles.writeReference
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -27,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Predicate;
+import java.util.stream.IntStream;
 
 import com.hartwig.hmftools.common.region.ChrBaseRegion;
 
@@ -34,6 +38,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
+import htsjdk.samtools.BAMRecordCodec;
 import htsjdk.samtools.QueryInterval;
 import htsjdk.samtools.SAMFileHeader;
 import htsjdk.samtools.SAMFormatException;
@@ -60,7 +65,7 @@ public class ParallelBamReaderTest
             unmappedRead("U", true, reversed(refBases(1))),
             unmappedRead("U", false, reversed(refBases(1))));
 
-    // the ref genome region constructor differs between htsjdk versions, so a test on another version overrides this
+    // The ref genome region constructor differs between htsjdk versions, so a test on another version overrides this method.
     protected CRAMReferenceRegion createRefGenomeRegion(CRAMReferenceSource referenceSource, SAMFileHeader header)
     {
         return new CRAMReferenceRegion(referenceSource, header);
@@ -69,7 +74,7 @@ public class ParallelBamReaderTest
     @Test
     public void testCreateTasksRegions()
     {
-        // duplicated, overlapping, nearby and whole-contig regions select each record that starts in them once.
+        // Duplicated, overlapping, nearby and whole-contig regions select each record that starts in them once.
         // C at 600-619 overlaps the region at 615 but doesn't start in it.
         List<ChrBaseRegion> regions = List.of(
                 new ChrBaseRegion("1", 90, 120), new ChrBaseRegion("1", 100, 110), new ChrBaseRegion("1", 110, 160),
@@ -115,7 +120,7 @@ public class ParallelBamReaderTest
     @Test
     public void testCreateTasksUnsortedCram()
     {
-        // contig 2's container comes before contig 1's, though the header says coordinate sorted
+        // Contig 2's container comes before contig 1's, though the header says coordinate sorted.
         List<SAMRecord> unsorted = List.of(
                 mappedRead("D", true, "2", 100, "2", 100, refBases(100)), mappedRead("A", true, "1", 100, "1", 100, refBases(100)));
         File cramFile = writeCram(mTempFolder.getRoot(), unsorted, containersOf(1));
@@ -127,7 +132,7 @@ public class ParallelBamReaderTest
     @Test
     public void testValidationStringency() throws IOException
     {
-        // the header's @SQ line has a field without a colon, which STRICT rejects and LENIENT tolerates
+        // The header's @SQ line has a field without a colon, which STRICT rejects and LENIENT tolerates.
         File samFile = new File(mTempFolder.getRoot(), "bad_header.sam");
         Files.writeString(samFile.toPath(), "@HD\tVN:1.6\tSO:coordinate\n@SQ\tSN:1\tLN:1000\tBAD\n");
         assertThrows(SAMFormatException.class, () -> createReader(samFile, ValidationStringency.STRICT));
@@ -137,29 +142,65 @@ public class ParallelBamReaderTest
     @Test
     public void testCreateTasksBamTaskStrategy()
     {
-        // regions 89 bases apart group only with a maximum gap of at least 89, and a 1000 base contig splits into 100 base tasks
+        // Regions 89 bases apart group only with a maximum gap of at least 89, and a 1000 base contig splits into 100 base tasks.
         File bamFile = writeBam(mTempFolder.getRoot(), mRecords);
         List<ChrBaseRegion> nearbyRegions = List.of(new ChrBaseRegion("1", 100, 110), new ChrBaseRegion("1", 200, 210));
-        assertEquals(2, createTaskCount(bamFile, nearbyRegions, new ReaderTaskStrategy(88, REF_LENGTH, 0, 1)));
-        assertEquals(1, createTaskCount(bamFile, nearbyRegions, new ReaderTaskStrategy(89, REF_LENGTH, 0, 1)));
-        assertEquals(10, createTaskCount(bamFile, List.of(new ChrBaseRegion("1", 1, REF_LENGTH)), new ReaderTaskStrategy(0, 100, 0, 1)));
+        assertEquals(2, createTaskCount(bamFile, nearbyRegions, new ReaderTaskStrategy(88, REF_LENGTH, 1, 0, 1)));
+        assertEquals(1, createTaskCount(bamFile, nearbyRegions, new ReaderTaskStrategy(89, REF_LENGTH, 1, 0, 1)));
+        assertEquals(10, createTaskCount(bamFile, List.of(new ChrBaseRegion("1", 1, REF_LENGTH)), new ReaderTaskStrategy(0, 100, 1, 0, 1)));
+    }
+
+    @Test
+    public void testCreateTasksBamUnmappedSplits()
+    {
+        // Unmapped reads fill several BGZF blocks. Splits every 100 bytes give tasks that read nothing, and other splits fall
+        // inside blocks and inside records.
+        File bamFile = writeBam(mTempFolder.getRoot(), withManyUnmappedReads(List.of()));
+        List<SAMRecord> expected = readWithHtsjdk(mTempFolder.getRoot(), bamFile).stream()
+                .filter(SAMRecord::getReadUnmappedFlag)
+                .toList();
+        for(long maxUnmappedTaskBytes : List.of(100L, 2_000L, Long.MAX_VALUE))
+        {
+            assertEquals(toSamStrings(expected), toSamStrings(readBamUnmapped(bamFile, maxUnmappedTaskBytes)));
+        }
+    }
+
+    @Test
+    public void testCreateTasksBamUnmappedFalseRecordStart()
+    {
+        // A read's tag holds copies of an encoded unmapped record, so a split inside the tag finds a false record start. The task
+        // before the split reads past that start, and fails.
+        byte[] fakeRecord = encode(unmappedRead("F", true, "ACGT"));
+        byte[] tag = new byte[fakeRecord.length * 2_000];
+        for(int i = 0; i < tag.length; i += fakeRecord.length)
+        {
+            System.arraycopy(fakeRecord, 0, tag, i, fakeRecord.length);
+        }
+        SAMRecord read = unmappedRead("T", true, refBases(1));
+        read.setAttribute("XB", tag);
+        File bamFile = writeBam(mTempFolder.getRoot(), withManyUnmappedReads(List.of(read)));
+
+        assertEquals(3001, readBamUnmapped(bamFile, Long.MAX_VALUE).size());
+        IllegalStateException error = assertThrows(IllegalStateException.class, () -> readBamUnmapped(bamFile, 100));
+        assertTrue(error.getMessage().endsWith("is not a record start"));
     }
 
     @Test
     public void testCreateTasksCramTaskStrategy()
     {
-        // containers of 2 records: A and B, A and C, then the D pair. The regions select the first and third, with the second between.
+        // Containers of 2 records hold A and B, A and C, then the D pair. The regions select the first and third containers but not
+        // the second.
         File cramFile = writeCram(mTempFolder.getRoot(), mRecords, containersOf(2));
         List<ChrBaseRegion> regions = List.of(new ChrBaseRegion("1", 100, 160), new ChrBaseRegion("2", 100, 110));
-        assertEquals(2, createTaskCount(cramFile, regions, new ReaderTaskStrategy(0, 1, 0, Long.MAX_VALUE)));
-        assertEquals(1, createTaskCount(cramFile, regions, new ReaderTaskStrategy(0, 1, Long.MAX_VALUE, Long.MAX_VALUE)));
-        assertEquals(2, createTaskCount(cramFile, regions, new ReaderTaskStrategy(0, 1, Long.MAX_VALUE, 1)));
+        assertEquals(2, createTaskCount(cramFile, regions, new ReaderTaskStrategy(0, 1, 1, 0, Long.MAX_VALUE)));
+        assertEquals(1, createTaskCount(cramFile, regions, new ReaderTaskStrategy(0, 1, 1, Long.MAX_VALUE, Long.MAX_VALUE)));
+        assertEquals(2, createTaskCount(cramFile, regions, new ReaderTaskStrategy(0, 1, 1, Long.MAX_VALUE, 1)));
     }
 
     @Test
     public void testGroupNearbyIntervals()
     {
-        // gaps of 39 and 139 bases with a maximum gap of 100, then a new contig, then an interval split into 1000 base pieces.
+        // Gaps of 39 and 139 bases with a maximum gap of 100, then a new contig, then an interval split into 1000 base pieces.
         // The first piece doesn't join the interval before it, as the group would span more than 1000 bases.
         List<QueryInterval> intervals = List.of(
                 new QueryInterval(0, 1, 10), new QueryInterval(0, 50, 60), new QueryInterval(0, 200, 210),
@@ -180,12 +221,12 @@ public class ParallelBamReaderTest
     @Test
     public void testGroupNearbyContainers()
     {
-        // gaps of 0, 30 and 140 bytes with a maximum gap of 100. The 1090 byte container joins neither neighbour,
+        // Gaps of 0, 30 and 140 bytes with a maximum gap of 100. The 1090 byte container joins neither neighbour,
         // as either group would span more than 1000 bytes.
-        List<CramContainer> containers = List.of(
+        List<SelectedCramContainer> containers = List.of(
                 container(0, 10), container(10, 20), container(50, 60), container(200, 210),
                 container(210, 1300), container(1300, 1310));
-        List<List<CramContainer>> expected = List.of(
+        List<List<SelectedCramContainer>> expected = List.of(
                 List.of(container(0, 10), container(10, 20), container(50, 60)),
                 List.of(container(200, 210)),
                 List.of(container(210, 1300)),
@@ -196,7 +237,7 @@ public class ParallelBamReaderTest
     @Test
     public void testDescribeTask()
     {
-        // shows the first and last bases of the intervals, without the gaps between them
+        // Shows the first and last bases of the intervals, without the gaps between intervals.
         SAMSequenceDictionary dictionary = TestBamFiles.HEADER.getSequenceDictionary();
         List<QueryInterval> contig1Intervals = List.of(new QueryInterval(0, 100, 200), new QueryInterval(0, 1500, 2000));
         assertEquals("1:100-2,000", describeTask(contig1Intervals, false, dictionary));
@@ -210,7 +251,7 @@ public class ParallelBamReaderTest
     @Test
     public void testDescribeCramSpan()
     {
-        // shows the bases the containers hold, from the first entry's start to the last entry's end
+        // Shows the bases the containers hold, from the first entry's start to the last entry's end.
         SAMSequenceDictionary dictionary = TestBamFiles.HEADER.getSequenceDictionary();
         List<CRAIEntry> entries = List.of(
                 craiEntry(0, 100, 101), craiEntry(1, 10, 41), craiEntry(SAMRecord.NO_ALIGNMENT_REFERENCE_INDEX, 0, 0));
@@ -222,7 +263,7 @@ public class ParallelBamReaderTest
     {
         File bamFile = writeBam(mTempFolder.getRoot(), mRecords);
         File cramFile = writeCram(mTempFolder.getRoot(), mRecords, containersOf(2));
-        // default encoding puts all records in one container, holding both contigs and the unmapped reads
+        // The default encoding puts all records in one container, holding both contigs and the unmapped reads.
         File multiRefCramFile = writeCram(mTempFolder.getRoot(), mRecords, new CRAMEncodingStrategy(), "multi_ref.cram");
         return List.of(bamFile, cramFile, multiRefCramFile);
     }
@@ -239,6 +280,48 @@ public class ParallelBamReaderTest
             reader.createTasks(request).forEach(ReaderTask::run);
         }
         return scanned;
+    }
+
+    // Mapped reads on both contigs, then 3000 unmapped reads with the extra reads in the middle. Contig 1's reads fill the first
+    // BGZF block, so the unmapped records' search start is past it.
+    private static List<SAMRecord> withManyUnmappedReads(List<SAMRecord> extraUnmappedReads)
+    {
+        List<SAMRecord> records = new ArrayList<>();
+        for(String contig : List.of("1", "2"))
+        {
+            for(int i = 0; i < 1000; ++i)
+            {
+                int start = 1 + i * 900 / 1000;
+                records.add(mappedRead("M" + i, true, contig, start, contig, start, refBases(start)));
+            }
+        }
+        IntStream.range(0, 1500).forEach(i -> records.add(unmappedRead("U" + i, true, reversed(refBases(1 + i % 900)))));
+        records.addAll(extraUnmappedReads);
+        IntStream.range(1500, 3000).forEach(i -> records.add(unmappedRead("U" + i, true, reversed(refBases(1 + i % 900)))));
+        return records;
+    }
+
+    private static byte[] encode(SAMRecord record)
+    {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        BAMRecordCodec codec = new BAMRecordCodec(record.getHeader());
+        codec.setOutputStream(bytes);
+        codec.encode(record);
+        return bytes.toByteArray();
+    }
+
+    // Reads the unmapped records with each task run in order.
+    private List<SAMRecord> readBamUnmapped(File bamFile, long maxUnmappedTaskBytes)
+    {
+        ReaderTaskStrategy taskStrategy = new ReaderTaskStrategy(0, 1, maxUnmappedTaskBytes, 0, 1);
+        List<SAMRecord> records = new ArrayList<>();
+        ReaderRequest request = new ReaderRequest(List.of(), true, true, () -> processorOf(record -> true, records::add));
+        try(ParallelBamReader reader = new ParallelBamReader(
+                bamFile, writeReference(mTempFolder.getRoot()), ValidationStringency.STRICT, this::createRefGenomeRegion, taskStrategy))
+        {
+            reader.createTasks(request).forEach(ReaderTask::run);
+        }
+        return records;
     }
 
     private int createTaskCount(File bamFile, List<ChrBaseRegion> regions, ReaderTaskStrategy taskStrategy)
@@ -261,9 +344,9 @@ public class ParallelBamReaderTest
                 bamFile, writeReference(mTempFolder.getRoot()), validationStringency, this::createRefGenomeRegion);
     }
 
-    private static CramContainer container(long offset, long endOffset)
+    private static SelectedCramContainer container(long offset, long endOffset)
     {
-        return new CramContainer(offset, endOffset, List.of());
+        return new SelectedCramContainer(offset, endOffset, List.of());
     }
 
     private static CRAIEntry craiEntry(int sequenceId, int alignmentStart, int alignmentSpan)

@@ -2,6 +2,7 @@ package com.hartwig.hmftools.common.bam.reader;
 
 import static java.lang.String.format;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -27,6 +28,7 @@ import htsjdk.samtools.cram.encoding.readfeatures.ReadFeature;
 import htsjdk.samtools.cram.encoding.readfeatures.Scores;
 import htsjdk.samtools.cram.io.ITF8;
 import htsjdk.samtools.cram.ref.CRAMReferenceSource;
+import htsjdk.samtools.cram.ref.ReferenceSource;
 import htsjdk.samtools.cram.structure.CRAMCompressionRecord;
 import htsjdk.samtools.cram.structure.CompressionHeader;
 import htsjdk.samtools.cram.structure.CompressorCache;
@@ -39,7 +41,8 @@ import htsjdk.samtools.cram.structure.block.Block;
 import htsjdk.samtools.cram.structure.block.BlockCompressionMethod;
 import htsjdk.samtools.seekablestream.SeekableFileStream;
 
-// Reads and decodes single CRAM containers by file offset.
+// Reads and decodes single CRAM containers by file offset. Uses htsjdk's decoder with a faster rANS decoder, and can
+// skip the base quals until the caller knows which records need them.
 final class CramContainerReader implements AutoCloseable
 {
     private static final byte DEFAULT_BASE_QUAL = '?' - '!';
@@ -47,12 +50,14 @@ final class CramContainerReader implements AutoCloseable
     private final SeekableFileStream mStream;
     private final CRAMVersion mVersion;
     private final SAMFileHeader mHeader;
+    @Nullable
+    private final CramRefGenomeSource mRefGenomeSource;
     private final CRAMReferenceRegion mReferenceRegion;
     private final ValidationStringency mValidationStringency;
     private final CompressorCache mCompressorCache = new RansDecodingCompressorCache();
 
     CramContainerReader(
-            File cramFile, CRAMReferenceSource referenceSource, ValidationStringency validationStringency,
+            File cramFile, @Nullable File refGenomeFile, ValidationStringency validationStringency,
             BiFunction<CRAMReferenceSource, SAMFileHeader, CRAMReferenceRegion> refGenomeRegionFactory)
     {
         try
@@ -65,30 +70,26 @@ final class CramContainerReader implements AutoCloseable
         }
         mVersion = CramIO.readCramHeader(mStream).getCRAMVersion();
         mHeader = Container.readSAMFileHeaderContainer(mVersion, mStream, cramFile.getPath());
-        mReferenceRegion = refGenomeRegionFactory.apply(referenceSource, mHeader);
+        mRefGenomeSource = refGenomeFile != null ? new CramRefGenomeSource(refGenomeFile) : null;
+        mReferenceRegion = refGenomeRegionFactory.apply(
+                mRefGenomeSource != null ? mRefGenomeSource : ReferenceSource.getDefaultCRAMReferenceSource(), mHeader);
         mValidationStringency = validationStringency;
     }
 
-    Container readContainer(long offset)
+    // Reads the whole container in one file read. htsjdk would read its header from the file one byte at a time.
+    Container readContainer(SelectedCramContainer cramContainer)
     {
+        byte[] containerBytes = new byte[Math.toIntExact(cramContainer.endOffset() - cramContainer.offset())];
         try
         {
-            mStream.seek(offset);
+            mStream.seek(cramContainer.offset());
+            mStream.readFully(containerBytes);
         }
         catch(IOException e)
         {
-            throw new UncheckedIOException("failed to seek CRAM container at offset " + offset, e);
+            throw new UncheckedIOException("failed to read CRAM container at offset " + cramContainer.offset(), e);
         }
-        return new Container(mVersion, mStream, offset);
-    }
-
-    record RecordsWithoutBaseQuals(
-            Container container,
-            int baseQualContentId,
-            List<SAMRecord> records,
-            List<List<CRAMCompressionRecord>> sliceCramRecords
-    )
-    {
+        return new Container(mVersion, new ByteArrayInputStream(containerBytes), cramContainer.offset());
     }
 
     private record SliceBaseQuals(
@@ -99,15 +100,15 @@ final class CramContainerReader implements AutoCloseable
     {
     }
 
-    // Decodes the container faster by leaving the base quals empty. Returns null if the base quals can't be skipped safely.
-    // Also returns contextual information so the base quals can be filled in later with fillBaseQuals().
-    @Nullable RecordsWithoutBaseQuals decodeWithoutBaseQuals(Container container)
+    // Decodes the container faster by leaving the base quals empty, unless skipping them is unsafe.
+    // fillBaseQuals() later adds the base quals to the chosen records.
+    DecodedCramContainer decodeDeferringBaseQuals(Container container)
     {
         // If the base quals aren't in their own block, then can't safely decode without them.
         Integer baseQualContentId = getBaseQualContentId(container);
         if(baseQualContentId == null)
         {
-            return null;
+            return new FullyDecodedCramContainer(decode(container));
         }
 
         List<Slice> slices = container.getSlices();
@@ -132,10 +133,42 @@ final class CramContainerReader implements AutoCloseable
             }
             sliceCramRecords.add(cramRecords);
         }
-        return new RecordsWithoutBaseQuals(container, baseQualContentId, records, sliceCramRecords);
+        return new DeferredBaseQualCramContainer(container, baseQualContentId, records, sliceCramRecords);
     }
 
-    void fillBaseQuals(RecordsWithoutBaseQuals decoded, List<Integer> recordIndices)
+    // Fills the base quals of the records at the given indices. Reads them straight from each slice's base qual block,
+    // or decodes the whole container again if a slice stores them in a way this can't follow.
+    void fillBaseQuals(DecodedCramContainer decoded, List<Integer> recordIndices)
+    {
+        if(decoded instanceof DeferredBaseQualCramContainer deferred)
+        {
+            fillDeferredBaseQuals(deferred, recordIndices);
+        }
+    }
+
+    List<SAMRecord> decode(Container container)
+    {
+        return container.getSAMRecords(mValidationStringency, mReferenceRegion, mCompressorCache, mHeader);
+    }
+
+    @Override
+    public void close()
+    {
+        try
+        {
+            mStream.close();
+        }
+        catch(IOException e)
+        {
+            throw new UncheckedIOException(e);
+        }
+        if(mRefGenomeSource != null)
+        {
+            mRefGenomeSource.close();
+        }
+    }
+
+    private void fillDeferredBaseQuals(DeferredBaseQualCramContainer decoded, List<Integer> recordIndices)
     {
         int sliceCount = decoded.sliceCramRecords().size();
         int[] sliceStarts = new int[sliceCount];
@@ -167,25 +200,7 @@ final class CramContainerReader implements AutoCloseable
         }
     }
 
-    List<SAMRecord> decode(Container container)
-    {
-        return container.getSAMRecords(mValidationStringency, mReferenceRegion, mCompressorCache, mHeader);
-    }
-
-    @Override
-    public void close()
-    {
-        try
-        {
-            mStream.close();
-        }
-        catch(IOException e)
-        {
-            throw new UncheckedIOException(e);
-        }
-    }
-
-    private void fillBaseQualsFromFullDecode(RecordsWithoutBaseQuals decoded, List<Integer> recordIndices)
+    private void fillBaseQualsFromFullDecode(DeferredBaseQualCramContainer decoded, List<Integer> recordIndices)
     {
         List<SAMRecord> fullRecords = decode(decoded.container());
         if(fullRecords.size() != decoded.records().size())
@@ -206,8 +221,10 @@ final class CramContainerReader implements AutoCloseable
         }
     }
 
+    // Finds where each record's base quals start in the slice's base qual block. Returns null if a record keeps base
+    // quals in read features without a base qual array, since only htsjdk's full decode handles that.
     @Nullable
-    private SliceBaseQuals readSliceBaseQuals(RecordsWithoutBaseQuals decoded, int sliceIndex)
+    private SliceBaseQuals readSliceBaseQuals(DeferredBaseQualCramContainer decoded, int sliceIndex)
     {
         List<CRAMCompressionRecord> cramRecords = decoded.sliceCramRecords().get(sliceIndex);
         int[] arrayOffsets = new int[cramRecords.size()];
@@ -260,6 +277,7 @@ final class CramContainerReader implements AutoCloseable
         return sliceIndex;
     }
 
+    // Copies one record's base quals from the block, converting missing values as htsjdk does.
     private static byte[] resolveStoredBaseQuals(SliceBaseQuals sliceBaseQuals, int sliceRecordIndex)
     {
         int offset = sliceBaseQuals.arrayOffsets()[sliceRecordIndex];
@@ -277,6 +295,7 @@ final class CramContainerReader implements AutoCloseable
         return missingCount == baseQuals.length ? SAMRecord.NULL_QUALS : baseQuals;
     }
 
+    // Uses the same rule as htsjdk's decoder for whether a record stores a base qual array.
     private static boolean hasBaseQualArray(CRAMCompressionRecord cramRecord)
     {
         if(cramRecord.isSegmentUnmapped())
@@ -286,6 +305,7 @@ final class CramContainerReader implements AutoCloseable
         return cramRecord.isForcePreserveQualityScores();
     }
 
+    // Counts the base quals the record's read features store in the block ahead of its base qual array.
     private static int countReadFeatureBaseQuals(CRAMCompressionRecord cramRecord)
     {
         List<ReadFeature> readFeatures = cramRecord.getReadFeatures();
@@ -321,6 +341,8 @@ final class CramContainerReader implements AutoCloseable
         return false;
     }
 
+    // Finds the external block holding the base quals. Returns null if another data series or the embedded reference
+    // may share the block, since skipping a shared block would corrupt other fields.
     @Nullable
     private static Integer getBaseQualContentId(Container container)
     {
@@ -356,6 +378,8 @@ final class CramContainerReader implements AutoCloseable
         return contentId;
     }
 
+    // Lists the external blocks an encoding reads from. Returns null for an unknown encoding, which might read any
+    // block.
     @Nullable
     private static List<Integer> getExternalContentIds(EncodingID encodingId, ByteBuffer params)
     {
@@ -396,6 +420,7 @@ final class CramContainerReader implements AutoCloseable
         return encodingId != null ? getExternalContentIds(encodingId, nestedParams) : null;
     }
 
+    // Decodes rANS blocks with our own decoder, which is much faster than htsjdk's.
     private static class RansDecodingCompressorCache extends CompressorCache
     {
         private final Rans4x8Decoder mRansDecoder = new Rans4x8Decoder();
@@ -421,6 +446,8 @@ final class CramContainerReader implements AutoCloseable
         }
     }
 
+    // Gives htsjdk empty base qual blocks instead of decompressing them, so the decode fills every field except base
+    // quals.
     private static class SkipBaseQualCompressorCache extends CompressorCache
     {
         private final CompressorCache mCompressorCache;
@@ -443,7 +470,7 @@ final class CramContainerReader implements AutoCloseable
                 {
                     for(Block block : mBaseQualBlocks)
                     {
-                        // htsjdk passes each block's own compressed array, so matching by reference finds the base qual block
+                        // htsjdk passes each block's own compressed array, so matching by reference finds the base qual block.
                         if(block.getCompressedContent() == data)
                         {
                             return new byte[block.getUncompressedContentSize()];

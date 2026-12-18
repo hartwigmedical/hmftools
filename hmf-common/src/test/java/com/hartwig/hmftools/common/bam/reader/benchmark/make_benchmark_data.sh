@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds the BAM and CRAM inputs for ParallelBamReaderBenchmark from a public, coordinate-sorted, pre-Redux CRAM such as COLO829T.
-# Keeps the records on the benchmark contigs whose mates are on them too, plus a share of the fully unmapped fragments matching
-# the contigs' share of the genome. Records with mates elsewhere are left out because Redux would unmap some of them and place
+# Keeps the records on the given contigs whose mates are on them too, plus the given share of the fully unmapped fragments. The
+# benchmark reads mapped and unmapped records separately, so the unmapped share sizes the UNMAPPED scope and needn't match the
+# contigs' share of the genome. Records with mates elsewhere are left out because Redux would unmap some of them and place
 # them at the absent mate, leaving isolated records across other contigs. In CRAM those make slices that span whole contigs
 # and embed their reference. Spreads the 4-level binned base quals over finer levels, so they sit in the middle of the range
 # across sequencers, from coarse binning to full resolution. Then runs Redux the way oncoanalyser does, and converts its BAM
@@ -16,9 +17,9 @@
 
 set -euo pipefail
 
-if [[ $# -ne 9 ]]; then
+if [[ $# -ne 11 ]]; then
     echo "usage: $0 <source_cram> <sample> <ref_genome> <msi_jitter_sites> <unmap_regions> <redux_jar> <benchmark_classpath>" \
-        "<threads> <output_dir>" >&2
+        "<contigs, comma-separated> <unmapped_fraction> <threads> <output_dir>" >&2
     exit 1
 fi
 
@@ -29,13 +30,11 @@ msi_jitter_sites=$4
 unmap_regions=$5
 redux_jar=$6
 benchmark_classpath=$7
-threads=$8
-output_dir=$9
+IFS=',' read -r -a contigs <<< "$8"
+unmapped_fraction=$9
+threads=${10}
+output_dir=${11}
 
-# chr20 depth is even apart from its centromere, like a whole genome, and its size gives reads of a few seconds
-contigs=(chr20)
-# chr20 holds 2.1% of the GRCh38 primary assembly bases
-unmapped_fraction=0.021
 # Tuned so that base quals take about twice the CRAM space of the 4-level binned base quals
 base_qual_switch_probability=0.035
 

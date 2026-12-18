@@ -5,21 +5,18 @@ import static com.hartwig.hmftools.common.bam.reader.ReaderTasks.isStartInInterv
 import java.util.ArrayList;
 import java.util.List;
 
-import com.hartwig.hmftools.common.bam.reader.CramContainerReader.RecordsWithoutBaseQuals;
-
 import htsjdk.samtools.QueryInterval;
 import htsjdk.samtools.SAMRecord;
-import htsjdk.samtools.cram.structure.Container;
 
 // Reads the records in the given CRAM containers that satisfy the request. Handles mapped and unmapped records.
 // Only for CRAM. Optimised for faster CRAM decode.
 final class CramContainerSpanTask extends ReaderTask
 {
-    private final List<CramContainer> mContainers;
+    private final List<SelectedCramContainer> mContainers;
     private final List<QueryInterval> mIntervals;
     private final ThreadReaders mThreadReaders;
 
-    CramContainerSpanTask(List<CramContainer> containers, String description, ReaderRequest request, ThreadReaders threadReaders)
+    CramContainerSpanTask(List<SelectedCramContainer> containers, String description, ReaderRequest request, ThreadReaders threadReaders)
     {
         super(description, request);
         mContainers = containers;
@@ -27,15 +24,15 @@ final class CramContainerSpanTask extends ReaderTask
         mThreadReaders = threadReaders;
     }
 
+    // Filters each container's records before filling base quals, so only consumed records get them.
     @Override
     void read(ReaderTaskProcessor processor, RecordCounts counts)
     {
         CramContainerReader cramReader = mThreadReaders.get().cramReader();
-        for(CramContainer cramContainer : mContainers)
+        for(SelectedCramContainer cramContainer : mContainers)
         {
-            Container container = cramReader.readContainer(cramContainer.offset());
-            RecordsWithoutBaseQuals recordsWithoutBaseQuals = cramReader.decodeWithoutBaseQuals(container);
-            List<SAMRecord> records = recordsWithoutBaseQuals != null ? recordsWithoutBaseQuals.records() : cramReader.decode(container);
+            DecodedCramContainer decoded = cramReader.decodeDeferringBaseQuals(cramReader.readContainer(cramContainer));
+            List<SAMRecord> records = decoded.records();
             List<Integer> consumeIndices = new ArrayList<>();
             for(int i = 0; i < records.size(); ++i)
             {
@@ -45,9 +42,9 @@ final class CramContainerSpanTask extends ReaderTask
                 }
             }
 
-            if(mRequest.includeBaseQuals() && recordsWithoutBaseQuals != null && !consumeIndices.isEmpty())
+            if(mRequest.includeBaseQuals() && !consumeIndices.isEmpty())
             {
-                cramReader.fillBaseQuals(recordsWithoutBaseQuals, consumeIndices);
+                cramReader.fillBaseQuals(decoded, consumeIndices);
             }
             for(int i : consumeIndices)
             {

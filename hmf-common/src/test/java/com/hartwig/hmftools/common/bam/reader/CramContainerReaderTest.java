@@ -21,13 +21,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.function.BiFunction;
 import java.util.function.IntPredicate;
 import java.util.stream.IntStream;
-
-import com.hartwig.hmftools.common.bam.reader.CramContainerReader.RecordsWithoutBaseQuals;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -43,7 +40,6 @@ import htsjdk.samtools.cram.encoding.readfeatures.BaseQualityScore;
 import htsjdk.samtools.cram.encoding.readfeatures.ReadBase;
 import htsjdk.samtools.cram.encoding.readfeatures.ReadFeature;
 import htsjdk.samtools.cram.ref.CRAMReferenceSource;
-import htsjdk.samtools.cram.ref.ReferenceSource;
 import htsjdk.samtools.cram.structure.CRAMCompressionRecord;
 import htsjdk.samtools.cram.structure.CompressorCache;
 import htsjdk.samtools.cram.structure.Container;
@@ -54,7 +50,7 @@ public class CramContainerReaderTest
     @Rule
     public TemporaryFolder mTempFolder = new TemporaryFolder();
 
-    // two records per container: A pair, B pair, unmapped U pair
+    // Two records per container, holding the A pair, the B pair and the unmapped U pair.
     private final List<SAMRecord> mRecords = List.of(
             mappedRead("A", true, "1", 100, "1", 300, TELOMERIC_BASES),
             mappedRead("A", false, "1", 300, "1", 100, refBases(300)),
@@ -63,19 +59,19 @@ public class CramContainerReaderTest
             unmappedRead("U", true, reversed(refBases(1))),
             unmappedRead("U", false, reversed(refBases(1))));
 
-    // the ref genome region constructor differs between htsjdk versions, so a test on another version overrides this
+    // The ref genome region constructor differs between htsjdk versions, so a test on another version overrides this method.
     protected CRAMReferenceRegion createRefGenomeRegion(CRAMReferenceSource referenceSource, SAMFileHeader header)
     {
         return new CRAMReferenceRegion(referenceSource, header);
     }
 
     // Each base qual case CRAM stores differently, in containers of two slices of two records:
-    // - A: an IUPAC base, which CRAM stores as a read base feature with its own base qual ahead of the base qual array
-    // - A mate: a missing base qual, which htsjdk reads as its default
-    // - B: no base quals but a mismatch, which CRAM stores as an all missing base qual array
-    // - B mate: no base quals and no read features, which CRAM stores without a base qual array
-    // - U: unmapped with bases
-    // - U mate: unmapped without bases or base quals
+    // - A: an IUPAC base, which CRAM stores as a read base feature with its own base qual ahead of the base qual array.
+    // - A mate: a missing base qual, which htsjdk reads as its default.
+    // - B: no base quals but a mismatch, which CRAM stores as an all missing base qual array.
+    // - B mate: no base quals and no read features, which CRAM stores without a base qual array.
+    // - U: unmapped with bases.
+    // - U mate: unmapped without bases or base quals.
     private final List<SAMRecord> mBaseQualCases = List.of(
             withBase(mappedRead("A", true, "1", 100, "1", 300, refBases(100)), 5, 'R'),
             withMissingBaseQual(mappedRead("A", false, "1", 300, "1", 100, refBases(300)), 3),
@@ -85,24 +81,20 @@ public class CramContainerReaderTest
             withoutBases(unmappedRead("U", false, reversed(refBases(1)))));
 
     @Test
-    public void testDecodeWithoutBaseQuals()
+    public void testDecodeDeferringBaseQuals()
     {
         File cramFile = writeCram(mTempFolder.getRoot(), mRecords, containersOf(2));
         List<SAMRecord> expected = readWithHtsjdk(mTempFolder.getRoot(), cramFile);
         expected.forEach(record -> record.setBaseQualities(SAMRecord.NULL_QUALS));
-        List<SAMRecord> decoded = decodeEachContainer(cramFile, (reader, container) -> reader.decodeWithoutBaseQuals(container).records())
-                .stream()
-                .flatMap(List::stream)
-                .toList();
-        assertEquals(toSamStrings(expected), toSamStrings(decoded));
+        assertEquals(toSamStrings(expected), toSamStrings(decodeDeferringBaseQuals(cramFile)));
     }
 
     @Test
-    public void testDecodeWithoutBaseQualsSharedBlock()
+    public void testDecodeDeferringBaseQualsSharedBlock()
     {
-        // base quals share the read name block, so skipping them would corrupt the read names
+        // Base quals share the read name block. Skipping them would corrupt the read names, so the decode keeps the base quals.
         File cramFile = writeCram(mTempFolder.getRoot(), mRecords, baseQualsSharingBlock(DataSeries.RN_ReadName));
-        assertEquals(Arrays.asList(null, null, null), decodeEachContainer(cramFile, CramContainerReader::decodeWithoutBaseQuals));
+        assertEquals(toSamStrings(readWithHtsjdk(mTempFolder.getRoot(), cramFile)), toSamStrings(decodeDeferringBaseQuals(cramFile)));
     }
 
     @Test
@@ -116,7 +108,7 @@ public class CramContainerReaderTest
     @Test
     public void testFillBaseQualsSelected()
     {
-        // fills every second record, so each filled record's base quals follow unfilled records' base quals in the block
+        // Fills every second record, so each filled record's base quals follow unfilled records' base quals in the block.
         File cramFile = writeBaseQualCasesCram();
         List<SAMRecord> expected = readWithHtsjdk(mTempFolder.getRoot(), cramFile);
         for(int i = 0; i < expected.size(); i += 2)
@@ -137,7 +129,7 @@ public class CramContainerReaderTest
         List<SAMRecord> filled = flatten(decodeEachContainer(
                 cramFile, (reader, container) ->
                 {
-                    RecordsWithoutBaseQuals decoded = reader.decodeWithoutBaseQuals(container);
+                    DeferredBaseQualCramContainer decoded = (DeferredBaseQualCramContainer) reader.decodeDeferringBaseQuals(container);
                     decoded.sliceCramRecords().forEach(cramRecords -> cramRecords.set(cramRecords.size() - 1, readFeatureBaseQualRecord()));
                     reader.fillBaseQuals(decoded, allIndices(decoded));
                     return decoded.records();
@@ -153,7 +145,7 @@ public class CramContainerReaderTest
         assertEquals(toSamStrings(readWithHtsjdk(mTempFolder.getRoot(), cramFile)), toSamStrings(decoded));
     }
 
-    // writes the base qual cases, checking the CRAM has a read base feature and a container of two slices
+    // Writes the base qual cases, checking the CRAM has a read base feature and a container of two slices.
     private File writeBaseQualCasesCram()
     {
         File cramFile = writeCram(mTempFolder.getRoot(), mBaseQualCases, containersOf(2).setSlicesPerContainer(2));
@@ -167,20 +159,25 @@ public class CramContainerReaderTest
         return cramFile;
     }
 
-    // decodes the container without base quals, then fills the base quals of the selected records
+    private List<SAMRecord> decodeDeferringBaseQuals(File cramFile)
+    {
+        return flatten(decodeEachContainer(cramFile, (reader, container) -> reader.decodeDeferringBaseQuals(container).records()));
+    }
+
+    // Decodes the container deferring base quals, then fills the base quals of the selected records.
     private static List<SAMRecord> fillSelected(CramContainerReader reader, Container container, IntPredicate isSelected)
     {
-        RecordsWithoutBaseQuals decoded = reader.decodeWithoutBaseQuals(container);
+        DecodedCramContainer decoded = reader.decodeDeferringBaseQuals(container);
         reader.fillBaseQuals(decoded, allIndices(decoded).stream().filter(isSelected::test).toList());
         return decoded.records();
     }
 
-    private static List<Integer> allIndices(RecordsWithoutBaseQuals decoded)
+    private static List<Integer> allIndices(DecodedCramContainer decoded)
     {
         return IntStream.range(0, decoded.records().size()).boxed().toList();
     }
 
-    // a mapped CRAM record with no base qual array and one base qual stored as a read feature
+    // A mapped CRAM record with no base qual array and one base qual stored as a read feature.
     private static CRAMCompressionRecord readFeatureBaseQualRecord()
     {
         List<ReadFeature> readFeatures = new ArrayList<>(List.of(new BaseQualityScore(1, (byte) 30)));
@@ -231,19 +228,23 @@ public class CramContainerReaderTest
         List<T> decoded = new ArrayList<>();
         try(CramContainerReader reader = createReader(cramFile))
         {
-            containerOffsets(cramFile).forEach(offset -> decoded.add(decode.apply(reader, reader.readContainer(offset))));
+            containers(cramFile).forEach(container -> decoded.add(decode.apply(reader, reader.readContainer(container))));
         }
         return decoded;
     }
 
-    private static List<Long> containerOffsets(File cramFile)
+    private static List<SelectedCramContainer> containers(File cramFile)
     {
         try(InputStream indexStream = new FileInputStream(cramFile.getPath() + ".crai"))
         {
-            return CRAMCRAIIndexer.readIndex(indexStream).getCRAIEntries().stream()
+            List<Long> offsets = CRAMCRAIIndexer.readIndex(indexStream).getCRAIEntries().stream()
                     .map(CRAIEntry::getContainerStartByteOffset)
                     .distinct()
                     .sorted()
+                    .toList();
+            return IntStream.range(0, offsets.size())
+                    .mapToObj(i -> new SelectedCramContainer(
+                            offsets.get(i), i + 1 < offsets.size() ? offsets.get(i + 1) : cramFile.length(), List.of()))
                     .toList();
         }
         catch(IOException e)
@@ -255,7 +256,7 @@ public class CramContainerReaderTest
     private CramContainerReader createReader(File cramFile)
     {
         return new CramContainerReader(
-                cramFile, new ReferenceSource(writeReference(mTempFolder.getRoot())), ValidationStringency.STRICT,
+                cramFile, writeReference(mTempFolder.getRoot()), ValidationStringency.STRICT,
                 this::createRefGenomeRegion);
     }
 }

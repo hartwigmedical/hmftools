@@ -2,8 +2,6 @@ package com.hartwig.hmftools.common.bam.reader.benchmark;
 
 import static java.lang.Math.min;
 
-import static com.hartwig.hmftools.common.perf.TaskExecutor.executeRunnables;
-
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -13,7 +11,6 @@ import java.util.List;
 import java.util.function.Supplier;
 
 import com.hartwig.hmftools.common.bam.reader.ReaderTaskProcessor;
-import com.hartwig.hmftools.common.bam.reader.benchmark.ParallelBamReaderBenchmark.ReadSelection;
 import com.hartwig.hmftools.common.region.ChrBaseRegion;
 
 import htsjdk.samtools.SAMRecord;
@@ -22,49 +19,48 @@ import htsjdk.samtools.SamReader;
 import htsjdk.samtools.SamReaderFactory;
 import htsjdk.samtools.ValidationStringency;
 
-// The BAM reading pattern most hmftools tools use: each thread opens its own SamReader, with its own ref genome source,
-// and runs one htsjdk query per partition. Selects the same records as ParallelBamReader: those starting in the regions,
-// and the unplaced unmapped records if requested.
-final class HtsjdkPerThreadReader
+// Reads BAMs the way most hmftools tools do. Each thread opens its own SamReader, with its own ref genome source, and runs
+// one htsjdk query per partition. It selects the same records as ParallelBamReader. These are the records starting in the
+// regions, plus the unplaced unmapped records if requested. Closing it closes every thread's SamReader.
+final class HtsjdkPerThreadReader implements AutoCloseable
 {
-    // the usual hmftools partition size, as in Esvee prep and bam-tools
+    // The usual hmftools partition size, as in Esvee prep and bam-tools.
     private static final int PARTITION_SIZE = 1_000_000;
 
-    static void read(
-            File bamFile, File refGenome, ReadSelection selection, Supplier<ReaderTaskProcessor> processorFactory, int threads)
+    private final List<SamReader> mAllReaders = Collections.synchronizedList(new ArrayList<>());
+    private final ThreadLocal<SamReader> mThreadReader;
+
+    HtsjdkPerThreadReader(File bamFile, File refGenome)
     {
-        List<SamReader> allReaders = Collections.synchronizedList(new ArrayList<>());
-        ThreadLocal<SamReader> threadReader = ThreadLocal.withInitial(() ->
+        mThreadReader = ThreadLocal.withInitial(() ->
         {
             SamReader reader = SamReaderFactory.makeDefault()
                     .validationStringency(ValidationStringency.SILENT)
                     .referenceSequence(refGenome)
                     .open(bamFile);
-            allReaders.add(reader);
+            mAllReaders.add(reader);
             return reader;
         });
+    }
 
+    List<Runnable> createTasks(ReadSelection selection, Supplier<ReaderTaskProcessor> processorFactory)
+    {
         List<Runnable> tasks = new ArrayList<>();
         if(selection.includeUnmapped())
         {
-            tasks.add(() -> readUnmapped(threadReader.get(), processorFactory.get()));
+            tasks.add(() -> readUnmapped(mThreadReader.get(), processorFactory.get()));
         }
         for(ChrBaseRegion partition : partition(selection.regions()))
         {
-            tasks.add(() -> readPartition(threadReader.get(), partition, processorFactory.get()));
+            tasks.add(() -> readPartition(mThreadReader.get(), partition, processorFactory.get()));
         }
+        return tasks;
+    }
 
-        try
-        {
-            if(!executeRunnables(tasks, threads))
-            {
-                throw new IllegalStateException("htsjdk reader tasks failed: " + bamFile);
-            }
-        }
-        finally
-        {
-            allReaders.forEach(HtsjdkPerThreadReader::close);
-        }
+    @Override
+    public void close()
+    {
+        mAllReaders.forEach(HtsjdkPerThreadReader::closeReader);
     }
 
     private static List<ChrBaseRegion> partition(List<ChrBaseRegion> regions)
@@ -110,7 +106,7 @@ final class HtsjdkPerThreadReader
         }
     }
 
-    private static void close(SamReader reader)
+    private static void closeReader(SamReader reader)
     {
         try
         {
