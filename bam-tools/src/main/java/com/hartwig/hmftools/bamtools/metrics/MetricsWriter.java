@@ -50,8 +50,11 @@ import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.createBuffe
 
 import java.io.BufferedWriter;
 import java.io.IOException;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.StringJoiner;
+import java.util.TreeMap;
 
 import com.google.common.collect.Lists;
 import com.hartwig.hmftools.common.metrics.BamFlagStats;
@@ -67,6 +70,7 @@ public class MetricsWriter
     private BufferedWriter mPartitionWriter;
     private BufferedWriter mTargetRegionsWriter;
     private BufferedWriter mOffTargetHighFragmentOverlapWriter;
+    private final Map<ChrBaseRegion,PartitionResults> mPartitionResults;
 
     private static final int LONG_DISTRIBUTION_THRESHOLD = 3000;
 
@@ -78,11 +82,29 @@ public class MetricsWriter
 
         mOffTargetHighFragmentOverlapWriter = !config.TargetRegions.isEmpty() && config.HighFragmentOverlapThreshold > 0 ?
                 OffTargetAnalyser.initialiseEnrichedRegionWriter(config) : null;
+
+        mPartitionResults = new TreeMap<>();
     }
 
-    public BufferedWriter targetRegionsWriter() { return mTargetRegionsWriter; }
-    public BufferedWriter partitionWriter() { return mPartitionWriter; }
-    public BufferedWriter offTargetHighFragmentOverlapWriter() { return mOffTargetHighFragmentOverlapWriter; }
+    public synchronized void addPartitionResults(final ChrBaseRegion partition, final BamReader bamReader)
+    {
+        List<String> enrichedSites = mOffTargetHighFragmentOverlapWriter != null ?
+                bamReader.offTargetFragments().enrichedFragmentSites() : Collections.emptyList();
+
+        mPartitionResults.put(
+                partition, new PartitionResults(bamReader.partitionStats(), bamReader.targetRegionStats(), enrichedSites));
+    }
+
+    public void writePartitionResults()
+    {
+        for(Map.Entry<ChrBaseRegion,PartitionResults> entry : mPartitionResults.entrySet())
+        {
+            PartitionResults results = entry.getValue();
+            writePartitionStats(entry.getKey(), results.stats());
+            TargetRegionStats.writeStatistics(mTargetRegionsWriter, results.targetRegionStats());
+            OffTargetAnalyser.writeEnrichedRegions(mOffTargetHighFragmentOverlapWriter, results.enrichedSites());
+        }
+    }
 
     public void close()
     {
@@ -328,7 +350,7 @@ public class MetricsWriter
         }
     }
 
-    public synchronized void writePartitionStats(final ChrBaseRegion region, final PartitionStats partitionStats)
+    private void writePartitionStats(final ChrBaseRegion region, final PartitionStats partitionStats)
     {
         if(mPartitionWriter == null)
             return;
@@ -351,5 +373,12 @@ public class MetricsWriter
         {
             BT_LOGGER.error("failed to write partition stats file: {}", e.toString());
         }
+    }
+
+    private record PartitionResults(
+            PartitionStats stats,
+            List<TargetRegionStats> targetRegionStats,
+            List<String> enrichedSites)
+    {
     }
 }

@@ -145,6 +145,7 @@ public class BamMetrics
             }
         }
 
+        metricsWriter.writePartitionResults();
         metricsWriter.close();
 
         combinedStats.coverageMetrics().finalise(mConfig.ExcludeZeroCoverage);
