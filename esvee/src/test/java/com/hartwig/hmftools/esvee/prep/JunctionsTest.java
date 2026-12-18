@@ -198,9 +198,6 @@ public class JunctionsTest
         List<ReadGroup> junctionGroups = mJunctionTracker.formUniqueAssignedGroups();
 
         assertEquals(0, junctionGroups.size());
-
-        List<ReadGroup> remoteCandidateGroups = mJunctionTracker.getRemoteCandidateReadGroups();
-        assertEquals(4, remoteCandidateGroups.size());
     }
 
     @Test

@@ -10,11 +10,9 @@ import java.util.stream.Collectors;
 import com.hartwig.hmftools.common.genome.chromosome.HumanChromosome;
 import com.hartwig.hmftools.common.utils.config.ConfigBuilder;
 import com.hartwig.hmftools.esvee.common.FragmentLengthBounds;
-import com.hartwig.hmftools.esvee.common.saga.SagaMatcherFactory;
 import com.hartwig.hmftools.esvee.prep.types.CombinedStats;
 
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 public class PrepApplication
 {
@@ -72,11 +70,8 @@ public class PrepApplication
 
         writeDiscordantStats(mConfig, combinedStats.ReadStats.TotalReads, mWriter.writtenCount(), combinedStats.Discordants);
 
-        if(mConfig.UseCacheBam)
-        {
-            mSpanningReadCache.reset(); // clear data before candidate assignment
-            mSpanningReadCache.candidateBamWriter().assignCandidateReads(mWriter);
-        }
+        RemoteReadSlicer remoteReadSlicer = new RemoteReadSlicer(mConfig, mWriter, mSpanningReadCache.cachedReadGroups());
+        remoteReadSlicer.extractRemoteReads();
 
         if(mConfig.BamToolPath != null)
             System.gc(); // call to free up prep memory before the BAM tools sort & index routines are run

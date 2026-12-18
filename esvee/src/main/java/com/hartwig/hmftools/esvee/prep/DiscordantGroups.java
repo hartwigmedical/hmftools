@@ -240,7 +240,8 @@ public class DiscordantGroups
         discordantGroup.purgeReads(excludedReadIds);
 
         // ensure all read groups are kept, even if the remote reads may not be
-        discordantGroup.readGroups().forEach(x -> x.markHasRemoteJunctionReads());
+        // TODO: remove, no longer required to write discordant groups
+        // discordantGroup.readGroups().forEach(x -> x.markHasRemoteJunctionReads());
 
         List<DiscordantRemoteRegion> remoteRegions = discordantGroup.remoteRegions();
 

@@ -7,7 +7,6 @@ import static com.hartwig.hmftools.common.utils.file.FileDelimiters.TSV_DELIM;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.closeBufferedWriter;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.createBufferedWriter;
 import static com.hartwig.hmftools.esvee.assembly.AssemblyConfig.SV_LOGGER;
-import static com.hartwig.hmftools.esvee.common.FileCommon.FLD_SAGA_MATCH;
 import static com.hartwig.hmftools.esvee.common.WriteType.PREP_JUNCTION;
 import static com.hartwig.hmftools.esvee.common.WriteType.PREP_READ;
 import static com.hartwig.hmftools.esvee.prep.PrepConstants.BAM_RECORD_SAMPLE_ID_TAG;
@@ -29,7 +28,6 @@ import java.util.List;
 import java.util.StringJoiner;
 
 import com.hartwig.hmftools.common.bam.SupplementaryReadData;
-import com.hartwig.hmftools.esvee.common.saga.SagaLocationMatch;
 import com.hartwig.hmftools.esvee.prep.types.JunctionData;
 import com.hartwig.hmftools.esvee.prep.types.PrepRead;
 import com.hartwig.hmftools.esvee.prep.types.ReadFilterType;
@@ -87,9 +85,10 @@ public class ResultsWriter
                     if(read.written())
                         continue;
 
-                    writeReadData(
-                            read, readGroup.size(), readGroup.expectedReadCount(), readGroup.groupStatus(), readGroup.spansPartitions(),
-                            junctionPosStr);
+                    int expectedReads = readGroup.deriveReadInfo().size();
+                    boolean spansPartitions = !readGroup.isComplete();
+
+                    writeReadData(read, readGroup.size(), expectedReads, readGroup.groupStatus(), spansPartitions, junctionPosStr);
                 }
             }
 
@@ -101,9 +100,6 @@ public class ResultsWriter
 
     protected static boolean filterReadGroup(final ReadGroup readGroup)
     {
-        if(readGroup.conditionalOnRemoteReads() && !readGroup.hasRemoteJunctionReads())
-            return true;
-
         if(readGroup.groupStatus() == ReadGroupStatus.DUPLICATE)
             return true;
 

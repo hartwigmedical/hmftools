@@ -70,8 +70,6 @@ public class JunctionTracker
     private final DepthTracker mDepthTracker;
 
     private final Map<String, ReadGroup> mReadGroupMap; // keyed by readId
-    private final Set<String> mExpectedReadIds; // as indicated by another partition
-    private final List<ReadGroup> mExpectedReadGroups;
 
     private final DiscordantGroups mDiscordantGroupFinder;
 
@@ -109,8 +107,6 @@ public class JunctionTracker
         mDiscordantGroupFinder = new DiscordantGroups(mRegion, mFilterConfig.observedFragLengthMax(), mKnownHotspots);
 
         mReadGroupMap = Maps.newHashMap();
-        mExpectedReadIds = Sets.newHashSet();
-        mExpectedReadGroups = Lists.newArrayList();
         mRemoteCandidateReadGroups = Sets.newHashSet();
         mCandidateDiscordantGroups = Lists.newArrayList();
         mJunctions = Lists.newArrayList();
@@ -129,8 +125,6 @@ public class JunctionTracker
     public void clear()
     {
         mReadGroupMap.clear();
-        mExpectedReadIds.clear();
-        mExpectedReadGroups.clear();
         mRemoteCandidateReadGroups.clear();
         mCandidateDiscordantGroups.clear();
         mJunctions.clear();
@@ -155,26 +149,7 @@ public class JunctionTracker
             ReadGroup.addUniqueReadGroups(readIds, junctionGroups, junction.exactSupportGroups());
         }
 
-        // also gather expected remote reads and mark them as such
-        for(ReadGroup readGroup : mExpectedReadGroups)
-        {
-            if(readIds.contains(readGroup.id()))
-                continue;
-
-            readGroup.setGroupState(ReadGroupStatus.EXPECTED);
-            readGroup.reads().forEach(x -> x.setReadType(ReadType.EXPECTED));
-            junctionGroups.add(readGroup);
-        }
-
         return junctionGroups;
-    }
-
-    public List<ReadGroup> getRemoteCandidateReadGroups()
-    {
-        // gather groups with a read in another partition and not linked to a junction to then pass to the combined cache
-        return mRemoteCandidateReadGroups.stream()
-                .filter(x -> !mExpectedReadGroups.contains(x))
-                .filter(x -> x.noRegisteredJunctionPositions()).collect(Collectors.toList());
     }
 
     public int initialSupportingFrags() { return mInitialSupportingFrags; }
@@ -207,8 +182,6 @@ public class JunctionTracker
             }
         }
     }
-
-    public void setExpectedReads(final Set<String> expectedReads) { mExpectedReadIds.addAll(expectedReads); }
 
     public void assignFragments()
     {
@@ -244,13 +217,6 @@ public class JunctionTracker
         {
             if(readGroup.groupStatus() == ReadGroupStatus.DUPLICATE)
                 continue;
-
-            if(mExpectedReadIds.remove(readGroup.id()))
-            {
-                readGroup.markHasRemoteJunctionReads();
-                readGroup.setGroupState(ReadGroupStatus.EXPECTED);
-                mExpectedReadGroups.add(readGroup);
-            }
 
             // ignore any group with a short overlapping fragment, likely adapter
             if(!PrepConfig.ApplyLenientInsertSizeAndSuppAlignScoreFilters)
@@ -593,7 +559,7 @@ public class JunctionTracker
                 JunctionData junctionData = mJunctions.get(exactJuncIndex);
 
                 if(!junctionData.discordantGroup() && discJunction.discordantGroup() && !junctionData.hotspot()
-                        && junctionData.junctionGroups().size() < mFilterConfig.MinJunctionSupport)
+                && junctionData.junctionGroups().size() < mFilterConfig.MinJunctionSupport)
                 {
                     mJunctions.set(exactJuncIndex, discJunction);
                 }

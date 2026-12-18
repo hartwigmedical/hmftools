@@ -7,30 +7,21 @@ import static com.hartwig.hmftools.esvee.assembly.LineUtils.hasLineTail;
 import static com.hartwig.hmftools.esvee.common.WriteType.PREP_JUNCTION;
 import static com.hartwig.hmftools.esvee.prep.PrepConstants.BAM_RECORD_SAMPLE_ID_TAG;
 import static com.hartwig.hmftools.esvee.prep.PrepConstants.DEPTH_WINDOW_SIZE;
-import static com.hartwig.hmftools.esvee.prep.types.ReadGroupStatus.EXPECTED;
 
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
 import com.hartwig.hmftools.common.bam.BamSlicer;
 import com.hartwig.hmftools.common.perf.PerformanceCounter;
 import com.hartwig.hmftools.common.region.BaseRegion;
 import com.hartwig.hmftools.common.region.ChrBaseRegion;
-import com.hartwig.hmftools.esvee.common.saga.SagaLocationMatcher;
-import com.hartwig.hmftools.esvee.common.saga.SagaMatcherFactory;
 import com.hartwig.hmftools.esvee.prep.types.CombinedStats;
 import com.hartwig.hmftools.esvee.prep.types.PartitionStats;
 import com.hartwig.hmftools.esvee.prep.types.PrepRead;
 import com.hartwig.hmftools.esvee.prep.types.ReadFilterType;
 import com.hartwig.hmftools.esvee.prep.types.ReadGroup;
-import com.hartwig.hmftools.esvee.prep.types.ReadGroupStatus;
 import com.hartwig.hmftools.esvee.prep.types.ReadType;
-
-import org.jetbrains.annotations.Nullable;
 
 import htsjdk.samtools.SAMRecord;
 import htsjdk.samtools.SamReader;
@@ -114,9 +105,6 @@ public class PartitionSlicer
         perfCounterStop(PerfCounters.Slice);
 
         perfCounterStart(PerfCounters.Junctions);
-
-        Set<String> expectedJunctionReadIds = mSpanningReadCache.getExpectedReadIds(mRegion);
-        mJunctionTracker.setExpectedReads(expectedJunctionReadIds);
 
         mJunctionTracker.assignFragments();
 
@@ -217,33 +205,25 @@ public class PartitionSlicer
 
     private void writeData()
     {
-        boolean captureCompleteGroups = mConfig.writeReads();
         List<ReadGroup> junctionGroups = mJunctionTracker.formUniqueAssignedGroups();
 
-        if(captureCompleteGroups)
+        int juncGroupCount = junctionGroups.size();
+
+        List<ReadGroup> incompleteGroups = junctionGroups.stream().filter(x -> !x.isComplete()).collect(Collectors.toList());
+        int incompleteGroupCount = incompleteGroups.size();
+
+        int junctionFragments = (int) junctionGroups.stream().filter(x -> x.hasReadType(ReadType.JUNCTION)).count();
+        int supportFragments = juncGroupCount - junctionFragments;
+
+        SV_LOGGER.debug("region({}) readGroups({} incomplete={}) fragments(junc={} support={})",
+                mRegion, juncGroupCount, incompleteGroupCount, junctionFragments, supportFragments);
+
+        mStats.SpanningGroups += incompleteGroupCount;
+        mStats.LocalCompleteGroups += juncGroupCount - incompleteGroupCount;
+
+        if(mConfig.writeReads())
         {
-            // read groups that span chromosomes or partitions need to be completed, so gather up their state to enable this
-            Map<String, ReadGroup> spanningGroupsMap = Maps.newHashMap();
-
-            junctionGroups.forEach(x -> assignReadGroup(x, spanningGroupsMap));
-
-            // inform the cache of incomplete groups with a possible remote junction or support read to avoid reslicing for these later
-            List<ReadGroup> remoteCandidateGroups = mJunctionTracker.getRemoteCandidateReadGroups();
-            remoteCandidateGroups.forEach(x -> assignReadGroup(x, spanningGroupsMap));
-
-            int remoteCandidateCount = remoteCandidateGroups.size();
-            int spanningGroupCount = spanningGroupsMap.size();
-            int totalGroupCount = junctionGroups.size() + remoteCandidateCount;
-            int expectedGroupCount = (int)junctionGroups.stream().filter(x -> x.groupStatus() == EXPECTED).count();
-
-            mSpanningReadCache.processSpanningReadGroups(mRegion, spanningGroupsMap);
-
-            if(totalGroupCount == 0)
-                return;
-
-            SV_LOGGER.debug("region({}) readGroups({} spanning={} candidate={}) expected({})",
-                    mRegion, totalGroupCount, spanningGroupCount, remoteCandidateCount, expectedGroupCount);
-
+            mSpanningReadCache.processSpanningReadGroups(incompleteGroups);
             mWriter.writeReadGroups(junctionGroups);
         }
 
@@ -253,32 +233,9 @@ public class PartitionSlicer
         }
 
         mStats.JunctionCount += mJunctionTracker.junctions().size();
-        int junctionFragments = (int) junctionGroups.stream().filter(x -> x.hasReadType(ReadType.JUNCTION)).count();
         mStats.JunctionFragmentCount += junctionFragments;
-        mStats.SupportingFragmentCount += junctionGroups.size() - junctionFragments;
+        mStats.SupportingFragmentCount += supportFragments;
         mStats.InitialSupportingFragmentCount += mJunctionTracker.initialSupportingFrags();
-    }
-
-    private void assignReadGroup(final ReadGroup readGroup, final Map<String, ReadGroup> partialGroupsMap)
-    {
-        readGroup.setPartitionCount(mRegion, mConfig.PartitionSize);
-
-        if(readGroup.spansPartitions() && readGroup.groupStatus() != EXPECTED)
-        {
-            ++mStats.SpanningGroups;
-
-            readGroup.setGroupState();
-            partialGroupsMap.put(readGroup.id(), readGroup);
-        }
-        else
-        {
-            readGroup.setGroupState();
-
-            if(readGroup.isComplete())
-                ++mStats.LocalCompleteGroups;
-            else
-                ++mStats.LocalIncompleteGroups;
-        }
     }
 
     private void perfCounterStart(final PerfCounters pc)

@@ -192,8 +192,8 @@ public class CandidateBamWriter
                     PrepRead read = PrepRead.from(record);
                     read.setReadType(ReadType.CANDIDATE_SUPPORT);
                     ReadGroup readGroup = new ReadGroup(read);
-                    readGroup.markHasRemoteJunctionReads();
-                    readGroup.setGroupState(ReadGroupStatus.EXPECTED);
+                    // readGroup.markHasRemoteJunctionReads();
+                    // readGroup.setGroupState(ReadGroupStatus.EXPECTED);
                     readGroups.add(readGroup);
 
                     if(readGroups.size() >= READ_GROUP_FLUSH)

@@ -7,7 +7,6 @@ public enum ReadType
     SUPPORT,
     EXACT_SUPPORT,
     JUNCTION,
-    EXPECTED,
     RECOVERED;
 
     public static int rank(final ReadType type)
