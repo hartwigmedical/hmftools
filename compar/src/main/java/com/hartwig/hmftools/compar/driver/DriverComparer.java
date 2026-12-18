@@ -9,7 +9,7 @@ import static com.hartwig.hmftools.compar.common.CommonUtils.determineComparison
 import static com.hartwig.hmftools.compar.FieldCheckCache.getOrMakeFieldCheck;
 import static com.hartwig.hmftools.compar.common.ComparConstants.COPY_NUMBER_ABS_THRESHOLD;
 import static com.hartwig.hmftools.compar.common.ComparConstants.COPY_NUMBER_PERC_THRESHOLD;
-import static com.hartwig.hmftools.compar.common.MismatchType.NEW_ONLY;
+import static com.hartwig.hmftools.compar.common.ExpectedCache.FLD_STATUS;
 import static com.hartwig.hmftools.compar.common.SourceType.NEW;
 import static com.hartwig.hmftools.compar.common.SourceType.OLD;
 
@@ -22,7 +22,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
@@ -37,7 +36,6 @@ import com.hartwig.hmftools.common.purple.PurplePurity;
 import com.hartwig.hmftools.common.purple.ReportedStatus;
 import com.hartwig.hmftools.compar.common.CategoryType;
 import com.hartwig.hmftools.compar.common.CommonUtils;
-import com.hartwig.hmftools.compar.common.ExpectedCache;
 import com.hartwig.hmftools.compar.common.ExpectedValue;
 import com.hartwig.hmftools.compar.ComparConfig;
 import com.hartwig.hmftools.compar.ComparableItem;
@@ -124,22 +122,19 @@ public class DriverComparer extends ItemComparer
         // load data ahead of the standard calls for cross-driver comparisons
         for(SourceData sourceData : mConfig.Sources)
         {
-            if(sourceData.PipelinePaths == null)
-                continue;
+            if(sourceData.PipelinePaths != null)
+            {
+                String sourceSampleId = mConfig.sourceSampleId(sourceData.Type, sampleId);
 
-            String sourceSampleId = mConfig.sourceSampleId(sourceData.Type, sampleId);
-
-            String sourceReferenceId = mConfig.sourceReferenceId(sourceData.Type, sampleId);
-            PipelineSourcePaths sampleFileSources = PipelineSourcePaths.sampleInstance(sourceData.PipelinePaths, sourceSampleId, sourceReferenceId);
-            loadData(sourceSampleId, sampleFileSources, sourceData.Type);
+                String sourceReferenceId = mConfig.sourceReferenceId(sourceData.Type, sampleId);
+                PipelineSourcePaths sampleFileSources = PipelineSourcePaths.sampleInstance(
+                        sourceData.PipelinePaths, sourceSampleId, sourceReferenceId);
+                loadData(sourceSampleId, sampleFileSources, sourceData.Type);
+            }
         }
 
         boolean valid = CommonUtils.processSample(this, mConfig, sampleId, mismatches);
-
-        SourceData oldSource = mConfig.getSourceData(OLD);
-
-        if(oldSource != null && oldSource.Expected != null)
-            dropUnlistedDrivers(mismatches, expectedDrivers(oldSource.Expected, sampleId));
+        CommonUtils.dropUnlistedItems(this, sampleId, mismatches);
 
         mGeneCopyNumbers.clear();
         mPurities.clear();
@@ -260,29 +255,17 @@ public class DriverComparer extends ItemComparer
 
         for(List<ExpectedValue> expectedValues : valuesByKey.values())
         {
-            ExpectedDriverData driver = ExpectedDriverData.fromKey(expectedValues.get(0).Key);
+            String key = expectedValues.get(0).Key;
+
+            if(expectedValues.stream().anyMatch(x -> !x.FieldName.equals(FLD_STATUS)))
+                throw new IllegalArgumentException("expected driver(" + key + ") has field values, but only its presence is compared");
+
+            ExpectedDriverData driver = ExpectedDriverData.fromKey(key);
             driver.setRemark(ExpectedValue.remark(expectedValues));
             items.add(driver);
         }
 
         return items;
-    }
-
-    // expected findings cover only the drivers their rows name, present or absent, so other pipeline drivers are not compared
-    static List<ExpectedDriverData> expectedDrivers(final ExpectedCache expected, final String sampleId)
-    {
-        return Stream.concat(
-                        expected.sampleExpectedEntries(sampleId, DRIVER).stream(),
-                        expected.sampleAbsentEntries(sampleId, DRIVER).stream())
-                .map(x -> x.Key)
-                .distinct()
-                .map(ExpectedDriverData::fromKey)
-                .collect(Collectors.toList());
-    }
-
-    static void dropUnlistedDrivers(final List<Mismatch> mismatches, final List<ExpectedDriverData> expectedDrivers)
-    {
-        mismatches.removeIf(x -> x.Type == NEW_ONLY && expectedDrivers.stream().noneMatch(y -> y.matches(x.NewItem)));
     }
 
     @Override

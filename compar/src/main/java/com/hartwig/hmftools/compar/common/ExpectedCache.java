@@ -203,7 +203,7 @@ public class ExpectedCache
             throw new IllegalArgumentException("Status must be Present, Absent or blank");
 
         if(requireAbsent && categoryType != SOMATIC_VARIANT && categoryType != RNA_FUSION && categoryType != VIRUS
-        && categoryType != DRIVER)
+                && categoryType != DRIVER)
         {
             throw new IllegalArgumentException("Absent is only supported for SOMATIC_VARIANT, RNA_FUSION, VIRUS and DRIVER");
         }

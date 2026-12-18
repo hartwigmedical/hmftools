@@ -4,6 +4,7 @@ import static com.hartwig.hmftools.common.utils.file.FileDelimiters.TSV_DELIM;
 import static com.hartwig.hmftools.compar.common.CategoryType.PEACH;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
@@ -24,6 +25,7 @@ import com.hartwig.hmftools.compar.common.Mismatch;
 import com.hartwig.hmftools.compar.common.MismatchType;
 import com.hartwig.hmftools.compar.common.SourceData;
 import com.hartwig.hmftools.compar.common.SourceType;
+import com.hartwig.hmftools.compar.common.field.FieldInfo;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -89,8 +91,9 @@ public class PeachComparerTest
         config.Sources.set(0, SourceData.fromExpectedSource(SourceType.OLD, new ExpectedCache(), null));
         PeachComparer comparer = new PeachComparer(config, Collections.emptyMap());
 
-        List<ComparableItem> expectedItems = comparer.loadFromExpected(Map.of("DPYD *1", List.of(
-                new ExpectedValue("DPYD *1", "AlleleCount", "2", false))));
+        List<ComparableItem> expectedItems = comparer.loadFromExpected(Map.of(
+                "DPYD *1", List.of(
+                        new ExpectedValue("DPYD *1", "AlleleCount", "2", false))));
 
         List<ComparableItem> newItems = Lists.newArrayList(
                 TestPeachDataBuilder.BUILDER.create(b ->
@@ -111,5 +114,23 @@ public class PeachComparerTest
         comparer.compareItems(mismatches, MatchLevel.REPORTABLE, true, false, expectedItems, newItems);
 
         assertEquals(2, mismatches.size());
+    }
+
+    @Test
+    public void invalidExpectedKeysAreRejected()
+    {
+        List<FieldInfo> fields = new PeachComparer(new ComparConfig(), Collections.emptyMap()).fieldsList();
+
+        for(String key : List.of("DPYD", "DPYD  *2A", "DPYD *2A "))
+        {
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> PeachData.fromExpected(List.of(new ExpectedValue(key, "AlleleCount", "2", false)), fields));
+        }
+
+        PeachData unresolved = PeachData.fromExpected(
+                List.of(new ExpectedValue("DPYD Unresolved Haplotype", "AlleleCount", "2", false)), fields);
+
+        assertEquals("DPYD Unresolved Haplotype", unresolved.key());
     }
 }

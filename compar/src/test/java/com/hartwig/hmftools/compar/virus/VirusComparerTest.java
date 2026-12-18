@@ -112,7 +112,8 @@ public class VirusComparerTest
         Files.write(
                 expectedFile.toPath(), List.of(
                         String.join(TSV_DELIM, "SampleId", "Category", "Key", "Status", "VirusName", "Remark"),
-                        String.join(TSV_DELIM, SAMPLE_ID, "VIRUS", "Human papillomavirus", "Present", "Human papillomavirus type 16", "PCR"),
+                        String.join(
+                                TSV_DELIM, SAMPLE_ID, "VIRUS", "Human papillomavirus", "Present", "Human papillomavirus type 16", "PCR"),
                         String.join(TSV_DELIM, SAMPLE_ID, "VIRUS", "Merkel cell polyomavirus", "Present", "N/A", ""),
                         String.join(TSV_DELIM, SAMPLE_ID, "VIRUS", "Human gammaherpesvirus 4", "Absent", "N/A", "EBER ISH negative"),
                         String.join(TSV_DELIM, SAMPLE_ID, "VIRUS", "Hepatitis B virus", "Absent", "N/A", "")));
@@ -129,9 +130,19 @@ public class VirusComparerTest
         List<ComparableItem> expectedItems = comparer.loadFromExpected(expectedValuesByKey);
 
         List<ComparableItem> newItems = Lists.newArrayList(
-                viridianCall("Human papillomavirus type 16", "Human papillomavirus", VirusType.HPV, comparer),
-                viridianCall("Epstein-Barr virus", "Human gammaherpesvirus 4", VirusType.EBV, comparer),
-                viridianCall("Human herpesvirus 8", "Human gammaherpesvirus 8", VirusType.HHV8, comparer));
+                TestVirusDataBuilder.BUILDER.create(),
+                TestVirusDataBuilder.BUILDER.create(b ->
+                {
+                    b.virusName = "Epstein-Barr virus";
+                    b.virusGroup = "Human gammaherpesvirus 4";
+                    b.reportingType = VirusType.EBV;
+                }),
+                TestVirusDataBuilder.BUILDER.create(b ->
+                {
+                    b.virusName = "Human herpesvirus 8";
+                    b.virusGroup = "Human gammaherpesvirus 8";
+                    b.reportingType = VirusType.HHV8;
+                }));
 
         List<Mismatch> mismatches = Lists.newArrayList();
         comparer.compareItems(mismatches, MatchLevel.REPORTABLE, true, true, expectedItems, newItems);
@@ -140,20 +151,13 @@ public class VirusComparerTest
         Map<String, MismatchType> typesByKey = mismatches.stream()
                 .collect(Collectors.toMap(x -> x.nonNullItem().key(), x -> x.Type));
 
-        assertEquals(Map.of(
-                "Human papillomavirus", MismatchType.FULL_MATCH,
-                "Merkel cell polyomavirus", MismatchType.OLD_ONLY,
-                "Human gammaherpesvirus 4", MismatchType.ABSENT_FOUND,
-                "Human gammaherpesvirus 8", MismatchType.NEW_ONLY,
-                "Hepatitis B virus", MismatchType.ABSENT_CONFIRMED), typesByKey);
-    }
-
-    private static ComparableItem viridianCall(
-            final String virusName, final String virusGroup, final VirusType virusType, final VirusComparer comparer)
-    {
-        return VirusData.fromViridian(new VirusReport(
-                virusName, virusGroup, ReportQcStatus.NO_ABNORMALITIES, virusType, 2, 0.9, 20, 2.0, ClonalityStatus.CLONAL, true),
-                comparer.fieldsList());
+        assertEquals(
+                Map.of(
+                        "Human papillomavirus", MismatchType.FULL_MATCH,
+                        "Merkel cell polyomavirus", MismatchType.OLD_ONLY,
+                        "Human gammaherpesvirus 4", MismatchType.ABSENT_FOUND,
+                        "Human gammaherpesvirus 8", MismatchType.NEW_ONLY,
+                        "Hepatitis B virus", MismatchType.ABSENT_CONFIRMED), typesByKey);
     }
 
     @Test(expected = IllegalArgumentException.class)

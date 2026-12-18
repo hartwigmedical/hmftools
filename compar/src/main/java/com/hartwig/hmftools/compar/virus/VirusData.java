@@ -61,7 +61,6 @@ public class VirusData extends ComparableItem
         return data;
     }
 
-    // expected rows count as reported, and only the fields they give are compared
     static VirusData fromExpected(final List<ExpectedValue> expectedValues, final List<FieldInfo> fields)
     {
         VirusData data = new VirusData(expectedValues.get(0).Key, true);

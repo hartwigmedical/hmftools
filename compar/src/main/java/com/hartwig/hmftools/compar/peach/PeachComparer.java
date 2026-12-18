@@ -107,11 +107,10 @@ public class PeachComparer extends ItemComparer
 
         if(includesExpected)
         {
-            // expected findings cover only the genes they list for a sample, so other genes' haplotypes are not compared
-            Set<String> expectedGenes = oldItems.stream().map(x -> ((PeachData)x).Genotype.gene()).collect(Collectors.toSet());
+            Set<String> expectedGenes = oldItems.stream().map(x -> ((PeachData) x).Genotype.gene()).collect(Collectors.toSet());
 
             comparedNewItems = newItems.stream()
-                    .filter(x -> expectedGenes.contains(((PeachData)x).Genotype.gene()))
+                    .filter(x -> expectedGenes.contains(((PeachData) x).Genotype.gene()))
                     .collect(Collectors.toList());
         }
 

@@ -32,8 +32,12 @@ public class PeachData extends ComparableItem
 
     public static PeachData fromExpected(final List<ExpectedValue> expectedValues, final List<FieldInfo> fields)
     {
-        // the key is the gene and the haplotype separated by a space, as PeachData's key
-        String[] keyParts = expectedValues.get(0).Key.split(" ", 2);
+        String key = expectedValues.get(0).Key;
+        String[] keyParts = key.split(" ", 2);
+
+        if(keyParts.length != 2 || keyParts[0].isEmpty() || keyParts[1].isEmpty() || !keyParts[1].equals(keyParts[1].trim()))
+            throw new IllegalArgumentException("expected PEACH key(" + key + ") is not Gene Haplotype");
+
         int alleleCount = 0;
         String function = "";
         String linkedDrugs = "";
@@ -53,7 +57,7 @@ public class PeachData extends ComparableItem
 
         PeachGenotype genotype = ImmutablePeachGenotype.builder()
                 .gene(keyParts[0])
-                .allele(keyParts.length == 2 ? keyParts[1] : "")
+                .allele(keyParts[1])
                 .alleleCount(alleleCount)
                 .function(function)
                 .linkedDrugs(linkedDrugs)

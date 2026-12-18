@@ -61,9 +61,9 @@ public class CopyNumberComparerTest
         List<ComparableItem> expectedItems = comparer.loadFromExpected(expectedValuesByKey);
 
         List<ComparableItem> newItems = Lists.newArrayList(
-                segment("chr1", 1, 248000000, 2),
-                segment("chr9", 1, 138000000, 3.1),
-                segment("chr13", 1, 114000000, 2));
+                segment("chr1", 248000000, 2),
+                segment("chr9", 138000000, 3.1),
+                segment("chr13", 114000000, 2));
 
         List<Mismatch> mismatches = Lists.newArrayList();
         comparer.compareItems(mismatches, MatchLevel.REPORTABLE, true, true, expectedItems, newItems);
@@ -71,19 +71,20 @@ public class CopyNumberComparerTest
         Map<String, MismatchType> typesByKey = mismatches.stream()
                 .collect(Collectors.toMap(x -> x.nonNullItem().key(), x -> x.Type));
 
-        assertEquals(Map.of(
-                "chr9:44000000", MismatchType.FULL_MATCH,
-                "chr9:5050000", MismatchType.FULL_MATCH,
-                "chr13:20000000", MismatchType.VALUE,
-                "chr16:40000000", MismatchType.OLD_ONLY), typesByKey);
+        assertEquals(
+                Map.of(
+                        "chr9:44000000", MismatchType.FULL_MATCH,
+                        "chr9:5050000", MismatchType.FULL_MATCH,
+                        "chr13:20000000", MismatchType.VALUE,
+                        "chr16:40000000", MismatchType.OLD_ONLY), typesByKey);
     }
 
-    private static ComparableItem segment(final String chromosome, int start, int end, double copyNumber)
+    private static ComparableItem segment(final String chromosome, final int end, final double copyNumber)
     {
         return TestCopyNumberDataBuilder.BUILDER.create(b ->
         {
             b.chromosome = chromosome;
-            b.positionStart = start;
+            b.positionStart = 1;
             b.positionEnd = end;
             b.copyNumber = copyNumber;
         });

@@ -173,6 +173,21 @@ public class CommonUtils
         }
     }
 
+    public static void dropUnlistedItems(final ItemComparer comparer, final String sampleId, final List<Mismatch> mismatches)
+    {
+        ExpectedCache expected = comparer.config().getSourceData(SourceType.OLD).Expected;
+
+        if(expected == null)
+            return;
+
+        List<ExpectedValue> listedValues = Lists.newArrayList(expected.sampleExpectedEntries(sampleId, comparer.category()));
+        listedValues.addAll(expected.sampleAbsentEntries(sampleId, comparer.category()));
+
+        List<ComparableItem> listedItems = comparer.loadFromExpected(listedValues.stream().collect(Collectors.groupingBy(x -> x.Key)));
+
+        mismatches.removeIf(x -> x.Type == NEW_ONLY && listedItems.stream().noneMatch(y -> y.matches(x.NewItem)));
+    }
+
     public static void compareItems(
             final ItemComparer comparer, final List<Mismatch> mismatches, final MatchLevel matchLevel, final boolean includeMatches,
             final boolean includesExpected, final List<ComparableItem> oldItems, final List<ComparableItem> newItems)

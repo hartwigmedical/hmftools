@@ -2,6 +2,7 @@ package com.hartwig.hmftools.compar.driver;
 
 import static com.hartwig.hmftools.common.utils.file.FileDelimiters.TSV_DELIM;
 import static com.hartwig.hmftools.compar.common.CategoryType.DRIVER;
+import static com.hartwig.hmftools.compar.common.ExpectedCache.FLD_STATUS;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -71,16 +72,17 @@ public class DriverComparerTest
         List<Mismatch> mismatches = Lists.newArrayList();
         comparer.compareItems(mismatches, MatchLevel.REPORTABLE, true, true, expectedItems, newItems);
         CommonUtils.compareAbsentEntries(comparer, SAMPLE_ID, mismatches);
-        DriverComparer.dropUnlistedDrivers(mismatches, DriverComparer.expectedDrivers(expectedCache, SAMPLE_ID));
+        CommonUtils.dropUnlistedItems(comparer, SAMPLE_ID, mismatches);
 
         Map<String, MismatchType> typesByKey = mismatches.stream()
                 .collect(Collectors.toMap(x -> x.nonNullItem().key(), x -> x.Type));
 
-        assertEquals(Map.of(
-                "HOM_DISRUPTION_TP53", MismatchType.FULL_MATCH,
-                "HOM_DISRUPTION_PTEN", MismatchType.OLD_ONLY,
-                "HOM_DISRUPTION_RB1", MismatchType.ABSENT_FOUND,
-                "HOM_DISRUPTION_CDKN2A", MismatchType.ABSENT_CONFIRMED), typesByKey);
+        assertEquals(
+                Map.of(
+                        "HOM_DISRUPTION_TP53", MismatchType.FULL_MATCH,
+                        "HOM_DISRUPTION_PTEN", MismatchType.OLD_ONLY,
+                        "HOM_DISRUPTION_RB1", MismatchType.ABSENT_FOUND,
+                        "HOM_DISRUPTION_CDKN2A", MismatchType.ABSENT_CONFIRMED), typesByKey);
     }
 
     @Test
@@ -100,6 +102,21 @@ public class DriverComparerTest
         assertEquals("CDKN2A", ExpectedDriverData.fromKey("DEL_CDKN2A").geneName());
         assertThrows(IllegalArgumentException.class, () -> ExpectedDriverData.fromKey("TP53"));
         assertThrows(IllegalArgumentException.class, () -> ExpectedDriverData.fromKey("HOM_DISRUPTION_"));
+    }
+
+    @Test
+    public void expectedDriverRowsWithFieldValuesAreRejected()
+    {
+        DriverComparer comparer = new DriverComparer(new ComparConfig(), Collections.emptyMap());
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> comparer.loadFromExpected(Map.of("AMP_ERBB2", List.of(new ExpectedValue("AMP_ERBB2", "Likelihood", "1", false)))));
+
+        List<ComparableItem> items = comparer.loadFromExpected(
+                Map.of("AMP_ERBB2", List.of(new ExpectedValue("AMP_ERBB2", FLD_STATUS, "", false))));
+
+        assertEquals(1, items.size());
     }
 
     private static DriverData pipelineDriver(final String gene, final DriverType driverType)

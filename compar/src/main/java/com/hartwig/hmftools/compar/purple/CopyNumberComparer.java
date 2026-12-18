@@ -58,11 +58,10 @@ public class CopyNumberComparer extends ItemComparer
     @Override
     public CategoryType category() { return COPY_NUMBER; }
 
-    // segments are never reported, but expected copy numbers name the positions to compare, at either match level
     @Override
     public boolean hasReportable()
     {
-        return mConfig != null && mConfig.getSourceData(OLD) != null && mConfig.isExpectedSourced(OLD);
+        return mConfig.isExpectedSourced(OLD);
     }
 
     @Override
@@ -112,22 +111,21 @@ public class CopyNumberComparer extends ItemComparer
             final List<Mismatch> mismatches, final MatchLevel matchLevel, final boolean includeMatches,
             final boolean includesExpected, final List<ComparableItem> oldItems, final List<ComparableItem> newItems)
     {
-        if(!includesExpected)
+        if(includesExpected)
         {
-            super.compareItems(mismatches, matchLevel, includeMatches, includesExpected, oldItems, newItems);
-            return;
+            List<ComparableItem> coveringItems = Lists.newArrayList();
+
+            for(ComparableItem expectedItem : oldItems)
+            {
+                newItems.stream().filter(expectedItem::matches).findFirst().ifPresent(coveringItems::add);
+            }
+
+            super.compareItems(mismatches, MatchLevel.DETAILED, includeMatches, true, oldItems, coveringItems);
         }
-
-        // each expected position is compared with the segment covering it, once per position, and no other segment is compared;
-        // segments are never reported, so they are compared as at DETAILED, where a passing segment counts as called
-        List<ComparableItem> coveringItems = Lists.newArrayList();
-
-        for(ComparableItem expectedItem : oldItems)
+        else
         {
-            newItems.stream().filter(expectedItem::matches).findFirst().ifPresent(coveringItems::add);
+            super.compareItems(mismatches, matchLevel, includeMatches, false, oldItems, newItems);
         }
-
-        super.compareItems(mismatches, MatchLevel.DETAILED, includeMatches, includesExpected, oldItems, coveringItems);
     }
 
     private CopyNumberData createCopyNumberData(final PurpleCopyNumber copyNumber)

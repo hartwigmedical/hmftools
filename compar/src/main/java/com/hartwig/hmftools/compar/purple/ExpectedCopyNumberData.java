@@ -10,8 +10,6 @@ import com.hartwig.hmftools.compar.common.CategoryType;
 import com.hartwig.hmftools.compar.common.ExpectedValue;
 import com.hartwig.hmftools.compar.common.field.FieldInfo;
 
-// a copy number from expected findings at a position, such as a FISH probe's locus, compared with the pipeline segment
-// covering that position
 public class ExpectedCopyNumberData extends ComparableItem
 {
     private final String mKey;
@@ -40,7 +38,7 @@ public class ExpectedCopyNumberData extends ComparableItem
             String field = expectedValue.FieldName;
 
             if(field.equals(CopyNumberComparer.Fields.CopyNumber.toString())
-            || field.equals(CopyNumberComparer.Fields.MajorAlleleCopyNumber.toString()))
+                    || field.equals(CopyNumberComparer.Fields.MajorAlleleCopyNumber.toString()))
             {
                 copyNumber.addDoubleValue(field, Double.parseDouble(expectedValue.Value), fields);
             }

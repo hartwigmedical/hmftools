@@ -200,7 +200,8 @@ Use `N/A` in a field column for a value that should not be compared.
 #### Absent rows
 An `Absent` row means the run must not find that item. Its field values are not compared.
 
-- Only SOMATIC_VARIANT, RNA_FUSION, VIRUS and DRIVER take `Absent` rows, and the key can't have coordinates. Breaking either rule stops the run.
+- Only SOMATIC_VARIANT, RNA_FUSION, VIRUS and DRIVER take `Absent` rows, and the key can't have coordinates. Breaking either rule
+  stops the run.
 - A SOMATIC_VARIANT gene key, e.g. `KRAS`, matches every pipeline row in that gene. Any other key matches what a `Present` row with
   that key would.
 - Only pipeline rows that no `Present` row matches are checked: reported rows at REPORTABLE, passing rows at DETAILED.

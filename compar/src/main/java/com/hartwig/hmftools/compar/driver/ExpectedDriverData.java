@@ -2,8 +2,6 @@ package com.hartwig.hmftools.compar.driver;
 
 import static com.hartwig.hmftools.compar.common.CategoryType.DRIVER;
 
-import java.util.Arrays;
-import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.Set;
 
@@ -11,8 +9,6 @@ import com.hartwig.hmftools.common.driver.DriverType;
 import com.hartwig.hmftools.compar.ComparableItem;
 import com.hartwig.hmftools.compar.common.CategoryType;
 
-// a driver from expected findings, keyed DriverType_Gene as Compar writes driver keys, where HOM_DISRUPTION stands for
-// either homozygous disruption type, since orthogonal methods such as IHC cannot tell a deletion from a duplication
 public class ExpectedDriverData extends ComparableItem
 {
     public static final String HOM_DISRUPTION = "HOM_DISRUPTION";
@@ -37,12 +33,15 @@ public class ExpectedDriverData extends ComparableItem
                     EnumSet.of(DriverType.HOM_DEL_DISRUPTION, DriverType.HOM_DUP_DISRUPTION));
         }
 
-        DriverType driverType = Arrays.stream(DriverType.values())
-                .filter(x -> key.startsWith(x + "_") && key.length() > x.toString().length() + 1)
-                .max(Comparator.comparingInt(x -> x.toString().length()))
-                .orElseThrow(() -> new IllegalArgumentException("expected driver key(" + key + ") is not DriverType_Gene"));
+        for(DriverType driverType : DriverType.values())
+        {
+            String prefix = driverType + "_";
 
-        return new ExpectedDriverData(key, key.substring(driverType.toString().length() + 1), EnumSet.of(driverType));
+            if(key.startsWith(prefix) && key.length() > prefix.length())
+                return new ExpectedDriverData(key, key.substring(prefix.length()), EnumSet.of(driverType));
+        }
+
+        throw new IllegalArgumentException("expected driver key(" + key + ") is not DriverType_Gene");
     }
 
     @Override
