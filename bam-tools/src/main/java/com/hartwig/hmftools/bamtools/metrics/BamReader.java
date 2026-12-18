@@ -121,7 +121,10 @@ public class BamReader
         mPerfCounter.start(mConfig.PerfDebug ? mRegion.toString() : null);
         mBamSlicer.slice(mSamReader, mRegion, this::processSamRecord);
         mPerfCounter.stop();
-        BT_LOGGER.debug("completed region({}) time({})", mRegion, String.format("%.3f", mPerfCounter.getLastTime()));
+
+        mPartitionStats.ProcessTime = mPerfCounter.getLastTime();
+
+        // BT_LOGGER.debug("completed region({})", mRegion);
 
         postSliceProcess();
     }
