@@ -36,7 +36,7 @@ final class CramRefGenomeSource implements CRAMReferenceSource, AutoCloseable
         return getReferenceBasesByRegion(sequenceRecord, 0, sequenceRecord.getSequenceLength());
     }
 
-    // Not an override on htsjdk 2.x, whose interface lacks this method. htsjdk 4.x calls it.
+    @Override
     public byte[] getReferenceBasesByRegion(SAMSequenceRecord sequenceRecord, int zeroBasedStart, int requestedRegionLength)
     {
         if(zeroBasedStart < 0 || zeroBasedStart >= sequenceRecord.getSequenceLength())

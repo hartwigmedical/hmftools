@@ -7,7 +7,6 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.function.BiFunction;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -41,9 +40,7 @@ final class CramContainerReader implements AutoCloseable
     private final ValidationStringency mValidationStringency;
     private final CompressorCache mCompressorCache = new CompressorCache();
 
-    CramContainerReader(
-            File cramFile, CRAMReferenceSource referenceSource, ValidationStringency validationStringency,
-            BiFunction<CRAMReferenceSource, SAMFileHeader, CRAMReferenceRegion> refGenomeRegionFactory)
+    CramContainerReader(File cramFile, CRAMReferenceSource referenceSource, ValidationStringency validationStringency)
     {
         try
         {
@@ -55,7 +52,7 @@ final class CramContainerReader implements AutoCloseable
         }
         mVersion = CramIO.readCramHeader(mStream).getCRAMVersion();
         mHeader = Container.readSAMFileHeaderContainer(mVersion, mStream, cramFile.getPath());
-        mReferenceRegion = refGenomeRegionFactory.apply(referenceSource, mHeader);
+        mReferenceRegion = new CRAMReferenceRegion(referenceSource, mHeader.getSequenceDictionary());
         mValidationStringency = validationStringency;
     }
 

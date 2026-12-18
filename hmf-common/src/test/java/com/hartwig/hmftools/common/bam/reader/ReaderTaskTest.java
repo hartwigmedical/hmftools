@@ -31,11 +31,8 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-import htsjdk.samtools.SAMFileHeader;
 import htsjdk.samtools.SAMRecord;
 import htsjdk.samtools.ValidationStringency;
-import htsjdk.samtools.cram.build.CRAMReferenceRegion;
-import htsjdk.samtools.cram.ref.CRAMReferenceSource;
 import htsjdk.samtools.cram.structure.DataSeries;
 
 public class ReaderTaskTest
@@ -53,12 +50,6 @@ public class ReaderTaskTest
             unmappedRead("U", false, reversed(refBases(1))));
 
     private final List<ChrBaseRegion> mWholeContig1 = List.of(new ChrBaseRegion("1", 1, REF_LENGTH));
-
-    // the ref genome region constructor differs between htsjdk versions, so a test on another version overrides this
-    protected CRAMReferenceRegion createRefGenomeRegion(CRAMReferenceSource referenceSource, SAMFileHeader header)
-    {
-        return new CRAMReferenceRegion(referenceSource, header);
-    }
 
     @Test
     public void testReadCram()
@@ -189,7 +180,7 @@ public class ReaderTaskTest
         Supplier<RecordingProcessor> createProcessor = () -> new RecordingProcessor(createFilter.get());
         ReaderRequest request = new ReaderRequest(regions, true, includeBaseQuals, createProcessor::get);
         try(ParallelBamReader reader = new ParallelBamReader(
-                bamFile, writeReference(mTempFolder.getRoot()), ValidationStringency.STRICT, this::createRefGenomeRegion))
+                bamFile, writeReference(mTempFolder.getRoot()), ValidationStringency.STRICT))
         {
             List<TaskResult> results = new ArrayList<>();
             for(ReaderTask task : reader.createTasks(request))

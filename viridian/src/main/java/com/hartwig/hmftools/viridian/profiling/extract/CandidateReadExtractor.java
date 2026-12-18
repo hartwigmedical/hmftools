@@ -22,7 +22,6 @@ import org.apache.logging.log4j.Logger;
 import htsjdk.samtools.SAMFileHeader;
 import htsjdk.samtools.SAMRecord;
 import htsjdk.samtools.ValidationStringency;
-import htsjdk.samtools.cram.build.CRAMReferenceRegion;
 
 // Extracts potentially viral reads from the tumor BAM and writes them to single-ended FASTA ready for alignment.
 // Workers extract from disjoint regions in parallel. Each writes its own FASTA shard which is joined at the end.
@@ -55,7 +54,7 @@ public class CandidateReadExtractor
         });
 
         try(ParallelBamReader bamReader = new ParallelBamReader(
-                new File(tumorBamFile), new File(mRefGenomeFile), ValidationStringency.SILENT, CRAMReferenceRegion::new))
+                new File(tumorBamFile), new File(mRefGenomeFile), ValidationStringency.SILENT))
         {
             ReaderRequest request = new ReaderRequest(
                     candidateContigRegions(bamReader.header()), true, false, () -> new CandidateReadProcessor(mFilter, threadPart));
