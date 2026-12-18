@@ -13,6 +13,13 @@
     <version>${teal.version}</version>
     <name>HMF Tools - TEAL</name>
 
+    <properties>
+        <!-- Safe only while Teal uses no hmf-common VCF code. hmf-common is compiled against the parent htsjdk version.
+             htsjdk 3.0 made Allele an interface, so hmf-common calls to Allele methods fail at runtime with
+             IncompatibleClassChangeError. -->
+        <htsjdk.version>4.2.0</htsjdk.version>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>org.jetbrains.kotlin</groupId>
@@ -38,6 +45,12 @@
         <dependency>
             <groupId>org.jetbrains.kotlin</groupId>
             <artifactId>kotlin-test-junit</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.hartwig</groupId>
+            <artifactId>hmf-common</artifactId>
+            <type>test-jar</type>
             <scope>test</scope>
         </dependency>
     </dependencies>

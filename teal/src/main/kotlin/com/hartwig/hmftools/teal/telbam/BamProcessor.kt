@@ -1,66 +1,64 @@
 package com.hartwig.hmftools.teal.telbam
 
 import com.google.common.util.concurrent.ThreadFactoryBuilder
+import com.hartwig.hmftools.common.bam.SamRecordUtils
+import com.hartwig.hmftools.common.bam.reader.ParallelBamReader
+import com.hartwig.hmftools.common.bam.reader.ReaderRequest
+import com.hartwig.hmftools.common.bam.reader.ReaderTask
+import com.hartwig.hmftools.common.bam.reader.ReaderTaskProcessor
 import com.hartwig.hmftools.common.region.ChrBaseRegion
-import com.hartwig.hmftools.common.region.PartitionUtils
 import com.hartwig.hmftools.teal.ReadGroup
-import com.hartwig.hmftools.teal.TealConstants
-import com.hartwig.hmftools.teal.TealUtils.openSamReader
-import htsjdk.samtools.SAMSequenceRecord
-import htsjdk.samtools.SamReader
+import com.hartwig.hmftools.teal.TealUtils
+import htsjdk.samtools.SAMFileHeader
+import htsjdk.samtools.SAMRecord
+import htsjdk.samtools.ValidationStringency
+import htsjdk.samtools.cram.build.CRAMReferenceRegion
 import org.apache.logging.log4j.LogManager
-import java.util.*
+import java.io.File
 import java.util.concurrent.*
 
-// use a blocking queue architecture to process a bam file
-// it creates multiple bam reader worker threads to read the bam file, and a writer thread to
-// drain the output
+// Scans a BAM or CRAM for telomeric fragments. Reader threads run BAM reader tasks in parallel and pass candidate reads
+// to the shared record writer.
 class BamProcessor(val config: TelbamParams)
 {
-    companion object
-    {
-        private const val REGION_CONSOLIDATION_DISTANCE = 100_000
-    }
-
     private val logger = LogManager.getLogger(javaClass)
-
-    private val incompleteReadNames: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
-    private val writer = BamRecordWriter(config, incompleteReadNames)
-    private val samReaderList: MutableList<SamReader> = Collections.synchronizedList(ArrayList<SamReader>())
-
-    // One bam reader per thread instead of one per task
-    private val threadBamReader: ThreadLocal<SamReader> = ThreadLocal.withInitial {
-        val samReader: SamReader = openSamReader(config)
-        samReaderList.add(samReader)
-        samReader
-    }
 
     fun processBam()
     {
+        logger.info("processing bam: {}", config.bamFile)
+
+        val refGenomeFile = config.refGenomeFile?.takeIf { it.isNotEmpty() }?.let(::File)
+        ParallelBamReader(File(config.bamFile!!), refGenomeFile, ValidationStringency.SILENT) { source, header ->
+            CRAMReferenceRegion(source, header.sequenceDictionary)
+        }.use { bamReader ->
+            val writer = BamRecordWriter(config, bamReader.header())
+            val executorService = createExecutorService()
+            try
+            {
+                scanBam(bamReader, writer, executorService)
+            }
+            finally
+            {
+                executorService.shutdownNow()
+                executorService.awaitTermination(Long.MAX_VALUE, TimeUnit.NANOSECONDS)
+            }
+            writer.finish()
+        }
+    }
+
+    private fun createExecutorService(): ExecutorService
+    {
+        // we create one less for the bam writer
         val numBamReaders = Math.max(config.threadCount - 1, 1)
         val numDigits = numBamReaders.toString().length
         val namedThreadFactory = ThreadFactoryBuilder().setNameFormat("thread-%0${numDigits}d").build()
-        val executorService = Executors.newFixedThreadPool(numBamReaders, namedThreadFactory)
+        return Executors.newFixedThreadPool(numBamReaders, namedThreadFactory)
+    }
 
-        // we create one less for the bam writer
-        logger.info("processing bam: {}", config.bamFile)
-        writer.setProcessingMissingReadRegions(false)
-
-        // add the bam reader tasks
-        val bamReaderTasks: MutableList<Future<*>> = ArrayList()
-
-        val partitions = ArrayList<BamPartition>()
-        partitions.addAll(createPartitions(config))
-
-        for (partition in partitions)
-        {
-            val reader = PartitionReader(partition, writer, incompleteReadNames)
-            val task = Runnable { reader.readPartition(threadBamReader.get()) }
-            bamReaderTasks.add(executorService.submit(task))
-        }
-
-        // start processing threads and run til completion
-        runTasksTillCompletion(bamReaderTasks)
+    private fun scanBam(bamReader: ParallelBamReader, writer: BamRecordWriter, executorService: ExecutorService)
+    {
+        val contigRegions = contigRegions(bamReader.header())
+        runTasksTillCompletion(executorService, bamReader.createTasks(ReaderRequest(contigRegions, true, true) { SeedProcessor(writer) }))
         logger.info("initial BAM file processing complete")
 
         // we want to process until no new reads have been accepted
@@ -68,135 +66,98 @@ class BamProcessor(val config: TelbamParams)
         {
             val numAcceptedReads = writer.numAcceptedReads
 
-            // add unmapped read first cause it is slower to process
-            partitions.clear()
+            val readGroups = writer.incompleteReadGroups.values
+            val missingReadRegions = missingReadRegions(readGroups)
+            val includeUnmapped = readGroups.any { it.isMissingUnmappedMate() }
+            val incompleteReadNames = writer.incompleteReadGroups.keys.toHashSet()
 
-            // now we process the incomplete groups, since the threads have already finished there is no
-            // concurrency problem
-            partitions.addAll(getMissingReadRegions(writer.incompleteReadGroups, config.specificChromosomes))
+            logger.info("processing {} missing read regions", missingReadRegions.size)
 
-            logger.info("processing {} missing read regions", partitions.size)
-
-            for (partition in partitions)
-            {
-                val reader = PartitionReader(partition, writer, incompleteReadNames)
-                val task = Runnable { reader.readPartition(threadBamReader.get()) }
-                bamReaderTasks.add(executorService.submit(task))
-            }
-            writer.setProcessingMissingReadRegions(true)
-
-            // start processing threads and run til completion
-            runTasksTillCompletion(bamReaderTasks)
+            val request = ReaderRequest(missingReadRegions, includeUnmapped, true) { MissingReadProcessor(incompleteReadNames, writer) }
+            runTasksTillCompletion(executorService, bamReader.createTasks(request))
             if (writer.numAcceptedReads == numAcceptedReads)
             {
                 // no change, so we did not find any more reads
                 break
             }
         }
-        writer.finish()
-
-        // close all sam readers
-        for (samReader in samReaderList)
-        {
-            samReader.close()
-        }
     }
 
     // run the bam reader and record writer threads till completion
     @Throws(InterruptedException::class)
-    private fun runTasksTillCompletion(bamReaderTasks: MutableList<Future<*>>)
+    private fun runTasksTillCompletion(executorService: ExecutorService, tasks: List<ReaderTask>)
     {
+        val bamReaderTasks = tasks.map { executorService.submit(it) }
         // wait for reader tasks to finish
         for (t in bamReaderTasks)
         {
             t.get()
         }
         logger.info("{} bam reader tasks finished", bamReaderTasks.size)
-        bamReaderTasks.clear()
     }
 
-    private fun getMissingReadRegions(incompleteReadGroups: Map<String, ReadGroup>, specificChromosomes: List<String>): List<BamPartition>
+    private fun contigRegions(header: SAMFileHeader): List<ChrBaseRegion>
     {
-        var missingReadRegions: MutableList<ChrBaseRegion> = ArrayList()
-        for (readGroup in incompleteReadGroups.values)
-        {
+        val sequences = header.sequenceDictionary.sequences
+        return sequences.filter { isIncludedChromosome(it.sequenceName) }.map { ChrBaseRegion(it.sequenceName, 1, it.sequenceLength) }
+    }
+
+    private fun missingReadRegions(readGroups: Collection<ReadGroup>): List<ChrBaseRegion>
+    {
+        return readGroups.flatMap { readGroup ->
             assert(readGroup.invariant())
-            missingReadRegions.addAll(readGroup.findMissingReadBaseRegions())
-            if (specificChromosomes.isNotEmpty())
-            {
-                val list: MutableList<ChrBaseRegion> = ArrayList()
-                for (x in missingReadRegions)
-                {
-                    if (specificChromosomes.contains(x.Chromosome))
-                    {
-                        list.add(x)
-                    }
-                }
-                missingReadRegions = list
-            }
-        }
-
-        // sort the mate regions
-        missingReadRegions.sort()
-        if (missingReadRegions.isNotEmpty())
-        {
-            val compactBaseRegions: MutableList<ChrBaseRegion> = ArrayList()
-
-            // now we go through the mate regions and create a new condense list
-            var overlapRegion: ChrBaseRegion? = null
-            for (br in missingReadRegions)
-            {
-                // see if still overlap
-                if (overlapRegion != null && br.Chromosome == overlapRegion.Chromosome)
-                {
-                    // we should be sorted this way
-                    assert(br.start() >= overlapRegion.start())
-                    if (overlapRegion.end() + REGION_CONSOLIDATION_DISTANCE >= br.start())
-                    {
-                        // still overlapping, we can set end
-                        if(br.end() > overlapRegion.end())
-                        {
-                            overlapRegion.setEnd(br.end())
-                        }
-                        continue
-                    }
-                }
-                // no longer can reuse old one, make a new one
-                overlapRegion = br.clone()
-                compactBaseRegions.add(overlapRegion)
-            }
-            missingReadRegions = compactBaseRegions
-        }
-
-        val partitionList = ArrayList<BamPartition>()
-        // add unmapped read first cause it is slower to process
-        partitionList.add(BamPartition.ofUnmapped())
-        partitionList.addAll(missingReadRegions.map { o -> BamPartition.ofRegion(o) })
-        return partitionList
+            readGroup.findMissingReadBaseRegions()
+        }.filter { isIncludedChromosome(it.Chromosome) }
     }
 
-    private fun createPartitions(config: TelbamParams): List<BamPartition>
+    private fun isIncludedChromosome(chromosome: String): Boolean
     {
-        val samSequences: List<SAMSequenceRecord>
+        return config.specificChromosomes.isEmpty() || config.specificChromosomes.contains(chromosome)
+    }
+}
 
-        openSamReader(config).use { samReader ->
-            samSequences = samReader.fileHeader.sequenceDictionary.sequences
-        }
+// Passes telomeric reads, and later reads in the same task with a telomeric read's name. Reads of a fragment that come
+// earlier, or in other tasks, are found by the missing read passes.
+private class SeedProcessor(private val writer: BamRecordWriter) : ReaderTaskProcessor
+{
+    private val seedNames = HashSet<String>()
+    private val passedIsSeed = ArrayDeque<Boolean>()
 
-        val partitions: MutableList<BamPartition> = ArrayList()
-
-        // add unmapped read first cause it is slower to process
-        partitions.add(BamPartition.ofUnmapped())
-
-        val partitionSize = TealConstants.DEFAULT_PARTITION_SIZE
-        for (seq in samSequences)
+    override fun filterWithoutBaseQuals(record: SAMRecord): Boolean
+    {
+        if (record.hasAttribute(SamRecordUtils.CONSENSUS_READ_ATTRIBUTE))
         {
-            val chrStr = seq.sequenceName
-            if (config.specificChromosomes.isNotEmpty() && !config.specificChromosomes.contains(chrStr)) continue
-
-            partitions.addAll(PartitionUtils.buildPartitions(chrStr, seq.sequenceLength, partitionSize)
-                .map { o -> BamPartition.ofRegion(o) })
+            return false
         }
-        return partitions
+        val isSeed = TealUtils.hasTelomericContent(record.readString)
+        if (isSeed)
+        {
+            seedNames.add(record.readName)
+        }
+        else if (record.readName !in seedNames)
+        {
+            return false
+        }
+        passedIsSeed.addLast(isSeed)
+        return true
+    }
+
+    override fun consume(record: SAMRecord)
+    {
+        writer.processReadRecord(record, passedIsSeed.removeFirst())
+    }
+}
+
+// Passes the reads of groups that were incomplete when the pass started.
+private class MissingReadProcessor(private val incompleteReadNames: Set<String>, private val writer: BamRecordWriter) : ReaderTaskProcessor
+{
+    override fun filterWithoutBaseQuals(record: SAMRecord): Boolean
+    {
+        return record.readName in incompleteReadNames && !record.hasAttribute(SamRecordUtils.CONSENSUS_READ_ATTRIBUTE)
+    }
+
+    override fun consume(record: SAMRecord)
+    {
+        writer.processMissingReadRecord(record)
     }
 }

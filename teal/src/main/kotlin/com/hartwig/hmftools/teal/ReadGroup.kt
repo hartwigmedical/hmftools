@@ -180,6 +180,12 @@ class ReadGroup(val name: String)
         else supplementaryReads.stream().allMatch { x: SAMRecord -> x.supplementaryAlignmentFlag }
     }
 
+    fun isMissingUnmappedMate(): Boolean
+    {
+        return reads.size == 1 && reads[0].readPairedFlag &&
+                reads[0].mateReferenceIndex == SAMRecord.NO_ALIGNMENT_REFERENCE_INDEX
+    }
+
     fun findMissingReadBaseRegions(): List<ChrBaseRegion>
     {
         val baseRegions: MutableList<ChrBaseRegion> = ArrayList()
