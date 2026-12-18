@@ -13,7 +13,6 @@ public class PartitionStats
     public long ChimericReads;
     public long InterPartition;
     public long UnmappedReads;
-    public double ProcessTime;
 
     public PartitionStats()
     {
@@ -22,7 +21,6 @@ public class PartitionStats
         ChimericReads = 0;
         InterPartition = 0;
         UnmappedReads = 0;
-        ProcessTime = 0;
     }
 
     public void processRead(final SAMRecord read, final ChrBaseRegion partition, boolean isConsensusRead, boolean expectDuplicates)

@@ -1,7 +1,6 @@
 package com.hartwig.hmftools.bamtools.metrics;
 
 import static java.lang.Math.round;
-import static java.lang.String.format;
 
 import static com.hartwig.hmftools.bamtools.common.CommonUtils.BT_LOGGER;
 import static com.hartwig.hmftools.bamtools.metrics.FilterType.DUPLICATE;
@@ -338,7 +337,6 @@ public class MetricsWriter
             header.add("ChimericReads");
             header.add("InterPartition");
             header.add("UnmappedReads");
-            header.add("ProcessTime");
             writer.write(header.toString());
             writer.newLine();
             return writer;
@@ -365,7 +363,6 @@ public class MetricsWriter
             sj.add(String.valueOf(partitionStats.ChimericReads));
             sj.add(String.valueOf(partitionStats.InterPartition));
             sj.add(String.valueOf(partitionStats.UnmappedReads));
-            sj.add(format("%.3f", partitionStats.ProcessTime));
             mPartitionWriter.write(sj.toString());
             mPartitionWriter.newLine();
         }
