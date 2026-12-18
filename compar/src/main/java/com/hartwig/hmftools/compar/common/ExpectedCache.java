@@ -4,8 +4,10 @@ import static com.hartwig.hmftools.common.utils.file.FileDelimiters.ITEM_DELIM;
 import static com.hartwig.hmftools.common.utils.file.FileDelimiters.TSV_DELIM;
 import static com.hartwig.hmftools.common.utils.file.FileReaderUtils.createFieldsIndexMap;
 import static com.hartwig.hmftools.compar.ComparConfig.CMP_LOGGER;
+import static com.hartwig.hmftools.compar.common.CategoryType.DRIVER;
 import static com.hartwig.hmftools.compar.common.CategoryType.RNA_FUSION;
 import static com.hartwig.hmftools.compar.common.CategoryType.SOMATIC_VARIANT;
+import static com.hartwig.hmftools.compar.common.CategoryType.VIRUS;
 import static com.hartwig.hmftools.compar.common.ComparConstants.FLD_CATEGORY;
 import static com.hartwig.hmftools.compar.common.ComparConstants.FLD_ITEM_KEY;
 import static com.hartwig.hmftools.compar.common.ComparConstants.FLD_SAMPLE_ID;
@@ -200,8 +202,11 @@ public class ExpectedCache
         if(!requireAbsent && !status.isEmpty() && !status.equalsIgnoreCase(VALUE_PRESENT))
             throw new IllegalArgumentException("Status must be Present, Absent or blank");
 
-        if(requireAbsent && categoryType != SOMATIC_VARIANT && categoryType != RNA_FUSION)
-            throw new IllegalArgumentException("Absent is only supported for SOMATIC_VARIANT and RNA_FUSION");
+        if(requireAbsent && categoryType != SOMATIC_VARIANT && categoryType != RNA_FUSION && categoryType != VIRUS
+        && categoryType != DRIVER)
+        {
+            throw new IllegalArgumentException("Absent is only supported for SOMATIC_VARIANT, RNA_FUSION, VIRUS and DRIVER");
+        }
 
         if(requireAbsent && itemKey.isEmpty())
             throw new IllegalArgumentException("Absent needs a key");

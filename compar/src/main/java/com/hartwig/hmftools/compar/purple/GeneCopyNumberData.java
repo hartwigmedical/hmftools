@@ -29,6 +29,7 @@ public class GeneCopyNumberData extends ComparableItem
         addDoubleValue(GeneCopyNumberComparer.Fields.MinCopyNumber.toString(), copyNumber.MinCopyNumber, fields);
         addDoubleValue(GeneCopyNumberComparer.Fields.MaxCopyNumber.toString(), copyNumber.MaxCopyNumber, fields);
         addStringValue(GeneCopyNumberComparer.Fields.DriverType.toString(), copyNumber.driverType().toString(), fields);
+        addStringValue(GeneCopyNumberComparer.Fields.ReportedStatus.toString(), copyNumber.reportedStatus().toString(), fields);
 
         addIntValue(GeneCopyNumberComparer.Fields.MinRegionStart.toString(), copyNumber.MinRegionStart, fields);
         addIntValue(GeneCopyNumberComparer.Fields.MinRegionEnd.toString(), copyNumber.MinRegionEnd, fields);
