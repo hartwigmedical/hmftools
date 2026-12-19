@@ -439,6 +439,28 @@ def test_fusion_override_scales_other_classes(synthetic_data, tmp_path):
     pd.testing.assert_frame_equal(proba[has_fusion], expected.div(expected.sum(axis=1), axis=0))
 
 
+def test_fusion_override_skips_target_classes_the_model_does_not_have(synthetic_data, tmp_path, caplog):
+    X, y = synthetic_data
+    overrides_path = tmp_path / "fusion_overrides.tsv"
+    pd.DataFrame({"feat_prefix": ["event.fusion.", "event.fusion."], "feat_basename": ["f0", "f1"],
+                  "feat_override_value": [1, 1], "target_class": ["A", "Not a class"]}).to_csv(overrides_path, sep="\t", index=False)
+
+    clf = CuppaRandomForest(model=small_forest(), calibrate=False, fusion_overrides_path=str(overrides_path),
+                            sex_filter=False).fit(X, y)
+    assert (X["event.fusion.f1"] > 0).any()  ## samples with the unknown-target fusion exist
+
+    with caplog.at_level("WARNING", logger="cuppapy.classifier.random_forest"):
+        proba = clf.predict_proba(X)
+
+    assert "Not a class" in caplog.text
+    np.testing.assert_allclose(proba.sum(axis=1), 1.0)
+    ## The known override still applies
+    raw = clf.forest_proba(X)
+    only_f0 = (X["event.fusion.f0"] > 0)
+    expected = raw[only_f0].mul(pd.Series({"A": 1.0, "B": 0.01, "C": 0.01}), axis=1)
+    pd.testing.assert_frame_equal(proba[only_f0], expected.div(expected.sum(axis=1), axis=0))
+
+
 def test_default_fusion_overrides_file_is_packaged(fitted):
     assert fitted.fusion_overrides_ is not None
     assert {"feat_prefix", "feat_basename", "target_class"} <= set(fitted.fusion_overrides_.columns)

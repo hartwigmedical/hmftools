@@ -212,6 +212,17 @@ def apply_overrides(
     and a warning names them: the prediction and the sex call conflict, which is better flagged than hidden.
     """
     if fusion_overrides is not None:
+        ## pycuppa's overrider crashes on a sample whose fusion targets a class the model doesn't have (e.g. with a
+        ## coarser class list), so those override rows are dropped first
+        unknown = ~fusion_overrides["target_class"].isin(proba.columns)
+        if unknown.any():
+            logger.warning(
+                "Fusion overrides skipped, target classes not among the model's classes: %s",
+                ", ".join(sorted(fusion_overrides.loc[unknown, "target_class"].unique())),
+            )
+            fusion_overrides = fusion_overrides[~unknown]
+
+    if fusion_overrides is not None and len(fusion_overrides) > 0:
         overrider = FusionProbOverrider(
             sample_fusions=X.loc[proba.index].filter(regex=FUSION_FEATURE_PATTERN),
             overrides=fusion_overrides,
