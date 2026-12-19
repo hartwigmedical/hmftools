@@ -32,6 +32,7 @@ import static com.hartwig.hmftools.esvee.prep.PrepConstants.REPEAT_BREAK_CHECK_L
 import static com.hartwig.hmftools.esvee.prep.PrepConstants.REPEAT_BREAK_MIN_MAP_QUAL;
 import static com.hartwig.hmftools.esvee.prep.PrepConstants.REPEAT_BREAK_MIN_SC_LENGTH;
 import static com.hartwig.hmftools.esvee.prep.PrepConstants.SUPP_SHORT_ALIGNMENT_MIN_MAP_QUAL;
+import static com.hartwig.hmftools.esvee.prep.types.ReadFilterType.SUPP_POORLY_MAPPED;
 
 import static htsjdk.samtools.CigarOperator.M;
 
@@ -65,8 +66,8 @@ public class ReadFilters
         if(!hasLineTail && filterLowQualRead(record))
             return true;
 
-        if(filterPoorMappedSupplementary(record))
-            return true;
+        // if(filterPoorMappedSupplementary(record))
+        //    return true;
 
         if(!record.getReadPairedFlag())
             return false;
@@ -258,6 +259,9 @@ public class ReadFilters
                 }
             }
         }
+
+        if(filterPoorMappedSupplementary(record))
+            read.addFilter(SUPP_POORLY_MAPPED);
     }
 
     public static boolean isRepetitiveSectionBreak(final byte[] readBases, boolean leftClipped, int scLength)
