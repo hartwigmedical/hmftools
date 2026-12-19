@@ -55,7 +55,6 @@ import com.hartwig.hmftools.esvee.prep.types.PrepRead;
 import com.hartwig.hmftools.esvee.prep.types.ReadFilterConfig;
 import com.hartwig.hmftools.esvee.prep.types.ReadFilterType;
 import com.hartwig.hmftools.esvee.prep.types.ReadGroup;
-import com.hartwig.hmftools.esvee.prep.types.ReadGroupStatus;
 import com.hartwig.hmftools.esvee.prep.types.ReadType;
 
 import htsjdk.samtools.CigarElement;
@@ -74,7 +73,7 @@ public class JunctionTracker
     private final DiscordantGroups mDiscordantGroupFinder;
 
     // reads with their mate(s) in another partition, may or may not end up supporting a local junction
-    private final Set<ReadGroup> mRemoteCandidateReadGroups;
+    private final List<ReadGroup> mRemoteCandidateReadGroups;
 
     private final List<ReadGroup> mCandidateDiscordantGroups;
 
@@ -107,7 +106,7 @@ public class JunctionTracker
         mDiscordantGroupFinder = new DiscordantGroups(mRegion, mFilterConfig.observedFragLengthMax(), mKnownHotspots);
 
         mReadGroupMap = Maps.newHashMap();
-        mRemoteCandidateReadGroups = Sets.newHashSet();
+        mRemoteCandidateReadGroups = Lists.newArrayList();
         mCandidateDiscordantGroups = Lists.newArrayList();
         mJunctions = Lists.newArrayList();
         mRecentJunctionIndex = INVALID_JUNC_INDEX;
@@ -135,6 +134,11 @@ public class JunctionTracker
     public List<PerformanceCounter> perfCounters() { return mPerfCounters; }
 
     public DiscordantStats discordantStats() { return mDiscordantStats; }
+
+    public List<ReadGroup> candidateGroups()
+    {
+        return mRemoteCandidateReadGroups.stream().filter(x -> !x.isComplete()).collect(Collectors.toList());
+    }
 
     public List<ReadGroup> formUniqueAssignedGroups()
     {

@@ -17,6 +17,7 @@ import com.hartwig.hmftools.esvee.prep.types.CombinedStats;
 
 import org.jetbrains.annotations.Nullable;
 
+import htsjdk.samtools.SAMFileWriter;
 import htsjdk.samtools.SamReader;
 import htsjdk.samtools.SamReaderFactory;
 
@@ -25,6 +26,7 @@ public class PartitionThread extends Thread
     private final String mChromosome;
     private final PrepConfig mConfig;
     private final SpanningReadCache mSpanningReadCache;
+    private final CandidateBam mCandidateWriter;
     private final ResultsWriter mWriter;
     private final CombinedStats mCombinedStats;
 
@@ -36,11 +38,13 @@ public class PartitionThread extends Thread
 
     public PartitionThread(
             final String chromosome, final PrepConfig config, final Queue<ChrBaseRegion> partitions,
-            final SpanningReadCache spanningReadCache, final ResultsWriter writer, final CombinedStats combinedStats)
+            final SpanningReadCache spanningReadCache, final CandidateBam candidateWriter, final ResultsWriter writer,
+            final CombinedStats combinedStats)
     {
         mChromosome = chromosome;
         mConfig = config;
         mSpanningReadCache = spanningReadCache;
+        mCandidateWriter = candidateWriter;
         mWriter = writer;
         mCombinedStats = combinedStats;
         mPartitions = partitions;
@@ -81,7 +85,7 @@ public class PartitionThread extends Thread
                 int processedCount = mPartitionCount - mPartitions.size();
 
                 PartitionSlicer slicer = new PartitionSlicer(
-                        partition, mConfig, mSamReaders, mBamSlicer, mSpanningReadCache, mWriter, mCombinedStats);
+                        partition, mConfig, mSamReaders, mBamSlicer, mSpanningReadCache, mCandidateWriter, mWriter, mCombinedStats);
 
                 slicer.run();
 

@@ -13,7 +13,8 @@ public enum ReadFilterType
     SOFT_CLIP_BASE_QUAL(16,  "Soft-clip insufficient high base qual"),
     BREAK_IN_REPEAT(32, "Repeat break"),
     POLY_G_SC(64, "Poly-G"),
-    SOFT_CLIP_LOW_BASE_QUAL(128, "Soft-clip excessive low base qual");
+    SOFT_CLIP_LOW_BASE_QUAL(128, "Soft-clip excessive low base qual"),
+    SUPP_POORLY_MAPPED(256, "Supplementary below min alignment score");
 
     private final int mFlag;
     private final String mDescription;

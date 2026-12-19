@@ -47,6 +47,7 @@ public class ReadInfo
 
     public String toString()
     {
-        return format("%s:%d %s-%c", Chromosome, PosStart, FirstInPair ? "R1" : "R2", Supplementary ? 'S' : 'P');
+        return format("%s:%d %s-%c %s",
+                Chromosome, PosStart, FirstInPair ? "R1" : "R2", Supplementary ? 'S' : 'P', Received ? "received" : "pending");
     }
 }

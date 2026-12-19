@@ -5,26 +5,28 @@ import static java.lang.String.format;
 public class PartitionStats
 {
     public long TotalReads;
-    public int JunctionCount;
-    public int JunctionFragmentCount;
-    public int InitialSupportingFragmentCount;
-    public int SupportingFragmentCount;
-    public int LocalCompleteGroups;
-    public int LocalIncompleteGroups;
+    public int Junctions;
+    public int JunctionFragments;
+    public int InitialSupportingFragments;
+    public int SupportingFragments;
+    public int CompleteGroups;
     public int SpanningGroups;
+    public int CandidateGroups;
+    public int CandidateMatched;
 
     public final int[] ReadFilterCounts;
 
     public PartitionStats()
     {
         TotalReads = 0;
-        JunctionCount = 0;
-        JunctionFragmentCount = 0;
-        InitialSupportingFragmentCount = 0;
-        SupportingFragmentCount = 0;
-        LocalCompleteGroups = 0;
-        LocalIncompleteGroups = 0;
+        Junctions = 0;
+        JunctionFragments = 0;
+        InitialSupportingFragments = 0;
+        SupportingFragments = 0;
+        CompleteGroups = 0;
         SpanningGroups = 0;
+        CandidateGroups = 0;
+        CandidateMatched = 0;
 
         ReadFilterCounts = new int[ReadFilterType.values().length];
     }
@@ -32,13 +34,14 @@ public class PartitionStats
     public void add(final PartitionStats other)
     {
         TotalReads += other.TotalReads;
-        JunctionCount += other.JunctionCount;
-        JunctionFragmentCount += other.JunctionFragmentCount;
-        InitialSupportingFragmentCount += other.InitialSupportingFragmentCount;
-        SupportingFragmentCount += other.SupportingFragmentCount;
-        LocalCompleteGroups += other.LocalCompleteGroups;
-        LocalIncompleteGroups += other.LocalIncompleteGroups;
+        Junctions += other.Junctions;
+        JunctionFragments += other.JunctionFragments;
+        InitialSupportingFragments += other.InitialSupportingFragments;
+        SupportingFragments += other.SupportingFragments;
+        CompleteGroups += other.CompleteGroups;
         SpanningGroups += other.SpanningGroups;
+        CandidateGroups += other.CandidateGroups;
+        CandidateMatched += other.CandidateMatched;
 
         for(int i = 0; i < ReadFilterCounts.length; ++i)
         {
@@ -48,8 +51,8 @@ public class PartitionStats
 
     public String toString()
     {
-        return format("reads(%s) junc(%d) juncFrags(%d) supportFrags(init=%d final=%d) groups(comp=%d incomp=%d span=%d)",
-                TotalReads, JunctionCount, JunctionFragmentCount, InitialSupportingFragmentCount, SupportingFragmentCount,
-                LocalCompleteGroups, LocalIncompleteGroups, SpanningGroups);
+        return format("reads(%s) junc(%d) juncFrags(%d) supportFrags(init=%d final=%d) groups(complete=%d span=%d candidate=%d matched=%d)",
+                TotalReads, Junctions, JunctionFragments, InitialSupportingFragments, SupportingFragments,
+                CompleteGroups, SpanningGroups, CandidateGroups, CandidateMatched);
     }
 }

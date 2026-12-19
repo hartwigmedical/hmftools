@@ -19,12 +19,14 @@ public class PrepApplication
     private final PrepConfig mConfig;
     private final ResultsWriter mWriter;
     private final SpanningReadCache mSpanningReadCache;
+    private final CandidateBamCache mCandidateBamCache;
 
     public PrepApplication(final ConfigBuilder configBuilder)
     {
         mConfig = new PrepConfig(configBuilder);
         mWriter = new ResultsWriter(mConfig);
         mSpanningReadCache = new SpanningReadCache(mConfig);
+        mCandidateBamCache = new CandidateBamCache(mConfig);
     }
 
     public void run()
@@ -50,7 +52,7 @@ public class PrepApplication
 
             SV_LOGGER.info("processing chromosome({})", chromosomeStr);
 
-            ChromosomeTask chromosomeTask = new ChromosomeTask(chromosomeStr, mConfig, mSpanningReadCache, mWriter);
+            ChromosomeTask chromosomeTask = new ChromosomeTask(chromosomeStr, mConfig, mSpanningReadCache, mCandidateBamCache, mWriter);
             chromosomeTask.process();
             combinedStats.addPartitionStats(chromosomeTask.combinedStats().ReadStats);
             combinedStats.addDiscordantStats(chromosomeTask.combinedStats().Discordants);
@@ -68,10 +70,18 @@ public class PrepApplication
             }
         }
 
-        writeDiscordantStats(mConfig, combinedStats.ReadStats.TotalReads, mWriter.writtenCount(), combinedStats.Discordants);
+        if(mConfig.SpecificChrRegions.hasFilters() && !mConfig.SliceOutsideRegions)
+        {
+            // purge any groups missing reads outside the specific configured regions
+            mSpanningReadCache.purgeOutsideSliceRegions();
+        }
+
+        mCandidateBamCache.assignCandidateReads(mWriter, mSpanningReadCache.cachedReadGroups());
 
         RemoteReadSlicer remoteReadSlicer = new RemoteReadSlicer(mConfig, mWriter, mSpanningReadCache.cachedReadGroups());
         remoteReadSlicer.extractRemoteReads();
+
+        writeDiscordantStats(mConfig, combinedStats.ReadStats.TotalReads, mWriter.writtenCount(), combinedStats.Discordants);
 
         if(mConfig.BamToolPath != null)
             System.gc(); // call to free up prep memory before the BAM tools sort & index routines are run

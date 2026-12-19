@@ -91,6 +91,7 @@ public class PrepConfig
     public static boolean ApplyLenientInsertSizeAndSuppAlignScoreFilters = false;
 
     public final boolean NoCleanUp;
+    public final boolean SliceOutsideRegions;
 
     private boolean mIsValid;
 
@@ -107,6 +108,7 @@ public class PrepConfig
     private static final String NO_CLEAN_UP = "no_clean_up";
     private static final String MAX_FRAG_LENGTH_OVERRIDE = "max_frag_length_override";
     private static final String APPLY_LENIENT_INSERT_AND_SUPP_FILTERS = "apply_lenient_insert_supp_filters";
+    private static final String SLICE_OUTSIDE_SPEC_REGIONS = "slice_outside_regions";
 
     public PrepConfig(final ConfigBuilder configBuilder)
     {
@@ -171,6 +173,7 @@ public class PrepConfig
         Threads = parseThreads(configBuilder);
 
         MaxFragmentLengthOverride = configBuilder.getInteger(MAX_FRAG_LENGTH_OVERRIDE);
+        SliceOutsideRegions = configBuilder.hasFlag(SLICE_OUTSIDE_SPEC_REGIONS);
 
         // optimisations and debug
         UseCacheBam = !SpecificChrRegions.hasFilters() || configBuilder.hasFlag(USE_CACHE_BAM);
@@ -221,6 +224,9 @@ public class PrepConfig
         configBuilder.addFlag(PERF_DEBUG, PERF_DEBUG_DESC);
         configBuilder.addFlag(APPLY_LENIENT_INSERT_AND_SUPP_FILTERS, "Allow short fragments vs aligned score, and supps with low align scores");
         configBuilder.addInteger(MAX_FRAG_LENGTH_OVERRIDE, "Set max fragment length instead of calculating", -1);
+
+        configBuilder.addFlag(SLICE_OUTSIDE_SPEC_REGIONS, "If using specific regions, slice for mates and supplementaries");
+
         addValidationStringencyOption(configBuilder);
         ReadFilterConfig.addConfig(configBuilder);
         BamToolName.addConfig(configBuilder);
@@ -264,5 +270,6 @@ public class PrepConfig
         PerfDebug = false;
         NoCleanUp = false;
         MaxFragmentLengthOverride = -1;
+        SliceOutsideRegions = false;
     }
 }

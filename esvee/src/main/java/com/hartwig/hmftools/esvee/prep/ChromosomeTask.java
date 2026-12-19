@@ -9,7 +9,6 @@ import static com.hartwig.hmftools.esvee.assembly.AssemblyConfig.SV_LOGGER;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -17,28 +16,28 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import com.google.common.collect.Lists;
 import com.hartwig.hmftools.common.genome.refgenome.RefGenomeCoordinates;
 import com.hartwig.hmftools.common.region.ChrBaseRegion;
-import com.hartwig.hmftools.esvee.common.saga.SagaMatcherFactory;
 import com.hartwig.hmftools.esvee.prep.types.CombinedStats;
 import com.hartwig.hmftools.esvee.prep.types.ReadFilterType;
-
-import org.jetbrains.annotations.Nullable;
 
 public class ChromosomeTask
 {
     private final String mChromosome;
     private final PrepConfig mConfig;
     private final SpanningReadCache mSpanningReadCache;
+    private final CandidateBamCache mCandidateBamCache;
     private final ResultsWriter mWriter;
     private final Queue<ChrBaseRegion> mPartitions;
 
     private final CombinedStats mCombinedStats;
 
     public ChromosomeTask(
-            final String chromosome, final PrepConfig config, final SpanningReadCache spanningReadCache, final ResultsWriter writer)
+            final String chromosome, final PrepConfig config, final SpanningReadCache spanningReadCache,
+            final CandidateBamCache candidateBamCache, final ResultsWriter writer)
     {
         mChromosome = chromosome;
         mConfig = config;
         mSpanningReadCache = spanningReadCache;
+        mCandidateBamCache = candidateBamCache;
         mWriter = writer;
 
         mCombinedStats = new CombinedStats();
@@ -67,9 +66,13 @@ public class ChromosomeTask
 
         List<Thread> workers = new ArrayList<>();
 
-        for(int i = 0; i < min(mPartitions.size(), mConfig.Threads); ++i)
+        int taskCount = min(mPartitions.size(), mConfig.Threads);
+        List<CandidateBam> candidateBams = mCandidateBamCache.getCandidateWriters(taskCount);
+
+        for(int i = 0; i < taskCount; ++i)
         {
-            workers.add(new PartitionThread(mChromosome, mConfig, mPartitions, mSpanningReadCache, mWriter, mCombinedStats));
+            CandidateBam candidateWriter = candidateBams.get(i);
+            workers.add(new PartitionThread(mChromosome, mConfig, mPartitions, mSpanningReadCache, candidateWriter, mWriter, mCombinedStats));
         }
 
         if(!runThreadTasks(workers))

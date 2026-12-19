@@ -2,12 +2,12 @@ package com.hartwig.hmftools.esvee.prep.types;
 
 public enum ReadType
 {
-    NO_SUPPORT,
-    CANDIDATE_SUPPORT,
-    SUPPORT,
-    EXACT_SUPPORT,
-    JUNCTION,
-    RECOVERED;
+    NO_SUPPORT, // a concordant local pair unlinked to any junction
+    CANDIDATE_SUPPORT, // the mate of a remote read which may be junction or support, to be confirmed later
+    SUPPORT, // read supports a junction without overlapping it eg as discordant
+    EXACT_SUPPORT, // read overlaps junction exactly without being sufficient itself to establish a junction
+    JUNCTION, // read satisifies conditions to establish a junction
+    REMOTE_SUPPORT; // initially candidate support but later matched with a known junction or support read
 
     public static int rank(final ReadType type)
     {

@@ -31,6 +31,7 @@ public class PartitionSlicer
     private final PrepConfig mConfig;
     private final ChrBaseRegion mRegion;
     private final SpanningReadCache mSpanningReadCache;
+    private final CandidateBam mCandidateWriter;
     private final ResultsWriter mWriter;
     private final ReadFilters mReadFilters;
     private final ChrBaseRegion mFilterRegion;
@@ -57,11 +58,13 @@ public class PartitionSlicer
 
     public PartitionSlicer(
             final ChrBaseRegion region, final PrepConfig config, final List<SamReader> samReaders, final BamSlicer bamSlicer,
-            final SpanningReadCache spanningReadCache, final ResultsWriter writer, final CombinedStats combinedStats)
+            final SpanningReadCache spanningReadCache, final CandidateBam candidateWriter, final ResultsWriter writer,
+            final CombinedStats combinedStats)
     {
         mConfig = config;
         mReadFilters = config.ReadFiltering;
         mSpanningReadCache = spanningReadCache;
+        mCandidateWriter = candidateWriter;
         mWriter = writer;
         mRegion = region;
         mCombinedStats = combinedStats;
@@ -145,7 +148,8 @@ public class PartitionSlicer
 
         if(mLogReadIds && mConfig.LogReadIds.contains(record.getReadName())) // debugging only
         {
-            SV_LOGGER.debug("specific readId({}) unmapped({})", record.getReadName(), record.getReadUnmappedFlag());
+            SV_LOGGER.debug("specific readId({}) coords({}:{}) flags({})",
+                    record.getReadName(), record.getReferenceName(), record.getAlignmentStart(), record.getFlags());
         }
 
         boolean hasLineTail = hasLineTail(record);
@@ -210,21 +214,23 @@ public class PartitionSlicer
         int juncGroupCount = junctionGroups.size();
 
         List<ReadGroup> incompleteGroups = junctionGroups.stream().filter(x -> !x.isComplete()).collect(Collectors.toList());
+
+        List<ReadGroup> candidateGroups = mJunctionTracker.candidateGroups();
+
         int incompleteGroupCount = incompleteGroups.size();
 
-        int junctionFragments = (int) junctionGroups.stream().filter(x -> x.hasReadType(ReadType.JUNCTION)).count();
+        int junctionFragments = (int)junctionGroups.stream().filter(x -> x.hasReadType(ReadType.JUNCTION)).count();
         int supportFragments = juncGroupCount - junctionFragments;
 
-        SV_LOGGER.debug("region({}) readGroups({} incomplete={}) fragments(junc={} support={})",
-                mRegion, juncGroupCount, incompleteGroupCount, junctionFragments, supportFragments);
-
-        mStats.SpanningGroups += incompleteGroupCount;
-        mStats.LocalCompleteGroups += juncGroupCount - incompleteGroupCount;
+        SV_LOGGER.debug("region({}) juncGroups({} incomplete={}) candidates({}) fragments(junc={} support={})",
+                mRegion, juncGroupCount, incompleteGroupCount, candidateGroups.size(), junctionFragments, supportFragments);
 
         if(mConfig.writeReads())
         {
-            mSpanningReadCache.processSpanningReadGroups(incompleteGroups);
+            mSpanningReadCache.processSpanningReadGroups(incompleteGroups, candidateGroups);
             mWriter.writeReadGroups(junctionGroups);
+
+            processCandidateReadGroups(candidateGroups);
         }
 
         if(mConfig.WriteTypes.contains(PREP_JUNCTION))
@@ -232,10 +238,36 @@ public class PartitionSlicer
             mWriter.writeJunctionData(mRegion.Chromosome, mJunctionTracker.junctions());
         }
 
-        mStats.JunctionCount += mJunctionTracker.junctions().size();
-        mStats.JunctionFragmentCount += junctionFragments;
-        mStats.SupportingFragmentCount += supportFragments;
-        mStats.InitialSupportingFragmentCount += mJunctionTracker.initialSupportingFrags();
+        mStats.CompleteGroups += juncGroupCount - incompleteGroupCount;
+        mStats.SpanningGroups += incompleteGroupCount;
+        mStats.CandidateGroups += candidateGroups.size();
+        mStats.Junctions += mJunctionTracker.junctions().size();
+        mStats.JunctionFragments += junctionFragments;
+        mStats.SupportingFragments += supportFragments;
+        mStats.InitialSupportingFragments += mJunctionTracker.initialSupportingFrags();
+    }
+
+    private void processCandidateReadGroups(final List<ReadGroup> candidateGroups)
+    {
+        // write any candidate groups which were marked as linked to a junction group in another partition
+        // otherwise write them to the candidate BAMs to be checked later on
+        List<ReadGroup> matchedCandidateGroups = Lists.newArrayList();
+
+        for(ReadGroup readGroup : candidateGroups)
+        {
+            if(readGroup.reads().stream().anyMatch(x -> x.readType() == ReadType.REMOTE_SUPPORT))
+            {
+                matchedCandidateGroups.add(readGroup);
+                ++mStats.CandidateMatched;
+            }
+            else
+            {
+                mCandidateWriter.writeCandidateReads(readGroup);
+            }
+        }
+
+        if(!matchedCandidateGroups.isEmpty())
+            mWriter.writeReadGroups(matchedCandidateGroups);
     }
 
     private void perfCounterStart(final PerfCounters pc)

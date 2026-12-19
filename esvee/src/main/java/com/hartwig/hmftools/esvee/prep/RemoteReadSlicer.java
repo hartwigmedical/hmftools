@@ -145,6 +145,12 @@ public class RemoteReadSlicer
                 if(read.Received)
                     continue;
 
+                if(mConfig.SpecificChrRegions.hasFilters() && !mConfig.SliceOutsideRegions)
+                {
+                    if(!mConfig.SpecificChrRegions.includePosition(read.Chromosome, read.PosStart))
+                        continue;
+                }
+
                 List<BaseRegion> baseRegions = chrBaseRegions.get(read.Chromosome);
 
                 if(baseRegions == null)
@@ -249,7 +255,7 @@ public class RemoteReadSlicer
 
                 SV_LOGGER.trace("region({}) slicing for remote reads", mCurrentRegion);
 
-                BamSlicer bamSlicer = new BamSlicer(0, true, true, false);
+                BamSlicer bamSlicer = new BamSlicer(0, false, true, false);
 
                 try
                 {
@@ -297,7 +303,7 @@ public class RemoteReadSlicer
             record.setDuplicateReadFlag(false); // in case Redux has set this inconsistently
 
             PrepRead read = PrepRead.from(record);
-            read.setReadType(ReadType.CANDIDATE_SUPPORT);
+            read.setReadType(ReadType.REMOTE_SUPPORT);
 
             ReadGroup readGroup = new ReadGroup(read);
             mMatchedReadGroups.add(readGroup);

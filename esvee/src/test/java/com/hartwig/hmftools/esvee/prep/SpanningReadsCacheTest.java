@@ -6,7 +6,9 @@ import static com.hartwig.hmftools.common.test.GeneTestUtils.CHR_3;
 import static com.hartwig.hmftools.esvee.TestUtils.createSamRecord;
 import static com.hartwig.hmftools.esvee.TestUtils.readIdStr;
 import static com.hartwig.hmftools.esvee.prep.TestUtils.PARTITION_SIZE;
+import static com.hartwig.hmftools.esvee.prep.types.ReadType.CANDIDATE_SUPPORT;
 import static com.hartwig.hmftools.esvee.prep.types.ReadType.JUNCTION;
+import static com.hartwig.hmftools.esvee.prep.types.ReadType.REMOTE_SUPPORT;
 import static com.hartwig.hmftools.esvee.prep.types.ReadType.SUPPORT;
 
 import static junit.framework.TestCase.assertEquals;
@@ -14,10 +16,12 @@ import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertNotNull;
 import static junit.framework.TestCase.assertTrue;
 
+import java.util.Collections;
 import java.util.List;
 
 import com.hartwig.hmftools.esvee.prep.types.ReadGroup;
 import com.hartwig.hmftools.esvee.prep.types.PrepRead;
+import com.hartwig.hmftools.esvee.prep.types.ReadType;
 
 import org.junit.Test;
 
@@ -106,7 +110,7 @@ public class SpanningReadsCacheTest
 
         ReadGroup readGroup = new ReadGroup(read);
 
-        spanningReadCache.processSpanningReadGroups(List.of(readGroup));
+        spanningReadCache.processSpanningReadGroups(List.of(readGroup), Collections.emptyList());
 
         assertEquals(1, spanningReadCache.getCachedFragmentCount());
 
@@ -115,7 +119,7 @@ public class SpanningReadsCacheTest
 
         readGroup = new ReadGroup(mate);
 
-        spanningReadCache.processSpanningReadGroups(List.of(readGroup));
+        spanningReadCache.processSpanningReadGroups(List.of(readGroup), Collections.emptyList());
 
         assertEquals(0, spanningReadCache.getCachedFragmentCount());
 
@@ -126,7 +130,7 @@ public class SpanningReadsCacheTest
                 readId, CHR_1, 1000, CHR_1, 2000, true, false,
                 "2;3000;-;50M50S;60;0"));
 
-        spanningReadCache.processSpanningReadGroups(List.of(new ReadGroup(read)));
+        spanningReadCache.processSpanningReadGroups(List.of(new ReadGroup(read)), Collections.emptyList());
 
         assertEquals(1, spanningReadCache.getCachedFragmentCount());
 
@@ -134,14 +138,14 @@ public class SpanningReadsCacheTest
                 read.id(), CHR_1, 2000, CHR_1, 1000, false, false,
                 "3;4000;-;50M50S;60;0"));
 
-        spanningReadCache.processSpanningReadGroups(List.of(new ReadGroup(mate)));
+        spanningReadCache.processSpanningReadGroups(List.of(new ReadGroup(mate)), Collections.emptyList());
 
         assertEquals(1, spanningReadCache.getCachedFragmentCount());
 
         PrepRead supp1 = PrepRead.from(createSamRecord(
                 read.id(), CHR_2, 3000, CHR_1, 2000, true, true,
                 "1;1000;-;50M50S;60;0"));
-        spanningReadCache.processSpanningReadGroups(List.of(new ReadGroup(supp1)));
+        spanningReadCache.processSpanningReadGroups(List.of(new ReadGroup(supp1)), Collections.emptyList());
 
         assertEquals(1, spanningReadCache.getCachedFragmentCount());
 
@@ -154,7 +158,42 @@ public class SpanningReadsCacheTest
                 read.id(), CHR_3, 4000, CHR_1, 1000, false, true,
                 "1;2000;-;50M50S;60;0"));
 
-        spanningReadCache.processSpanningReadGroups(List.of(new ReadGroup(supp2)));
+        spanningReadCache.processSpanningReadGroups(List.of(new ReadGroup(supp2)), Collections.emptyList());
+
+        assertEquals(0, spanningReadCache.getCachedFragmentCount());
+
+        // test 3: candidate read coming before its junction mate
+        readId = "READ_003";
+
+        read = PrepRead.from(createSamRecord(
+                readId, CHR_1, 1000, CHR_1, 2000, true, false, ""));
+
+        read.setReadType(CANDIDATE_SUPPORT);
+
+        spanningReadCache.processSpanningReadGroups(Collections.emptyList(), List.of(new ReadGroup(read)));
+        assertEquals(CANDIDATE_SUPPORT, read.readType());
+
+        assertEquals(0, spanningReadCache.getCachedFragmentCount());
+
+        // now the junction mate
+        mate = PrepRead.from(createSamRecord(
+                read.id(), CHR_1, 2000, CHR_1, 1000, false, false, ""));
+        mate.setReadType(JUNCTION);
+
+        spanningReadCache.processSpanningReadGroups(List.of(new ReadGroup(mate)), Collections.emptyList());
+
+        // stored since candidate came first
+        assertEquals(1, spanningReadCache.getCachedFragmentCount());
+
+        // test 4: reverse the order
+        spanningReadCache.reset();
+
+        spanningReadCache.processSpanningReadGroups(List.of(new ReadGroup(mate)), Collections.emptyList());
+
+        assertEquals(1, spanningReadCache.getCachedFragmentCount());
+
+        spanningReadCache.processSpanningReadGroups(Collections.emptyList(), List.of(new ReadGroup(read)));
+        assertEquals(REMOTE_SUPPORT, read.readType());
 
         assertEquals(0, spanningReadCache.getCachedFragmentCount());
     }

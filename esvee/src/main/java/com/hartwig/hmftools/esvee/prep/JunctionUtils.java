@@ -18,7 +18,6 @@ import static com.hartwig.hmftools.esvee.prep.PrepConstants.MIN_EXACT_BASE_PERC;
 import static com.hartwig.hmftools.esvee.prep.ReadFilters.calcRepeatTrimmedAlignmentScore;
 import static com.hartwig.hmftools.esvee.prep.ReadFilters.isChimericRead;
 import static com.hartwig.hmftools.esvee.prep.types.FragmentData.unclippedPosition;
-import static com.hartwig.hmftools.esvee.prep.types.ReadGroupStatus.DUPLICATE;
 
 import java.util.Collections;
 import java.util.Comparator;

@@ -4,6 +4,7 @@ import static java.lang.Math.abs;
 
 import static com.hartwig.hmftools.esvee.assembly.AssemblyConfig.SV_LOGGER;
 import static com.hartwig.hmftools.esvee.prep.PrepConstants.BAM_RECORD_SAMPLE_ID_TAG;
+import static com.hartwig.hmftools.esvee.prep.types.ReadType.REMOTE_SUPPORT;
 
 import java.util.List;
 import java.util.Map;
@@ -17,7 +18,6 @@ import com.hartwig.hmftools.esvee.prep.types.ReadGroup;
 public class SpanningReadCache
 {
     private final PrepConfig mConfig;
-    private final int mPartitionSize;
 
     // a cache of read groups found from each chr-partition to help retrieve complete fragments (ie expected reads within a group)
     // when a new chr-partition completes, the following steps are done:
@@ -32,33 +32,19 @@ public class SpanningReadCache
     public SpanningReadCache(final PrepConfig config)
     {
         mConfig = config;
-        mPartitionSize = config.PartitionSize;
         mCachedReadGroups = Maps.newHashMap();
+
         mLastSnapshotCount = 0;
         mPerfCounter = new PerformanceCounter("SpanningReads");
     }
 
-    private static final String CHR_PARTITION_DELIM = "_";
     private static final int LOG_CACH_DIFF = 50000;
 
-    public static String formChromosomePartition(final String chromosome, int position, int partitionSize)
-    {
-        int partition = position / partitionSize;
-        return chromosome + CHR_PARTITION_DELIM + partition;
-    }
-
-    public static String chrFromChrPartition(final String chrPartition)
-    {
-        return chrPartition.split(CHR_PARTITION_DELIM, 2)[0];
-    }
-
-    private String chrPartition(final String chromosome, int position) { return formChromosomePartition(chromosome, position, mPartitionSize); }
-
-    public synchronized void processSpanningReadGroups(final List<ReadGroup> incompleteReadGroups)
+    public synchronized void processSpanningReadGroups(final List<ReadGroup> junctionGroups, final List<ReadGroup> candidateGroups)
     {
         List<CachedReadGroup> completedGroups = Lists.newArrayList();
 
-        for(ReadGroup readGroup : incompleteReadGroups)
+        for(ReadGroup readGroup : junctionGroups)
         {
             CachedReadGroup existingReadGroup = mCachedReadGroups.get(readGroup.id());
 
@@ -75,6 +61,21 @@ public class SpanningReadCache
                 CachedReadGroup newReadGroup = new CachedReadGroup(readGroup.id(), bamIndex);
                 newReadGroup.addReadInfos(readGroup.deriveReadInfo());
                 mCachedReadGroups.put(readGroup.id(), newReadGroup);
+            }
+        }
+
+        for(ReadGroup readGroup : candidateGroups)
+        {
+            CachedReadGroup existingReadGroup = mCachedReadGroups.get(readGroup.id());
+
+            if(existingReadGroup != null)
+            {
+                existingReadGroup.addReadInfos(readGroup.deriveReadInfo());
+
+                if(existingReadGroup.isComplete())
+                    completedGroups.add(existingReadGroup);
+
+                readGroup.reads().forEach(x -> x.setReadType(REMOTE_SUPPORT));
             }
         }
 
@@ -112,15 +113,6 @@ public class SpanningReadCache
         }
     }
 
-    private boolean ignoreChromosome(final String chrPartition)
-    {
-        if(mConfig.SpecificChrRegions.Chromosomes.isEmpty())
-            return false;
-
-        String chromosome = chrFromChrPartition(chrPartition);
-        return !mConfig.SpecificChrRegions.Chromosomes.contains(chromosome);
-    }
-
     public synchronized void logStats()
     {
         if(!mConfig.PerfDebug)
@@ -128,6 +120,36 @@ public class SpanningReadCache
 
         logCacheCount(true);
         mPerfCounter.logStats();
+    }
+
+    public void purgeOutsideSliceRegions()
+    {
+        List<String> purgeGroupIds = Lists.newArrayList();
+
+        for(CachedReadGroup readGroup : mCachedReadGroups.values())
+        {
+            if(readGroup.isComplete())
+                continue;
+
+            boolean allOutsideSpecificRegions = true;
+
+            for(ReadInfo read : readGroup.Reads)
+            {
+                if(read.Received)
+                    continue;
+
+                if(mConfig.SpecificChrRegions.includePosition(read.Chromosome, read.PosStart))
+                {
+                    allOutsideSpecificRegions = false;
+                    break;
+                }
+            }
+
+            if(allOutsideSpecificRegions)
+                purgeGroupIds.add(readGroup.ReadId);
+        }
+
+        purgeGroupIds.forEach(x -> mCachedReadGroups.remove(x));
     }
 
     @VisibleForTesting
