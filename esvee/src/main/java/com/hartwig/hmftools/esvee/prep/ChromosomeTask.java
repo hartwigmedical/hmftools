@@ -9,6 +9,7 @@ import static com.hartwig.hmftools.esvee.assembly.AssemblyConfig.SV_LOGGER;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -78,7 +79,7 @@ public class ChromosomeTask
         if(!runThreadTasks(workers))
             System.exit(1);
 
-        SV_LOGGER.info("chromosome({}) {} regions complete, stats: {}",
+        SV_LOGGER.info("chromosome({}) complete regions({}) {}",
                 mChromosome, regionCount, mCombinedStats.ReadStats.toString());
 
         if(Arrays.stream(mCombinedStats.ReadStats.ReadFilterCounts).anyMatch(x -> x > 0))

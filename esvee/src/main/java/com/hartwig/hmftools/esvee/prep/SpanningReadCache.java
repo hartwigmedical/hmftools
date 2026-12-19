@@ -28,11 +28,13 @@ public class SpanningReadCache
     private final PerformanceCounter mPerfCounter;
 
     private int mLastSnapshotCount;
+    private final boolean mLogReadIds;
 
     public SpanningReadCache(final PrepConfig config)
     {
         mConfig = config;
         mCachedReadGroups = Maps.newHashMap();
+        mLogReadIds = !mConfig.LogReadIds.isEmpty();
 
         mLastSnapshotCount = 0;
         mPerfCounter = new PerformanceCounter("SpanningReads");
@@ -47,6 +49,11 @@ public class SpanningReadCache
         for(ReadGroup readGroup : junctionGroups)
         {
             CachedReadGroup existingReadGroup = mCachedReadGroups.get(readGroup.id());
+
+            if(mLogReadIds && mConfig.LogReadIds.contains(readGroup.id()))
+            {
+                SV_LOGGER.debug("specific junction readGroup({}) in spanning cache", readGroup);
+            }
 
             if(existingReadGroup != null)
             {
@@ -66,6 +73,11 @@ public class SpanningReadCache
 
         for(ReadGroup readGroup : candidateGroups)
         {
+            if(mLogReadIds && mConfig.LogReadIds.contains(readGroup.id()))
+            {
+                SV_LOGGER.debug("specific candidate readGroup({}) in spanning cache", readGroup);
+            }
+
             CachedReadGroup existingReadGroup = mCachedReadGroups.get(readGroup.id());
 
             if(existingReadGroup != null)
@@ -122,34 +134,97 @@ public class SpanningReadCache
         mPerfCounter.logStats();
     }
 
-    public void purgeOutsideSliceRegions()
+    public void purgeGroups(boolean checkSpecificRegions)
     {
         List<String> purgeGroupIds = Lists.newArrayList();
+
+        int completeGroups = 0;
+        int nonSpecificRegionGroups = 0;
+
+        for(CachedReadGroup readGroup : mCachedReadGroups.values())
+        {
+            if(readGroup.isComplete())
+            {
+                purgeGroupIds.add(readGroup.ReadId);
+                ++completeGroups;
+                continue;
+            }
+
+            if(checkSpecificRegions)
+            {
+                boolean allOutsideSpecificRegions = true;
+
+                for(ReadInfo read : readGroup.Reads)
+                {
+                    if(read.Received)
+                        continue;
+
+                    if(mConfig.SpecificChrRegions.includePosition(read.Chromosome, read.PosStart))
+                    {
+                        allOutsideSpecificRegions = false;
+                        break;
+                    }
+                }
+
+                if(allOutsideSpecificRegions)
+                {
+                    ++nonSpecificRegionGroups;
+                    purgeGroupIds.add(readGroup.ReadId);
+                }
+            }
+        }
+
+        if(purgeGroupIds.isEmpty())
+            return;
+
+        purgeGroupIds.forEach(x -> mCachedReadGroups.remove(x));
+
+        SV_LOGGER.debug("spanning cache purged groups({} complete={} non-region={}) remaining({})",
+                completeGroups + nonSpecificRegionGroups, completeGroups, nonSpecificRegionGroups, mCachedReadGroups.size());
+    }
+
+    public void logFinalCounts()
+    {
+        int cachedGroupCount = mCachedReadGroups.size();
+
+        int totalMissingMates = 0;
+        int totalMissingSupps = 0;
+        int groupOnlyMissingMate = 0;
+        int groupOnlyMissingSupp = 0;
 
         for(CachedReadGroup readGroup : mCachedReadGroups.values())
         {
             if(readGroup.isComplete())
                 continue;
 
-            boolean allOutsideSpecificRegions = true;
+            int missingSupps = 0;
+            boolean missingMate = false;
 
             for(ReadInfo read : readGroup.Reads)
             {
-                if(read.Received)
-                    continue;
-
-                if(mConfig.SpecificChrRegions.includePosition(read.Chromosome, read.PosStart))
+                if(read.Supplementary)
                 {
-                    allOutsideSpecificRegions = false;
-                    break;
+                    ++missingSupps;
+                }
+                else
+                {
+                    missingMate = true;
                 }
             }
 
-            if(allOutsideSpecificRegions)
-                purgeGroupIds.add(readGroup.ReadId);
+            if(missingMate && missingSupps == 0)
+                ++groupOnlyMissingMate;
+            else if(!missingMate && missingSupps > 0)
+                ++groupOnlyMissingSupp;
+
+            if(missingMate)
+                ++totalMissingMates;
+
+            totalMissingSupps += missingSupps;
         }
 
-        purgeGroupIds.forEach(x -> mCachedReadGroups.remove(x));
+        SV_LOGGER.info("spanning cache final counts: groups({} missingMate={} missingSupp={}) total missing(mate={} supp={})",
+                cachedGroupCount, groupOnlyMissingMate, groupOnlyMissingSupp, totalMissingMates, totalMissingSupps);
     }
 
     @VisibleForTesting

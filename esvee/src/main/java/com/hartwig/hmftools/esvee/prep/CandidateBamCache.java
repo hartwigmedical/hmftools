@@ -92,9 +92,11 @@ public class CandidateBamCache
         if(!TaskExecutor.executeTasks(callableList, mConfig.Threads))
             System.exit(1);
 
-        int totalMatched = candidateBamReaders.stream().mapToInt(x -> x.matchedReads()).sum();
+        int totalMatchedReads = candidateBamReaders.stream().mapToInt(x -> x.matchedReads()).sum();
+        int completeGroups = (int)readGroups.values().stream().filter(x -> x.isComplete()).count();
 
-        SV_LOGGER.info("candidate reads assignment complete, total matched({})", totalMatched);
+        SV_LOGGER.info("candidate reads assignment complete, total matched reads({}) complete read groups({})",
+                totalMatchedReads, completeGroups);
 
         // clean-up cache files
         if(!mConfig.NoCleanUp)

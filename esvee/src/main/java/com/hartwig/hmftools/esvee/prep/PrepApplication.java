@@ -70,16 +70,17 @@ public class PrepApplication
             }
         }
 
-        if(mConfig.SpecificChrRegions.hasFilters() && !mConfig.SliceOutsideRegions)
-        {
-            // purge any groups missing reads outside the specific configured regions
-            mSpanningReadCache.purgeOutsideSliceRegions();
-        }
-
         mCandidateBamCache.assignCandidateReads(mWriter, mSpanningReadCache.cachedReadGroups());
 
-        RemoteReadSlicer remoteReadSlicer = new RemoteReadSlicer(mConfig, mWriter, mSpanningReadCache.cachedReadGroups());
-        remoteReadSlicer.extractRemoteReads();
+        mSpanningReadCache.purgeGroups(mConfig.SpecificChrRegions.hasFilters());
+
+        if(mConfig.SliceRemoteRegions)
+        {
+            RemoteReadSlicer remoteReadSlicer = new RemoteReadSlicer(mConfig, mWriter, mSpanningReadCache.cachedReadGroups());
+            remoteReadSlicer.extractRemoteReads();
+        }
+
+        mSpanningReadCache.logFinalCounts();
 
         writeDiscordantStats(mConfig, combinedStats.ReadStats.TotalReads, mWriter.writtenCount(), combinedStats.Discordants);
 

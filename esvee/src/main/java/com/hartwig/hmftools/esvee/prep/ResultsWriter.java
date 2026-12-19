@@ -41,10 +41,12 @@ public class ResultsWriter
     private final BufferedWriter mReadWriter;
     private final BufferedWriter mJunctionWriter;
     private final BamWriter mBamWriter;
+    private final boolean mLogReadIds;
 
     public ResultsWriter(final PrepConfig config)
     {
         mConfig = config;
+        mLogReadIds = !mConfig.LogReadIds.isEmpty();
 
         if(mConfig.OutputDir == null)
         {
@@ -72,6 +74,11 @@ public class ResultsWriter
     {
         for(ReadGroup readGroup : readGroups)
         {
+            if(mLogReadIds && mConfig.LogReadIds.contains(readGroup.id()))
+            {
+                SV_LOGGER.debug("specific readGroup({}) writing to output", readGroup);
+            }
+
             if(filterReadGroup(readGroup))
                 continue;
 

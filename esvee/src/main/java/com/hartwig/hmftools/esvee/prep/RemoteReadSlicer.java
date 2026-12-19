@@ -145,7 +145,7 @@ public class RemoteReadSlicer
                 if(read.Received)
                     continue;
 
-                if(mConfig.SpecificChrRegions.hasFilters() && !mConfig.SliceOutsideRegions)
+                if(mConfig.SpecificChrRegions.hasFilters())
                 {
                     if(!mConfig.SpecificChrRegions.includePosition(read.Chromosome, read.PosStart))
                         continue;
@@ -300,7 +300,6 @@ public class RemoteReadSlicer
             ++mMatchedReads;
 
             record.setAttribute(BAM_RECORD_SAMPLE_ID_TAG, mCurrentSampleId);
-            record.setDuplicateReadFlag(false); // in case Redux has set this inconsistently
 
             PrepRead read = PrepRead.from(record);
             read.setReadType(ReadType.REMOTE_SUPPORT);
