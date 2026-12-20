@@ -234,22 +234,11 @@ public class ResultsWriter
         // - cannot be a group of only supplementaries (in case the group is an unmarked duplicate)
         for(PrepRead read : readGroup.reads())
         {
-            if(filterBamRecord(read))
-                continue;
-
             if(read.written())
                 continue;
 
             mBamWriter.writeRecord(read.record());
         }
-    }
-
-    private boolean filterBamRecord(final PrepRead read)
-    {
-        if(ReadFilterType.isSet(read.filters(), ReadFilterType.POLY_G_SC))
-            return true;
-
-        return false;
     }
 
     private BufferedWriter initialiseReadWriter()

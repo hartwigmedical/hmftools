@@ -13,9 +13,6 @@ import static com.hartwig.hmftools.common.bam.SamRecordUtils.NUM_MUTATONS_ATTRIB
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.inferredInsertSizeAbs;
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.mateUnmapped;
 import static com.hartwig.hmftools.common.codon.Nucleotides.DNA_N_BYTE;
-import static com.hartwig.hmftools.common.region.ExcludedRegions.POLY_C_INSERT;
-import static com.hartwig.hmftools.common.region.ExcludedRegions.POLY_G_INSERT;
-import static com.hartwig.hmftools.common.region.ExcludedRegions.POLY_G_LENGTH;
 import static com.hartwig.hmftools.common.sv.LineElements.LINE_POLY_AT_REQ;
 import static com.hartwig.hmftools.common.utils.Arrays.copyArray;
 import static com.hartwig.hmftools.esvee.common.CommonUtils.aboveMinQual;
@@ -28,23 +25,25 @@ import static com.hartwig.hmftools.esvee.prep.PrepConstants.MAX_SOFT_CLIP_LOW_QU
 import static com.hartwig.hmftools.esvee.prep.PrepConstants.MIN_CALC_ALIGNMENT_SCORE_SUPP;
 import static com.hartwig.hmftools.esvee.prep.PrepConstants.MIN_CALC_ALIGNMENT_SCORE_SUPP_LENIENT;
 import static com.hartwig.hmftools.esvee.prep.PrepConstants.MIN_SUPP_CALC_ALIGNMENT_SCORE;
+import static com.hartwig.hmftools.esvee.prep.PrepConstants.POLY_G_C_LENGTH;
 import static com.hartwig.hmftools.esvee.prep.PrepConstants.REPEAT_BREAK_CHECK_LENGTH;
 import static com.hartwig.hmftools.esvee.prep.PrepConstants.REPEAT_BREAK_MIN_MAP_QUAL;
 import static com.hartwig.hmftools.esvee.prep.PrepConstants.REPEAT_BREAK_MIN_SC_LENGTH;
 import static com.hartwig.hmftools.esvee.prep.PrepConstants.SUPP_SHORT_ALIGNMENT_MIN_MAP_QUAL;
-import static com.hartwig.hmftools.esvee.prep.types.ReadFilterType.SUPP_POORLY_MAPPED;
 
 import static htsjdk.samtools.CigarOperator.M;
 
 import java.util.List;
 
 import com.hartwig.hmftools.common.codon.Nucleotides;
+import com.hartwig.hmftools.common.utils.StartEndPair;
 import com.hartwig.hmftools.esvee.assembly.types.RepeatInfo;
 import com.hartwig.hmftools.esvee.prep.types.PrepRead;
 import com.hartwig.hmftools.esvee.prep.types.ReadFilterConfig;
 import com.hartwig.hmftools.esvee.prep.types.ReadFilterType;
 
 import htsjdk.samtools.CigarElement;
+import htsjdk.samtools.CigarOperator;
 import htsjdk.samtools.SAMRecord;
 
 public class ReadFilters
@@ -58,7 +57,7 @@ public class ReadFilters
 
     public ReadFilterConfig config() { return mConfig; }
 
-    private static final int MIN_CHECK_SC_BASES = min(LINE_POLY_AT_REQ, POLY_G_LENGTH);
+    private static final int MIN_CHECK_SC_BASES = min(LINE_POLY_AT_REQ, POLY_G_C_LENGTH);
 
     public boolean ignoreRead(final SAMRecord record, boolean hasLineTail)
     {
@@ -66,8 +65,11 @@ public class ReadFilters
         if(!hasLineTail && filterLowQualRead(record))
             return true;
 
-        // if(filterPoorMappedSupplementary(record))
-        //    return true;
+        if(hasPolyGSoftClip(record))
+            return true;
+
+        if(filterPoorMappedSupplementary(record))
+            return true;
 
         if(!record.getReadPairedFlag())
             return false;
@@ -116,6 +118,61 @@ public class ReadFilters
 
         // very short repetitive section trigger this rule even if map qual is higher
         return adjustedAlignScore < MIN_SUPP_CALC_ALIGNMENT_SCORE;
+    }
+
+    public static boolean hasPolyGSoftClip(final SAMRecord record)
+    {
+        List<CigarElement> cigarElements = record.getCigar().getCigarElements();
+
+        if(cigarElements.size() <= 1)
+            return false;
+
+        int baseLength = record.getReadBases().length;
+
+        for(StartEndPair se : StartEndPair.values())
+        {
+            boolean fromStart = se.isStart();
+            CigarElement element = fromStart ? cigarElements.get(0) : cigarElements.get(cigarElements.size() - 1);
+
+            if(element.getOperator() != CigarOperator.S)
+                continue;
+
+            int scBaseCount = element.getLength();
+
+            if(scBaseCount < POLY_G_C_LENGTH)
+                continue;
+
+            // 20 bases, soft-clip length = 10, then either 0-9 or 10-19
+            int scStart = fromStart ? 0 : baseLength - scBaseCount;
+            int scEnd = scStart + scBaseCount - 1;
+
+            int gCount = 0;
+            int cCount = 0;
+
+            for(int i = scStart; i <= scEnd; ++i)
+            {
+                if(record.getReadBases()[i] == 'G')
+                {
+                    ++gCount;
+                    cCount = 0;
+                }
+                else if(record.getReadBases()[i] == 'C')
+                {
+                    ++cCount;
+                    gCount = 0;
+                }
+                else
+                {
+                    cCount = 0;
+                    gCount = 0;
+                }
+
+                if(cCount >= POLY_G_C_LENGTH || gCount >= POLY_G_C_LENGTH)
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     public static boolean filterLowQualRead(final SAMRecord read)
@@ -243,14 +300,8 @@ public class ReadFilters
                     read.addFilter(ReadFilterType.SOFT_CLIP_LOW_BASE_QUAL);
             }
 
-            String scBases = scBaseArray != null ? new String(scBaseArray) : "";
-
             // check for poly G/C inserts, then a break in a repetitive section, then poly A/T mobile line insertion
-            if(scLength >= POLY_G_LENGTH && (scBases.contains(POLY_G_INSERT) || scBases.contains(POLY_C_INSERT)))
-            {
-                read.addFilter(ReadFilterType.POLY_G_SC);
-            }
-            else if(!read.hasFilter(ReadFilterType.SOFT_CLIP_LENGTH))
+            if(!read.hasFilter(ReadFilterType.SOFT_CLIP_LENGTH))
             {
                 if((record.getMappingQuality() < REPEAT_BREAK_MIN_MAP_QUAL || scLength < REPEAT_BREAK_MIN_SC_LENGTH)
                 && isRepetitiveSectionBreak(record.getReadBases(), useLeftClip, scLength))
@@ -259,9 +310,6 @@ public class ReadFilters
                 }
             }
         }
-
-        if(filterPoorMappedSupplementary(record))
-            read.addFilter(SUPP_POORLY_MAPPED);
     }
 
     public static boolean isRepetitiveSectionBreak(final byte[] readBases, boolean leftClipped, int scLength)

@@ -8,12 +8,14 @@ import static com.hartwig.hmftools.common.test.MockRefGenome.generateRandomBases
 import static com.hartwig.hmftools.common.test.SamRecordTestUtils.DEFAULT_BASE_QUAL;
 import static com.hartwig.hmftools.common.test.SamRecordTestUtils.DEFAULT_MAP_QUAL;
 import static com.hartwig.hmftools.esvee.TestUtils.READ_ID_GENERATOR;
+import static com.hartwig.hmftools.esvee.TestUtils.REF_BASES_200;
 import static com.hartwig.hmftools.esvee.TestUtils.buildFlags;
 import static com.hartwig.hmftools.esvee.TestUtils.createSamRecord;
 import static com.hartwig.hmftools.esvee.TestUtils.makeCigarString;
 import static com.hartwig.hmftools.esvee.prep.JunctionUtils.hasExactJunctionSupport;
 import static com.hartwig.hmftools.esvee.prep.JunctionUtils.hasOtherJunctionSupport;
 import static com.hartwig.hmftools.esvee.prep.PrepConstants.MIN_ALIGNMENT_BASES;
+import static com.hartwig.hmftools.esvee.prep.PrepConstants.POLY_G_C_LENGTH;
 import static com.hartwig.hmftools.esvee.prep.TestUtils.READ_FILTERS;
 import static com.hartwig.hmftools.esvee.prep.types.ReadFilterType.INSERT_MAP_OVERLAP;
 import static com.hartwig.hmftools.esvee.prep.types.ReadFilterType.SOFT_CLIP_LENGTH;
@@ -236,6 +238,38 @@ public class ReadSupportTest
     }
 
     @Test
+    public void testPolyGCFilter()
+    {
+        ReadFilters readFilters = new ReadFilters(READ_FILTERS);
+
+        int requiredLength = POLY_G_C_LENGTH;
+        int minLength = requiredLength - 1;
+
+        String alignedBases = REF_BASES_200.substring(0, 20);
+
+        String readBases = "A" + "C".repeat(minLength) + alignedBases + "T" + "G".repeat(minLength) + "T";
+        SAMRecord read = createSamRecord("READ_001", CHR_1, 100, readBases, "16S20M17S");
+        assertFalse(readFilters.ignoreRead(read, false));
+
+        // with a break in the middle
+        readBases = "A" + "C".repeat(10) + "A" + "C".repeat(10) + alignedBases
+                + "T" + "G".repeat(10) + "T" + "C".repeat(10);
+        read = createSamRecord("READ_001", CHR_1, 100, readBases, "22S20M22S");
+
+        assertFalse(readFilters.ignoreRead(read, false));
+
+        readBases = "A" + "C".repeat(requiredLength) + "A" + alignedBases;
+        read = createSamRecord("READ_001", CHR_1, 100, readBases, "18S20M");
+
+        assertTrue(readFilters.ignoreRead(read, false));
+
+        readBases = alignedBases + "A" + "C".repeat(requiredLength) + "T";
+        read = createSamRecord("READ_001", CHR_1, 100, readBases, "20M18S");
+
+        assertTrue(readFilters.ignoreRead(read, false));
+    }
+
+    @Test
     public void testRepetitiveBreaks()
     {
         String bases = generateRandomBases(30);
@@ -243,13 +277,13 @@ public class ReadSupportTest
         assertFalse(isRepetitiveSectionBreak(bases.getBytes(), true, 10));
         assertFalse(isRepetitiveSectionBreak(bases.getBytes(), false, 10));
 
-        bases = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        bases = "A".repeat(30);
 
         assertTrue(isRepetitiveSectionBreak(bases.getBytes(), true, 10));
         assertTrue(isRepetitiveSectionBreak(bases.getBytes(), false, 10));
 
         // 2-base repeats
-        bases = "ATATATATATATATATATATATATATATAT";
+        bases = "AT".repeat(15);
 
         assertTrue(isRepetitiveSectionBreak(bases.getBytes(), true, 10));
         assertTrue(isRepetitiveSectionBreak(bases.getBytes(), false, 10));
@@ -261,7 +295,7 @@ public class ReadSupportTest
         assertFalse(isRepetitiveSectionBreak(bases.getBytes(), false, 10));
 
         // 3-base repeats
-        bases = "ATCATCATCATCATCATCATCATCATCATCATC";
+        bases = "ATC".repeat(11);
 
         assertTrue(isRepetitiveSectionBreak(bases.getBytes(), true, 10));
         assertTrue(isRepetitiveSectionBreak(bases.getBytes(), false, 10));

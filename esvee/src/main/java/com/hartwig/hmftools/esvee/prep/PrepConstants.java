@@ -44,6 +44,8 @@ public final class PrepConstants
     public static final int MIN_INDEL_ANCHOR_LENGTH = 10;
     public static final int SUPP_SHORT_ALIGNMENT_MIN_MAP_QUAL = 10;
 
+    public static final int POLY_G_C_LENGTH = 16;
+
     public static final int REPEAT_BREAK_CHECK_LENGTH = 9;
     public static final int REPEAT_BREAK_MIN_MAP_QUAL = 40;
     public static final int REPEAT_BREAK_MIN_SC_LENGTH = 50;
