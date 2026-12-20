@@ -476,3 +476,84 @@ def test_two_model_forest_passes_its_settings_on(synthetic_data):
         assert forest.fusion_overrides_ is None and not forest.sex_filter
         ## Neither forest has samples missing a block, so each has one calibrator
         assert set(forest.calibrators_) == {"shared"}
+
+
+## Two forests: mixing for samples with RNA ================================
+@pytest.fixture(scope="module")
+def no_rna_for_a(synthetic_data) -> tuple[pd.DataFrame, pd.Series, pd.DataFrame]:
+    """Synthetic data where every class-A sample is DNA-only, and class-A samples given RNA borrowed from class B"""
+    X, y = synthetic_data
+    X = X.copy()
+    rna_columns = [c for c in X.columns if c.startswith(("gene_exp", "alt_sj"))]
+    X.loc[y == "A", rna_columns] = np.nan
+    a_with_rna = X[y == "A"].copy()
+    donors = X.index[(y == "B") & has_rna(X)]
+    a_with_rna[rna_columns] = X.loc[np.resize(donors, len(a_with_rna)), rna_columns].to_numpy()
+    return X, y, a_with_rna
+
+
+def test_rna_mix_weights(no_rna_for_a):
+    X, y, _ = no_rna_for_a
+    n_rna = has_rna(X).groupby(y).sum()  ## A: 0, B and C: 35
+    for rna_mix, k, expected in [
+        ("smooth", 10, {"A": 0.0, "B": 35 / 45, "C": 35 / 45}),
+        ("switch", 10, {"A": 0.0, "B": 1.0, "C": 1.0}),
+        ("switch", 36, {"A": 0.0, "B": 0.0, "C": 0.0}),
+        ("none", 10, {"A": 0.0, "B": 1.0, "C": 1.0}),
+    ]:
+        clf = TwoModelRandomForest(model=small_forest(n_estimators=5), sex_filter=False, fusion_overrides_path=None,
+                                   calibrate=False, rna_mix=rna_mix, rna_mix_k=k).fit(X, y)
+        assert clf.rna_counts_.to_dict() == n_rna.to_dict()
+        assert clf.rna_weights_.to_dict() == pytest.approx(expected)
+
+
+def test_without_a_mix_a_type_with_no_rna_samples_gets_zero_when_rna_is_present(no_rna_for_a):
+    X, y, a_with_rna = no_rna_for_a
+    clf = TwoModelRandomForest(model=small_forest(), sex_filter=False, fusion_overrides_path=None).fit(X, y)
+    assert "A" not in clf.dna_rna_model_.classes_
+    assert (clf.predict_proba(a_with_rna)["A"] == 0).all()
+    assert (clf.predict_proba(X[y == "A"])["A"] > 0.5).all()  ## the same samples without RNA: DNA-only forest
+
+
+@pytest.mark.parametrize("rna_mix", ["smooth", "switch"])
+def test_mix_scores_a_type_with_no_rna_samples_by_the_dna_forest(no_rna_for_a, rna_mix):
+    X, y, a_with_rna = no_rna_for_a
+    clf = TwoModelRandomForest(model=small_forest(), sex_filter=False, fusion_overrides_path=None, calibrate=False,
+                               rna_mix=rna_mix).fit(X, y)
+    proba = clf.predict_proba(a_with_rna)
+    dna = clf.dna_model_.forest_proba(a_with_rna)
+    dna_rna = clf.dna_rna_model_.forest_proba(a_with_rna).reindex(columns=CLASSES, fill_value=0.0)
+
+    ## Before rescaling, A comes from the DNA-only forest alone and B, C mostly from the DNA+RNA forest
+    w = clf.rna_weights_
+    unscaled = dna_rna * w + dna * (1 - w)
+    pd.testing.assert_frame_equal(proba, unscaled.div(unscaled.sum(axis=1), axis=0))
+    assert w["A"] == 0
+    np.testing.assert_allclose(proba.sum(axis=1), 1.0)
+
+    ## Samples without RNA are untouched by the mix
+    pd.testing.assert_frame_equal(clf.predict_proba(X[y == "A"]), clf.dna_model_.predict_proba(X[y == "A"]))
+
+
+def test_mix_with_calibration_and_overrides(no_rna_for_a):
+    X, y, a_with_rna = no_rna_for_a
+    clf = TwoModelRandomForest(model=small_forest(), sex_filter=False, rna_mix="smooth").fit(X, y)
+    proba = clf.predict_proba(pd.concat([X, a_with_rna.set_axis([f"{i}_rna" for i in a_with_rna.index])]))
+    np.testing.assert_allclose(proba.sum(axis=1), 1.0)
+    assert proba.notna().all().all()
+
+    ## Each forest's calibrated probabilities are mixed: the DNA-only forest's calibrators cover type A
+    assert "A" in clf.dna_model_.calibrators_["shared"].calibrators
+    dna = clf.dna_model_.calibrated_proba(a_with_rna)
+    dna_rna = clf.dna_rna_model_.calibrated_proba(a_with_rna).reindex(columns=CLASSES, fill_value=0.0)
+    unscaled = dna_rna * clf.rna_weights_ + dna * (1 - clf.rna_weights_)
+    pd.testing.assert_frame_equal(clf.predict_proba(a_with_rna), unscaled.div(unscaled.sum(axis=1), axis=0))
+    assert (clf.predict(a_with_rna) == "A").all()
+
+
+def test_invalid_rna_mix_settings_raise(synthetic_data):
+    X, y = synthetic_data
+    with pytest.raises(ValueError, match="rna_mix must be"):
+        TwoModelRandomForest(model=small_forest(n_estimators=5), rna_mix="blend").fit(X, y)
+    with pytest.raises(ValueError, match="rna_mix_k must be > 0"):
+        TwoModelRandomForest(model=small_forest(n_estimators=5), rna_mix="smooth", rna_mix_k=0).fit(X, y)

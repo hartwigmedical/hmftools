@@ -605,6 +605,20 @@ class TwoModelRandomForest(ClassifierMixin, BaseEstimator):
     The DNA-only forest is trained on all samples, the DNA+RNA forest on the samples with RNA only. Each calibrates
     itself, so this matches pycuppa's separate DNA and RNA calibrators.
 
+    The DNA+RNA forest only knows the cancer types that have RNA samples in training: a sample with RNA of a type
+    whose training samples are all DNA-only would get 0 for its own type. `rna_mix` decides how samples with RNA are
+    scored:
+
+    - "none": the DNA+RNA forest alone (types it never saw get 0)
+    - "smooth": per type c, w_c x DNA+RNA forest + (1 - w_c) x DNA-only forest, with w_c = n_c / (n_c + rna_mix_k)
+      and n_c the type's RNA samples in training, then rescaled to sum to 1. A type without RNA samples is scored by
+      the DNA-only forest alone, a type with many by the DNA+RNA forest
+    - "switch": the same with w_c = 1 if n_c >= rna_mix_k, else 0
+
+    With "smooth" or "switch", each forest's probabilities are calibrated by its own calibrators first, then mixed,
+    then the overrides apply. (Calibrating after the mix doesn't work: that calibrator could only learn from samples
+    with RNA, so it would leave out exactly the types the mix is for, and pushes the others past them.)
+
     Parameters
     ----------
     dna_builders, rna_builders: lists of SubClassifier, default None
@@ -615,6 +629,20 @@ class TwoModelRandomForest(ClassifierMixin, BaseEstimator):
 
     calibrate, calibration_data, calibration_folds, fusion_overrides_path, sex_filter:
         Passed to both forests, see `CuppaRandomForest`
+
+    rna_mix: "none", "smooth" or "switch", default "none"
+        How samples with RNA are scored, see above
+
+    rna_mix_k: float, default 10
+        RNA samples at which a type is half DNA+RNA forest ("smooth"), or from which it is all DNA+RNA forest ("switch")
+
+    Attributes
+    ----------
+    rna_counts_: pandas Series
+        Training samples with RNA per class
+
+    rna_weights_: pandas Series
+        Weight of the DNA+RNA forest per class, for samples with RNA
     """
 
     def __init__(
@@ -627,6 +655,8 @@ class TwoModelRandomForest(ClassifierMixin, BaseEstimator):
         calibration_folds: int = 5,
         fusion_overrides_path: str | None = DEFAULT_FUSION_OVERRIDES_PATH,
         sex_filter: bool = True,
+        rna_mix: Literal["none", "smooth", "switch"] = "none",
+        rna_mix_k: float = 10.0,
     ):
         self.dna_builders = dna_builders
         self.rna_builders = rna_builders
@@ -636,6 +666,8 @@ class TwoModelRandomForest(ClassifierMixin, BaseEstimator):
         self.calibration_folds = calibration_folds
         self.fusion_overrides_path = fusion_overrides_path
         self.sex_filter = sex_filter
+        self.rna_mix = rna_mix
+        self.rna_mix_k = rna_mix_k
 
     def _rna_builders(self) -> list[SubClassifier]:
         return default_rna_builders() if self.rna_builders is None else list(self.rna_builders)
@@ -654,6 +686,11 @@ class TwoModelRandomForest(ClassifierMixin, BaseEstimator):
         ).all(axis=1)
 
     def fit(self, X: pd.DataFrame, y: pd.Series, groups: pd.Series | None = None) -> "TwoModelRandomForest":
+        if self.rna_mix not in ("none", "smooth", "switch"):
+            raise ValueError("rna_mix must be 'none', 'smooth' or 'switch'")
+        if self.rna_mix == "smooth" and not self.rna_mix_k > 0:
+            raise ValueError("rna_mix_k must be > 0 for rna_mix='smooth'")
+
         dna_builders = default_dna_builders() if self.dna_builders is None else list(self.dna_builders)
 
         self.dna_model_ = self._forest(dna_builders).fit(X, y, groups)
@@ -663,15 +700,33 @@ class TwoModelRandomForest(ClassifierMixin, BaseEstimator):
         self.dna_rna_model_.fit(X[with_rna], y[with_rna], None if groups is None else groups[with_rna])
 
         self.classes_ = self.dna_model_.classes_
+        self.rna_counts_ = y[with_rna].value_counts().reindex(self.classes_, fill_value=0).rename("n_rna_samples")
+        self.rna_weights_ = self._mix_weights(self.rna_counts_)
         return self
+
+    def _mix_weights(self, rna_counts: pd.Series) -> pd.Series:
+        if self.rna_mix == "smooth":
+            weights = rna_counts / (rna_counts + self.rna_mix_k)
+        elif self.rna_mix == "switch":
+            weights = (rna_counts >= self.rna_mix_k).astype(float)
+        else:
+            weights = (rna_counts > 0).astype(float)  ## what "none" amounts to
+        return weights.astype(float).rename("dna_rna_weight")
+
+    def _mix(self, dna_proba: pd.DataFrame, dna_rna_proba: pd.DataFrame) -> pd.DataFrame:
+        """Per class, the weighted mix of the two forests' probabilities, rescaled to sum to 1 per sample"""
+        dna_rna_proba = dna_rna_proba.reindex(columns=self.classes_, fill_value=0.0)
+        mixed = dna_rna_proba * self.rna_weights_ + dna_proba[self.classes_] * (1 - self.rna_weights_)
+        return mixed.div(mixed.sum(axis=1), axis=0)
 
     def predict_proba(self, X: pd.DataFrame) -> pd.DataFrame:
         """
         Returns
         -------
         pandas DataFrame of shape (n_samples, n_classes)
-            From the DNA+RNA forest for samples with RNA, from the DNA-only forest for the others. Classes the DNA+RNA
-            forest never saw get probability 0 there.
+            From the DNA-only forest for samples without RNA. For samples with RNA: from the DNA+RNA forest
+            (rna_mix="none", classes it never saw get 0), or from the mix of both forests' calibrated probabilities,
+            then the overrides
         """
         check_is_fitted(self, "dna_model_")
         with_rna = self.has_rna(X)
@@ -679,7 +734,12 @@ class TwoModelRandomForest(ClassifierMixin, BaseEstimator):
         if (~with_rna).any():
             parts.append(self.dna_model_.predict_proba(X[~with_rna]))
         if with_rna.any():
-            parts.append(self.dna_rna_model_.predict_proba(X[with_rna]).reindex(columns=self.classes_, fill_value=0.0))
+            X_rna = X[with_rna]
+            if self.rna_mix == "none":
+                parts.append(self.dna_rna_model_.predict_proba(X_rna).reindex(columns=self.classes_, fill_value=0.0))
+            else:
+                mixed = self._mix(self.dna_model_.calibrated_proba(X_rna), self.dna_rna_model_.calibrated_proba(X_rna))
+                parts.append(apply_overrides(mixed, X_rna, self.dna_model_.fusion_overrides_, self.sex_filter))
         return pd.concat(parts).loc[X.index]
 
     def predict(self, X: pd.DataFrame) -> pd.Series:
