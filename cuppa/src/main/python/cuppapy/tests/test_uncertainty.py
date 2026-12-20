@@ -205,3 +205,37 @@ def test_bar_fires_by_chance_on_many_small_types_and_the_minimum_size_stops_it()
 
     only_pan_cancer = permutation_test(reference, candidate, n_permutations=1000, min_type_samples=100).bar_by_chance
     assert only_pan_cancer["share_clears_low_end"] < by_chance["share_clears_low_end"]
+
+
+## The bar read on the ranges ================================
+def test_bar_by_range_needs_the_whole_range_past_the_threshold(similar_models, much_better_candidate):
+    reference, candidate = much_better_candidate
+    by_range = paired_bootstrap(reference, candidate, n_resamples=500, min_types=2).bar_by_range
+    assert by_range["clears_low_end"] and by_range["clears_high_end"] and not by_range["worse_low_end"]
+
+    ## Similar models: the observed difference is +2 points, but its range includes 0, so nothing counts
+    reference, candidate = similar_models
+    result = paired_bootstrap(reference, candidate, n_resamples=500, min_types=1)
+    assert result.pan_cancer["ci_low"] < 0 < result.pan_cancer["ci_high"]
+    by_range = result.bar_by_range
+    assert not by_range["clears_low_end"] and not by_range["worse_low_end"]
+    assert by_range["types_up_low"] == (result.per_type["ci_low"] > 5).sum()
+
+
+def test_bar_by_range_ignores_a_big_jump_in_a_tiny_type():
+    ## big: 200 samples, both models right on the same ones. tiny: 6 samples over 2 folds, candidate minus reference
+    ## per sample +1, 0, -1 in fold 0 (no change) and +1, +1, -1 in fold 1 (+33 points): +17 points on 6 samples
+    classes = ["big", "tiny"]
+    big_correct = [i % 4 != 0 for i in range(200)]
+    folds = [i % 2 for i in range(200)] + [0, 0, 0, 1, 1, 1]
+    true = ["big"] * 200 + ["tiny"] * 6
+    reference = predictions_from(folds, true, big_correct + [False, False, True, False, False, True], classes)
+    candidate = predictions_from(folds, true, big_correct + [True, False, False, True, True, False], classes)
+
+    no_pan = dict(min_types=1, pan_cancer_points=(100, 100))
+    assert compare(reference, candidate, **no_pan)["clears_low_end"]  ## the point estimate fires
+
+    result = paired_bootstrap(reference, candidate, n_resamples=500, **no_pan)
+    tiny = result.per_type.loc["tiny"]
+    assert tiny["points"] == pytest.approx(100 / 6) and tiny["ci_low"] < 0 < tiny["ci_high"]
+    assert not result.bar_by_range["clears_low_end"]  ## the range doesn't

@@ -251,6 +251,13 @@ class BootstrapResult:
     bar: pd.Series
     """Share of resamples in which the candidate clears / is worse by Luan's bar, at each end"""
 
+    bar_by_range: pd.Series
+    """
+    Luan's bar read on the ranges instead of the observed differences: a type counts as up only if its whole range is
+    past the threshold (low end of the range above +5 / +10), as down only if its whole range is below -5 / -10, and
+    likewise pan-cancer. Same keys as `metrics.bar_status()`
+    """
+
     pan_cancer_resamples: pd.Series
     """Pan-cancer difference in each resample, for plotting"""
 
@@ -319,10 +326,19 @@ def paired_bootstrap(
     counted = (per_type["n_samples"] >= min_type_samples).to_numpy()
     bar = _bar_shares(pan_draws, per_type_draws, counted, pan_cancer_points, per_type_points, min_types)
 
+    thresholds = dict(pan_cancer_points=pan_cancer_points, per_type_points=per_type_points, min_types=min_types)
+    ## "up" and "clears" from the low ends of the ranges, "down" and "worse" from the high ends
+    from_low = bar_status([pan_cancer["ci_low"]], per_type["ci_low"].to_numpy()[None, counted], **thresholds)
+    from_high = bar_status([pan_cancer["ci_high"]], per_type["ci_high"].to_numpy()[None, counted], **thresholds)
+    bar_by_range = pd.Series({
+        key: (from_low if key.startswith(("types_up", "clears")) else from_high)[key][0].item() for key in from_low
+    })
+
     return BootstrapResult(
         pan_cancer=pan_cancer,
         per_type=per_type,
         bar=bar,
+        bar_by_range=bar_by_range,
         pan_cancer_resamples=pd.Series(pan_draws, name="points").rename_axis("resample"),
     )
 
