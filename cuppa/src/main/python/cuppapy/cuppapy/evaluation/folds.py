@@ -25,6 +25,22 @@ def stable_hash(value: str, salt: str = "") -> int:
     return int(hashlib.sha256((salt + str(value)).encode()).hexdigest()[:16], 16)
 
 
+def patient_majority_class(y: pd.Series, groups: pd.Series) -> pd.Series:
+    """
+    Class per patient (index = patient id as a string): the class most of the patient's samples have, ties broken by
+    the first class in sorted order
+    """
+    if not y.index.equals(groups.index):
+        raise ValueError("`y` and `groups` must have the same index")
+    return (
+        pd.DataFrame({"patient": groups.astype(str), "cls": y.astype(str)})
+        .groupby(["patient", "cls"]).size().rename("n").reset_index()
+        .sort_values(["patient", "n", "cls"], ascending=[True, False, True])
+        .drop_duplicates("patient")
+        .set_index("patient")["cls"]
+    )
+
+
 def assign_folds(y: pd.Series, groups: pd.Series, n_folds: int = 10, salt: str = "cuppa") -> pd.Series:
     """
     Fold per sample
@@ -49,18 +65,10 @@ def assign_folds(y: pd.Series, groups: pd.Series, n_folds: int = 10, salt: str =
         class in sorted order). The deal carries on from one class to the next, so the folds also differ in size by at
         most one patient overall.
     """
-    if not y.index.equals(groups.index):
-        raise ValueError("`y` and `groups` must have the same index")
     if n_folds < 2:
         raise ValueError("n_folds must be at least 2")
 
-    patient_class = (
-        pd.DataFrame({"patient": groups.astype(str), "cls": y.astype(str)})
-        .groupby(["patient", "cls"]).size().rename("n").reset_index()
-        .sort_values(["patient", "n", "cls"], ascending=[True, False, True])
-        .drop_duplicates("patient")
-        .set_index("patient")["cls"]
-    )
+    patient_class = patient_majority_class(y, groups)
 
     patient_fold = {}
     position = 0

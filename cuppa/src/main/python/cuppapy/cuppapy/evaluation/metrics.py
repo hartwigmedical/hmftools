@@ -3,7 +3,7 @@ Metrics on a predictions table from `cross_val_predictions()` (columns "fold", "
 
 The deciding metric is Luan's (J, 2026-12-17): top-1 accuracy per fold, then the mean across folds, pan-cancer and per
 cancer type. "More than marginal": more than 2-3 points pan-cancer, or more than 5-10 points for at least 5 cancer
-types (`compare()`). Everything else here is a diagnostic.
+types (`compare()`). Everything else here is a diagnostic. How much of a difference could be noise: `uncertainty.py`.
 """
 
 from __future__ import annotations
@@ -72,12 +72,59 @@ def top1_per_class(predictions: pd.DataFrame) -> pd.DataFrame:
 
 
 ## Luan's bar ================================
+def check_paired(reference: pd.DataFrame, candidate: pd.DataFrame) -> None:
+    """Raises unless both tables cover the same samples, in the same folds, with the same true classes"""
+    if not reference.index.equals(candidate.index) or not reference[FOLD_COLUMN].equals(candidate[FOLD_COLUMN]):
+        raise ValueError("Reference and candidate must cover the same samples, in the same folds")
+    if not reference[TRUE_COLUMN].equals(candidate[TRUE_COLUMN]):
+        raise ValueError("Reference and candidate have different true classes")
+
+
+def bar_status(
+    pan_cancer: np.ndarray,
+    per_type: np.ndarray,
+    pan_cancer_points: tuple[float, float] = (2.0, 3.0),
+    per_type_points: tuple[float, float] = (5.0, 10.0),
+    min_types: int = 5,
+) -> dict[str, np.ndarray]:
+    """
+    Luan's bar on differences in points, for one comparison or many at once (e.g. bootstrap resamples)
+
+    Parameters
+    ----------
+    pan_cancer: array of shape (n,)
+        Pan-cancer difference (candidate - reference) of each comparison
+
+    per_type: array of shape (n, n_types)
+        Per-type differences. NaN (a type missing from a comparison) counts as neither up nor down
+
+    Returns
+    -------
+    dict of arrays of shape (n,): types_up_low/high, types_down_low/high, clears_low/high_end, worse_low/high_end
+    """
+    pan_cancer = np.asarray(pan_cancer, dtype=float)
+    per_type = np.asarray(per_type, dtype=float)
+    result = {}
+    for end, (pan_threshold, type_threshold) in {
+        "low": (pan_cancer_points[0], per_type_points[0]),
+        "high": (pan_cancer_points[1], per_type_points[1]),
+    }.items():
+        up = (per_type > type_threshold).sum(axis=1)  ## NaN compares False
+        down = (per_type < -type_threshold).sum(axis=1)
+        result[f"types_up_{end}"] = up
+        result[f"types_down_{end}"] = down
+        result[f"clears_{end}_end"] = (pan_cancer > pan_threshold) | (up >= min_types)
+        result[f"worse_{end}_end"] = (pan_cancer < -pan_threshold) | (down >= min_types)
+    return result
+
+
 def compare(
     reference: pd.DataFrame,
     candidate: pd.DataFrame,
     pan_cancer_points: tuple[float, float] = (2.0, 3.0),
     per_type_points: tuple[float, float] = (5.0, 10.0),
     min_types: int = 5,
+    min_type_samples: int = 0,
 ) -> pd.Series:
     """
     Candidate vs reference on the same samples and folds, against Luan's bar
@@ -85,39 +132,38 @@ def compare(
     The bar has a low and a high end: more than `pan_cancer_points` pan-cancer, or more than `per_type_points` for at
     least `min_types` cancer types. Both ends are reported.
 
+    Parameters
+    ----------
+    min_type_samples: int, default 0
+        Only types with at least this many samples count towards the per-type rule. A small type moves by many points
+        when one or two samples flip. 0 counts every type, as in Luan's bar
+
     Returns
     -------
     pandas Series
         pan_cancer_points: difference in mean top-1 across folds (candidate - reference), in points
         per_fold_diff_sd: spread of the per-fold differences, in points. A difference well inside it is noise
+        types_counted: types that count towards the per-type rule
         types_up_low / types_up_high: types up by more than the low / high per-type threshold
         types_down_low / types_down_high: same, down
         clears_low_end / clears_high_end: whether the candidate is better by the bar
         worse_low_end / worse_high_end: whether the candidate is worse by the bar (same thresholds, other way)
     """
-    if not reference.index.equals(candidate.index) or not reference[FOLD_COLUMN].equals(candidate[FOLD_COLUMN]):
-        raise ValueError("Reference and candidate must cover the same samples, in the same folds")
-    if not reference[TRUE_COLUMN].equals(candidate[TRUE_COLUMN]):
-        raise ValueError("Reference and candidate have different true classes")
+    check_paired(reference, candidate)
 
     per_fold_diff = 100 * (top1_by_fold(candidate) - top1_by_fold(reference))
     pan = 100 * (top1_pan_cancer(candidate)["mean_top1"] - top1_pan_cancer(reference)["mean_top1"])
-    per_type = 100 * (top1_per_class(candidate)["mean_top1"] - top1_per_class(reference)["mean_top1"])
+    ref_per_type = top1_per_class(reference)
+    per_type = 100 * (top1_per_class(candidate)["mean_top1"] - ref_per_type["mean_top1"])
+    per_type = per_type[ref_per_type["n_samples"] >= min_type_samples]
 
-    result = {
-        "pan_cancer_points": pan,
-        "per_fold_diff_sd": per_fold_diff.std(),
-    }
-    for end, (pan_threshold, type_threshold) in {
-        "low": (pan_cancer_points[0], per_type_points[0]),
-        "high": (pan_cancer_points[1], per_type_points[1]),
-    }.items():
-        up, down = int((per_type > type_threshold).sum()), int((per_type < -type_threshold).sum())
-        result[f"types_up_{end}"] = up
-        result[f"types_down_{end}"] = down
-        result[f"clears_{end}_end"] = bool(pan > pan_threshold or up >= min_types)
-        result[f"worse_{end}_end"] = bool(pan < -pan_threshold or down >= min_types)
-
+    status = bar_status(
+        np.array([pan]), per_type.to_numpy()[None, :],
+        pan_cancer_points=pan_cancer_points, per_type_points=per_type_points, min_types=min_types,
+    )
+    result = {"pan_cancer_points": pan, "per_fold_diff_sd": per_fold_diff.std(), "types_counted": len(per_type)}
+    for key, value in status.items():
+        result[key] = value[0].item()
     return pd.Series(result)
 
 
