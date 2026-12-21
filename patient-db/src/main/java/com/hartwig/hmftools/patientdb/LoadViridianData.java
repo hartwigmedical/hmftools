@@ -12,16 +12,16 @@ import java.sql.SQLException;
 import java.util.List;
 
 import com.hartwig.hmftools.common.utils.config.ConfigBuilder;
-import com.hartwig.hmftools.common.virusbreakend.VirusBreakend;
-import com.hartwig.hmftools.common.virusbreakend.VirusBreakendFile;
+import com.hartwig.hmftools.common.viridian.VirusReport;
+import com.hartwig.hmftools.common.viridian.VirusReportFile;
 import com.hartwig.hmftools.patientdb.dao.DatabaseAccess;
 
 import org.apache.commons.cli.ParseException;
 import org.jetbrains.annotations.NotNull;
 
-public class LoadVirusBreakendData
+public class LoadViridianData
 {
-    private static final String VIRUS_BREAKEND_TSV = "virus_breakend_tsv";
+    private static final String VIRUS_REPORT_TSV = "virus_report_tsv";
 
     public static void main(@NotNull String[] args) throws ParseException, SQLException, IOException
     {
@@ -29,27 +29,27 @@ public class LoadVirusBreakendData
 
         configBuilder.addConfigItem(SAMPLE, SAMPLE_DESC);
         addDatabaseCmdLineArgs(configBuilder, true);
-        configBuilder.addPath(VIRUS_BREAKEND_TSV, true, "Path towards the virus breakend TSV file");
+        configBuilder.addPath(VIRUS_REPORT_TSV, true, "Path towards the Viridian virus report TSV file");
 
         configBuilder.checkAndParseCommandLine(args);
 
         String sample = configBuilder.getValue(SAMPLE);
-        String virusBreakendTsv = configBuilder.getValue(VIRUS_BREAKEND_TSV);
 
-        try (DatabaseAccess dbWriter = databaseAccess(configBuilder))
+        String virusReportTsv = configBuilder.getValue(VIRUS_REPORT_TSV);
+
+        try(DatabaseAccess dbWriter = databaseAccess(configBuilder))
         {
-            LOGGER.info("Reading virus breakend TSV {}", virusBreakendTsv);
-            List<VirusBreakend> virusBreakends = VirusBreakendFile.read(virusBreakendTsv);
-            LOGGER.info(" Read {} virus breakends", virusBreakends.size());
+            LOGGER.info("Reading virus report TSV {}", virusReportTsv);
+            List<VirusReport> virusReports = VirusReportFile.read(virusReportTsv);
 
-            LOGGER.info("Writing virus breakends into database for {}", sample);
-            dbWriter.writeVirusBreakend(sample, virusBreakends);
+            LOGGER.info("Writing virus reports into database for {}", sample);
+            dbWriter.writeVirusReports(sample, virusReports);
 
             LOGGER.info("Complete");
         }
         catch (Exception e)
         {
-            LOGGER.error("Failed to load virus breakends", e);
+            LOGGER.error("Failed to load virus reports", e);
             System.exit(1);
         }
     }
