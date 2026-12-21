@@ -22,6 +22,9 @@ import com.hartwig.hmftools.compar.common.Mismatch;
 import com.hartwig.hmftools.compar.common.SourceType;
 import com.hartwig.hmftools.compar.common.WriteType;
 import com.hartwig.hmftools.compar.common.field.FieldValue;
+import com.hartwig.hmftools.compar.resource.PanelChangeCache;
+
+import org.jetbrains.annotations.Nullable;
 
 public class MismatchWriter
 {
@@ -33,8 +36,9 @@ public class MismatchWriter
     private final String mNewSourceLabel;
     private final CurationCache mCurationCache;
     private final boolean mWriteRemark;
+    private final PanelChangeCache mPanelChanges;
 
-    public MismatchWriter(final ComparConfig config)
+    public MismatchWriter(final ComparConfig config, @Nullable final PanelChangeCache panelChanges)
     {
         mConfig = config;
         mCombinedWriter = null;
@@ -45,6 +49,7 @@ public class MismatchWriter
 
         mCurationCache = config.CurationCacheFile != null ? new CurationCache(config.CurationCacheFile) : null;
         mWriteRemark = config.getSourceData(SourceType.OLD).isExpectedSourced(); // expected findings are read as OLD only
+        mPanelChanges = panelChanges;
     }
 
     public boolean initialiseOutputFiles(final FieldCheckCache fieldCheckCache)
@@ -90,7 +95,7 @@ public class MismatchWriter
 
                 BufferedWriter writer = createBufferedWriter(detailedFile, false);
 
-                writer.write(MismatchFile.commonHeader(false, mCurationCache != null));
+                writer.write(MismatchFile.commonHeader(false, mCurationCache != null, mPanelChanges != null));
 
                 List<String> compareFields = comparer.displayFieldNames();
 
@@ -111,7 +116,7 @@ public class MismatchWriter
 
                 boolean writeSourceLabels = mOldSourceLabel != null;
 
-                mCombinedWriter.write(MismatchFile.header(mWriteRemark, writeSourceLabels, mCurationCache != null));
+                mCombinedWriter.write(MismatchFile.header(mWriteRemark, writeSourceLabels, mCurationCache != null, mPanelChanges != null));
                 mCombinedWriter.newLine();
             }
         }
@@ -190,6 +195,7 @@ public class MismatchWriter
             final List<FieldDisplayInfo> fieldDisplayValues, final BufferedWriter categoryWriter) throws IOException
     {
         String statusStr = match.status() != null ? match.status().toString() : "";
+        String suggestedComment = mPanelChanges != null ? mPanelChanges.suggestedComment(mismatch) : null;
 
         if(mCombinedWriter != null)
         {
@@ -197,7 +203,7 @@ public class MismatchWriter
             sj.add(sampleId);
 
             String curationStatus = mOldSourceLabel != null || mCurationCache != null ? statusStr : null;
-            sj.add(MismatchFile.toTsv(mismatch, false, fieldDisplayValues, curationStatus));
+            sj.add(MismatchFile.toTsv(mismatch, false, fieldDisplayValues, curationStatus, mPanelChanges != null, suggestedComment));
 
             if(mWriteRemark)
                 sj.add(mismatch.OldItem != null ? mismatch.OldItem.remark() : "");
@@ -217,7 +223,8 @@ public class MismatchWriter
             categoryWriter.write(String.format("%s\t", sampleId));
 
             String curationStatus = mCurationCache != null ? statusStr : null;
-            categoryWriter.write(MismatchFile.toTsv(mismatch, true, fieldDisplayValues, curationStatus));
+            categoryWriter.write(MismatchFile.toTsv(
+                    mismatch, true, fieldDisplayValues, curationStatus, mPanelChanges != null, suggestedComment));
             categoryWriter.newLine();
         }
     }

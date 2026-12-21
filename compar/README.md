@@ -62,6 +62,7 @@ The category PANEL is equivalent to PURITY, MUTATION_BURDEN, DRIVER, SOMATIC_VAR
 | strict_field_config                                     | Requires `field_config_file` to explicitly set every compared field for every category being run; Compar exits with an error if any are missing       |
 | source_label_old & source_label_new                     | Labels for the old and new sources, written to the combined output (see [Curation Cache](#curation-cache))                                            |
 | curation_cache                                          | Single curation TSV for the pipeline, used to acknowledge known differences (see [Curation Cache](#curation-cache))                                   |
+| old_resources_dir & new_resources_dir                   | Resources directories, compared first with `ResourceCompar` to suggest `PANEL_DEFN` curations (see [Suggested curations](#suggested-curations))       |
 
 
 ### Sample ID Mappings
@@ -394,7 +395,8 @@ including a blank cell, stops the run.
 
 #### Curation type
 
-`CurationType` says how a cache row was made: `MANUAL` or `BATCH_INFERRED`. Any other value, including a blank cell, stops the run.
+`CurationType` says how a cache row was made: `MANUAL`, `BATCH_INFERRED` or `PANEL_DEFN`. Any other value, including a blank cell, stops
+the run.
 
 #### Verdict
 
@@ -458,6 +460,32 @@ The `Prev*` columns are `PrevComparison` (the cache row's `OldSource>NewSource`)
 
 A MYC row with only `MinCopyNumber(8/10)` gives `CurationStatus=ACKNOWLEDGED`. `MinCopyNumber(6/8)` gives `CHANGED_FROM_CACHE`, because
 only the latest cache row counts.
+
+#### Suggested curations
+
+With `-old_resources_dir` and `-new_resources_dir`, Compar first runs `ResourceCompar` on the two directories, which also writes
+`compar_resources.tsv` to the output directory. It then adds `SuggestedCurationType` and `SuggestedCurationComment` after `Differences`,
+using the differences in `DriverGenePanel.38.tsv` and `known_fusion_data.38.csv`. A suggestion is a proposal for a reviewer to copy into
+the curation cache; Compar does not apply it.
+
+`PANEL_DEFN` is suggested where reportability changed: a reported `OLD_ONLY` or `NEW_ONLY` row, or a `VALUE` row whose `Reported` value
+differs. Other differences in the row do not stop the suggestion. The comment names the resource change, with the new value:
+
+| Category | Resource entry | Fields named in the comment |
+|----------|----------------|-----------------------------|
+| `GERMLINE_AMP_DEL` | The gene in `DriverGenePanel.38.tsv` | `reportGermlineDeletion`, `reportGermlineAmplification` |
+| `DISRUPTION` | The gene in `DriverGenePanel.38.tsv` | `reportDisruption` |
+| `GERMLINE_SV` | The gene in `DriverGenePanel.38.tsv` | `reportGermlineDisruption` |
+| `SOMATIC_VARIANT` | The gene in `DriverGenePanel.38.tsv` | `reportMissense`, `reportNonsense`, `reportSplice`, `reportSomaticHotspot` |
+| `FUSION` | The `known_fusion_data.38.csv` entry for the fusion's `ReportedType` and genes, on either side | `KnownExonTranscript`, `KnownExonUpRange`, `KnownExonDownRange`, `HighImpactPromiscuous`, `Overrides` |
+
+An entry added to the resource gives `PANEL_DEFN: Added`, and a removed one gives `PANEL_DEFN: Removed`. A changed field gives, for
+example, `PANEL_DEFN: reportGermlineDeletion=NONE` or `PANEL_DEFN: HighImpactPromiscuous=true`; several changes are joined with `, `.
+Every listed field that changed is named, even one that doesn't apply to the row, such as `reportNonsense` on a missense variant. A
+`PROMISCUOUS_BOTH` fusion is matched to both its `PROMISCUOUS_5` and `PROMISCUOUS_3` entries.
+
+A renamed gene, or a fusion type renamed between versions such as `IG_KNOWN_PAIR` to `ENHANCER_KNOWN_PAIR`, shows as one entry removed and
+another added. Rows with no matching change have blank suggestion columns.
 
 ### Purity
 Data key: SampleId

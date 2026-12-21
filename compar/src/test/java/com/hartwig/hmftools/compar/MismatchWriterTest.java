@@ -23,6 +23,7 @@ import com.hartwig.hmftools.compar.common.WriteType;
 import com.hartwig.hmftools.compar.isofox.RnaFusionComparer;
 import com.hartwig.hmftools.compar.isofox.RnaFusionData;
 import com.hartwig.hmftools.compar.isofox.TestRnaFusionDataBuilder;
+import com.hartwig.hmftools.compar.resource.PanelChangeCache;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -235,6 +236,33 @@ public class MismatchWriterTest
     }
 
     @Test
+    public void panelChangesAddSuggestionColumns() throws IOException
+    {
+        ComparConfig config = createConfig(temp.newFolder(), null, null, null);
+        MismatchWriter writer = new MismatchWriter(config, new PanelChangeCache());
+
+        try
+        {
+            writer.initialiseOutputFiles(new FieldCheckCache());
+            writer.writeSampleMismatches(
+                    SAMPLE_ID, new RnaFusionComparer(config, Collections.emptyMap()), Lists.newArrayList(FUSION_OLD_ONLY));
+        }
+        finally
+        {
+            writer.close();
+        }
+
+        List<String> lines = Files.readAllLines(Paths.get(config.formOutputFilePrefix() + ".tsv"));
+
+        assertEquals(
+                "SampleId\tCategory\tMismatchType\tKey\tDifferences\tSuggestedCurationType\tSuggestedCurationComment\tOldValues\tNewValues",
+                lines.get(0));
+
+        List<String> row = Arrays.asList(lines.get(1).split(TSV_DELIM, -1));
+        assertEquals(List.of("", ""), row.subList(5, 7));
+    }
+
+    @Test
     public void outputMatchingCacheFileIsRejected() throws IOException
     {
         String filePrefix = "compar";
@@ -249,7 +277,7 @@ public class MismatchWriterTest
             ComparConfig config = createConfig(temp.getRoot(), null, null, temp.getRoot() + "/./" + cacheFile.getName());
             config.WriteTypes.add(WriteType.TYPE_SPECIFIC);
             config.WriteTypes.add(WriteType.FIELD_CONFIG);
-            MismatchWriter writer = new MismatchWriter(config);
+            MismatchWriter writer = new MismatchWriter(config, null);
 
             assertFalse(outputFile, writer.initialiseOutputFiles(new FieldCheckCache()));
             writer.close();
@@ -304,7 +332,7 @@ public class MismatchWriterTest
 
     private List<String> writeOutput(final ComparConfig config, final List<Mismatch> mismatches) throws IOException
     {
-        MismatchWriter writer = new MismatchWriter(config);
+        MismatchWriter writer = new MismatchWriter(config, null);
 
         try
         {
@@ -321,7 +349,7 @@ public class MismatchWriterTest
 
     private File writeCacheFile(final String filename, final List<List<String>> rows) throws IOException
     {
-        List<String> lines = Lists.newArrayList(MismatchFile.header(false, true, false) + TSV_DELIM + CURATION_HEADER);
+        List<String> lines = Lists.newArrayList(MismatchFile.header(false, true, false, false) + TSV_DELIM + CURATION_HEADER);
 
         for(List<String> row : rows)
         {

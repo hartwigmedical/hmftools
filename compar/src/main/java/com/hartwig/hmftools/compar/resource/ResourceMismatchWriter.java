@@ -20,8 +20,6 @@ import java.io.IOException;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import org.jetbrains.annotations.Nullable;
-
 public class ResourceMismatchWriter implements AutoCloseable
 {
     private final BufferedWriter mWriter;
@@ -34,10 +32,13 @@ public class ResourceMismatchWriter implements AutoCloseable
         writeRow(FLD_CATEGORY, FLD_FILE, FLD_MISMATCH_TYPE, FLD_ITEM_KEY, FLD_DIFFERENCES, FLD_OLD_VALUES, FLD_NEW_VALUES);
     }
 
-    public void writeMismatches(
-            final ResourceFilePair filePair, final List<ResourceMismatch> mismatches, @Nullable final ResourceFile oldFile,
-            @Nullable final ResourceFile newFile) throws IOException
+    public void writeMismatches(final ResourceFileComparison fileComparison) throws IOException
     {
+        ResourceFilePair filePair = fileComparison.filePair();
+        List<ResourceMismatch> mismatches = fileComparison.mismatches();
+        ResourceFile oldFile = fileComparison.oldFile();
+        ResourceFile newFile = fileComparison.newFile();
+
         String category = filePair.definition().Type.toString();
 
         for(ResourceMismatch mismatch : mismatches)

@@ -44,6 +44,11 @@ public class ResourceCompar
 
     public boolean run()
     {
+        return run(null);
+    }
+
+    public boolean run(@Nullable final PanelChangeCache panelChanges)
+    {
         CMP_LOGGER.info("comparing resources: old({}) new({})", mConfig.OldResourcesDir, mConfig.NewResourcesDir);
 
         try(ResourceMismatchWriter writer = new ResourceMismatchWriter(mConfig))
@@ -57,7 +62,11 @@ public class ResourceCompar
 
                 for(ResourceFilePair filePair : pairFiles(definition, oldFiles, newFiles))
                 {
-                    compareFiles(filePair, writer);
+                    ResourceFileComparison fileComparison = compareFiles(filePair);
+                    writer.writeMismatches(fileComparison);
+
+                    if(panelChanges != null)
+                        panelChanges.loadChanges(fileComparison);
                 }
             }
         }
@@ -113,7 +122,7 @@ public class ResourceCompar
         return filesByName;
     }
 
-    private static void compareFiles(final ResourceFilePair filePair, final ResourceMismatchWriter writer) throws IOException
+    private static ResourceFileComparison compareFiles(final ResourceFilePair filePair) throws IOException
     {
         ResourceDefinition definition = filePair.definition();
         List<ResourceMismatch> mismatches = Lists.newArrayList();
@@ -140,7 +149,7 @@ public class ResourceCompar
         }
 
         CMP_LOGGER.info("{} file({}) mismatches({})", definition.Type, filePair.fileName(), mismatches.size());
-        writer.writeMismatches(filePair, mismatches, oldFile, newFile);
+        return new ResourceFileComparison(filePair, mismatches, oldFile, newFile);
     }
 
     @Nullable

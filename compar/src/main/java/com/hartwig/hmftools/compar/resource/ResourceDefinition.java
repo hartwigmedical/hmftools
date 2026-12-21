@@ -57,6 +57,15 @@ public class ResourceDefinition
     private static final String VCF_ALT = "ALT";
     private static final String VCF_INFO = "INFO";
 
+    public static final String FLD_REPORT_MISSENSE = "reportMissense";
+    public static final String FLD_REPORT_NONSENSE = "reportNonsense";
+    public static final String FLD_REPORT_SPLICE = "reportSplice";
+    public static final String FLD_REPORT_SOMATIC_HOTSPOT = "reportSomaticHotspot";
+    public static final String FLD_REPORT_DISRUPTION = "reportDisruption";
+    public static final String FLD_REPORT_GERMLINE_DISRUPTION = "reportGermlineDisruption";
+    public static final String FLD_REPORT_GERMLINE_DELETION = "reportGermlineDeletion";
+    public static final String FLD_REPORT_GERMLINE_AMPLIFICATION = "reportGermlineAmplification";
+
     private static final String BED_NAME = "name";
     private static final String BED_SCORE = "score";
 
@@ -118,23 +127,23 @@ public class ResourceDefinition
     private static ResourceDefinition driverGenePanel()
     {
         List<ResourceField> fields = List.of(
-                compared("reportMissense", BOOLEAN),
-                compared("reportNonsense", BOOLEAN),
-                compared("reportSplice", BOOLEAN),
+                compared(FLD_REPORT_MISSENSE, BOOLEAN),
+                compared(FLD_REPORT_NONSENSE, BOOLEAN),
+                compared(FLD_REPORT_SPLICE, BOOLEAN),
                 compared("reportDeletion", BOOLEAN),
                 compared("reportHetDeletion", BOOLEAN, Boolean.FALSE.toString()),
                 compared("reportLoh", BOOLEAN, Boolean.FALSE.toString()),
                 compared("hetDeletionThreshold", DOUBLE, String.valueOf(DEFAULT_DRIVER_HET_DELETION_THRESHOLD)),
-                compared("reportDisruption", BOOLEAN),
+                compared(FLD_REPORT_DISRUPTION, BOOLEAN),
                 compared("reportAmplification", BOOLEAN),
                 compared("amplificationRatio", DOUBLE, String.valueOf(DEFAULT_DRIVER_AMPLIFICATION_PLOIDY_RATIO)),
-                compared("reportSomaticHotspot", BOOLEAN),
+                compared(FLD_REPORT_SOMATIC_HOTSPOT, BOOLEAN),
                 compared("likelihoodType", STRING),
                 compared("reportGermlineVariant", GERMLINE_REPORTING),
                 compared("reportGermlineHotspot", GERMLINE_REPORTING),
-                compared("reportGermlineDisruption", GERMLINE_REPORTING),
-                compared("reportGermlineDeletion", GERMLINE_REPORTING),
-                compared("reportGermlineAmplification", BOOLEAN, Boolean.FALSE.toString()),
+                compared(FLD_REPORT_GERMLINE_DISRUPTION, GERMLINE_REPORTING),
+                compared(FLD_REPORT_GERMLINE_DELETION, GERMLINE_REPORTING),
+                compared(FLD_REPORT_GERMLINE_AMPLIFICATION, BOOLEAN, Boolean.FALSE.toString()),
                 compared("additionalReportedTranscripts", STRING),
                 compared("reportPGX", BOOLEAN),
                 compared("reportHighExpression", BOOLEAN, Boolean.FALSE.toString()),

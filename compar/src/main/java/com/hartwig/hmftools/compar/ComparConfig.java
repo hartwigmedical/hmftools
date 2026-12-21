@@ -36,6 +36,8 @@ import static com.hartwig.hmftools.compar.common.PipelineSourcePaths.registerCon
 import static com.hartwig.hmftools.compar.common.MatchLevel.REPORTABLE;
 import static com.hartwig.hmftools.compar.common.SourceType.NEW;
 import static com.hartwig.hmftools.compar.common.SourceType.OLD;
+import static com.hartwig.hmftools.compar.resource.ResourceComparConfig.NEW_RESOURCES_DIR;
+import static com.hartwig.hmftools.compar.resource.ResourceComparConfig.OLD_RESOURCES_DIR;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -88,6 +90,8 @@ public class ComparConfig
     public final String OutputDir;
     public final String OutputId;
     public final String CurationCacheFile;
+    public final String OldResourcesDir;
+    public final String NewResourcesDir;
 
     public final Set<WriteType> WriteTypes;
     public final boolean IncludeMatches;
@@ -161,6 +165,8 @@ public class ComparConfig
         OutputDir = parseOutputDir(configBuilder);
         OutputId = configBuilder.getValue(OUTPUT_ID);
         CurationCacheFile = configBuilder.getValue(CURATION_CACHE);
+        OldResourcesDir = configBuilder.getValue(OLD_RESOURCES_DIR);
+        NewResourcesDir = configBuilder.getValue(NEW_RESOURCES_DIR);
 
         WriteTypes = Sets.newHashSet(WriteType.fromConfigStr(configBuilder.getValue(WRITE_TYPES)));
 
@@ -443,6 +449,12 @@ public class ComparConfig
             return false;
         }
 
+        if((OldResourcesDir == null) != (NewResourcesDir == null))
+        {
+            CMP_LOGGER.error("old and new resources directories must both be set");
+            return false;
+        }
+
         if((oldLabel != null || CurationCacheFile != null) && !WriteTypes.contains(WriteType.GENERIC))
         {
             CMP_LOGGER.error("source labels and curation cache require {} output", WriteType.GENERIC);
@@ -480,6 +492,8 @@ public class ComparConfig
         configBuilder.addConfigItem(WRITE_TYPES, enumValueSelectionAsStr(WriteType.values(), "Write types"));
         configBuilder.addFlag(WRITE_DETAILED_FILES, "Write per-type details files");
         configBuilder.addConfigItem(CURATION_CACHE, "Curation cache TSV file for this pipeline");
+        configBuilder.addPath(OLD_RESOURCES_DIR, false, "Old resources directory, compared first to suggest PANEL_DEFN curations");
+        configBuilder.addPath(NEW_RESOURCES_DIR, false, "New resources directory, compared first to suggest PANEL_DEFN curations");
         configBuilder.addFlag(INCLUDE_MATCHES, "Also write matches to output file(s)");
         configBuilder.addFlag(RESTRICT_TO_DRIVERS, "Restrict any comparison involving genes to driver gene panel");
         configBuilder.addFlag(REQUIRES_LIFTOVER, "Lift over 'old' positions from v37 to v 38");
@@ -516,6 +530,8 @@ public class ComparConfig
         LiftoverCache = new GenomeLiftoverCache();
         RequiresLiftover = false;
         CurationCacheFile = null;
+        OldResourcesDir = null;
+        NewResourcesDir = null;
         StrictFieldConfig = false;
         FieldCheckOverridesFile = null;
     }
