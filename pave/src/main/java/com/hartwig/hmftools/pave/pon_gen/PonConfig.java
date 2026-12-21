@@ -8,10 +8,6 @@ import static com.hartwig.hmftools.common.perf.TaskExecutor.addThreadOptions;
 import static com.hartwig.hmftools.common.perf.TaskExecutor.parseThreads;
 import static com.hartwig.hmftools.common.utils.config.ConfigUtils.addLoggingOptions;
 import static com.hartwig.hmftools.common.utils.config.ConfigUtils.addSampleIdFile;
-import static com.hartwig.hmftools.common.variant.VariantHotspotFile.GERMLINE_HOTSPOT_FILE;
-import static com.hartwig.hmftools.common.variant.VariantHotspotFile.GERMLINE_HOTSPOT_FILE_DESC;
-import static com.hartwig.hmftools.common.variant.VariantHotspotFile.SOMATIC_HOTSPOT_FILE;
-import static com.hartwig.hmftools.common.variant.VariantHotspotFile.SOMATIC_HOTSPOT_FILE_DESC;
 import static com.hartwig.hmftools.common.variant.pon.PonCache.PON_FILE;
 import static com.hartwig.hmftools.common.variant.pon.PonCache.PON_FILE_DESC;
 import static com.hartwig.hmftools.pave.PaveConfig.PV_LOGGER;
@@ -49,6 +45,12 @@ public class PonConfig
 
     public static final String WRITE_DETAILED = "write_detailed";
     public static final String MANUAL_ENTRIES = "manual_entries";
+
+    protected static final String SOMATIC_HOTSPOT_FILE = "somatic_hotspots";
+    protected static final String SOMATIC_HOTSPOT_FILE_DESC = "Somatic hotspot TSV";
+
+    protected static final String GERMLINE_HOTSPOT_FILE = "germline_hotspots";
+    protected static final String GERMLINE_HOTSPOT_FILE_DESC = "Germline hotspot TSV";
 
     // constants
     private static final int DEFAULT_MIN_SAMPLES = 3;

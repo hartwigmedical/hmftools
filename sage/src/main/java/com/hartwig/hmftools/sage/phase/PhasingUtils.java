@@ -210,7 +210,6 @@ public final class PhasingUtils
 
         List<Integer> uninformativeLpsIds = Lists.newArrayList();
         List<Integer> processedLpsIds = Lists.newArrayList();
-        Set<Integer> singlePassingVarGroups = Sets.newHashSet();
 
         // first put all variants into LPS datasets
         for(Integer lpsId : passingPhaseSets)
@@ -226,9 +225,6 @@ public final class PhasingUtils
                 processedLpsIds.add(lpsId);
                 continue;
             }
-
-            if(lpsVariants.size() == 1 && passingVariants.get(0).localPhaseSets().size() == 1)
-                singlePassingVarGroups.add(lpsId);
 
             lpsPassingVariantsMap.put(lpsId, passingVariants);
             lpsMaxReadCountMap.put(lpsId, lpsVariants.get(0).getLpsReadCount(lpsId));
@@ -280,9 +276,6 @@ public final class PhasingUtils
             {
                 int maxId = maxLpsId;
                 matchedVariantsLpsIds.stream().filter(x -> x != maxId).forEach(x -> uninformativeLpsIds.add(x));
-
-                if(passingVariants.size() == 1)
-                    singlePassingVarGroups.add(maxLpsId);
             }
         }
 
@@ -315,10 +308,6 @@ public final class PhasingUtils
                     if(readCount < otherReadCount * SUBSET_READ_COUNT_LIMIT)
                     {
                         uninformativeLpsIds.add(lpsId);
-
-                        if(otherPassingVariants.size() == 1)
-                            singlePassingVarGroups.add(otherLpsId);
-
                         break;
                     }
                 }
@@ -333,14 +322,16 @@ public final class PhasingUtils
             lpsVariants.forEach(x -> x.removeLps(lpsId));
         }
 
-        // remove any LPS if a variant now has no other LPS and is by itself
-        for(Integer lpsId : singlePassingVarGroups)
+        // remove any LPS if a passing variant now has no other LPS and is by itself
+        for(SageVariant var : variants)
         {
-            List<SageVariant> lpsVariants = lpsVariantsMap.get(lpsId);
-
-            if(lpsVariants.stream().allMatch(x -> x.hasLocalPhaseSets() && x.localPhaseSets().size() == 1))
+            if(var.isPassing() && var.hasLocalPhaseSets() && var.localPhaseSets().size() == 1)
             {
-                lpsVariants.forEach(x -> x.removeLps(lpsId));
+                int lpsId = var.localPhaseSets().get(0);
+                List<SageVariant> lpsVariants = lpsVariantsMap.get(lpsId);
+
+                if(lpsVariants != null && lpsVariants.size() == 1)
+                    var.removeLps(lpsId);
             }
         }
     }
