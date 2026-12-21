@@ -41,8 +41,6 @@ public class SortedBamWriter
     private int mMaxCached;
     private int mMaxWrite;
 
-    private boolean mPerfDebug;
-
     private static SAMRecordCoordinateComparator READ_COMPARATOR = new SAMRecordCoordinateComparator();
 
     // wrap reads to allow for easy splitting SortedSet based on alignment start
@@ -112,7 +110,6 @@ public class SortedBamWriter
         mReadCount = 0;
         mMaxCached = 0;
         mMaxWrite = 0;
-        mPerfDebug = false;
     }
 
     public void initialiseStartPosition(final String chromosome, int startPosition)
@@ -134,8 +131,6 @@ public class SortedBamWriter
     {
         mUpperWritablePosition = position - mConfig.ReadPosCacheBuffer;
     }
-
-    public void togglePerfDebug() { mPerfDebug = true; }
 
     public boolean canWriteRecord(final SAMRecord read)
     {

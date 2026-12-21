@@ -40,7 +40,7 @@ public class TestBamWriter extends BamWriterSync
         CurrentChromosome = chromosome;
     }
 
-    public void setBoundaryPosition(int position, boolean isLower)
+    public void onSetBoundaryPosition(int position, boolean isLower)
     {
         if(isLower)
             CurrentPosLower = position;

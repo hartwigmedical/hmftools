@@ -45,6 +45,7 @@ import com.hartwig.hmftools.redux.consensus.ConsensusReads;
 import com.hartwig.hmftools.redux.consensus.SbxRoutines;
 import com.hartwig.hmftools.redux.consensus.UltimaRoutines;
 import com.hartwig.hmftools.redux.duplicate.ReadCache;
+import com.hartwig.hmftools.redux.methyl.MethylRegionProcessor;
 import com.hartwig.hmftools.redux.unmap.ReadUnmapper;
 import com.hartwig.hmftools.redux.unmap.UnmapRegionState;
 import com.hartwig.hmftools.redux.write.BamWriter;
@@ -472,6 +473,13 @@ public class PartitionReader
         mBamWriter.writeNonDuplicateReads(fragmentCoordReads.SingleReads);
 
         mStats.addNonDuplicateCounts(fragmentCoordReads.SingleReads.size());
+
+        if(ReduxConfig.LogReadCacheVerbose)
+        {
+            RD_LOGGER.debug("position({}:{})) lower boundary from readFlush({}) minPoppedRead({}) lastWriteLower({}) minCachedRead({})",
+                    mCurrentRegion.Chromosome, currentPosition, readFlushPosition, minPoppedReadsPosition, mLastWriteLowerPosition,
+                    minCachedReadPosition);
+        }
 
         // mark the lowest read position for reads able to be sorted and written
         mBamWriter.setBoundaryPosition(readFlushPosition, true);

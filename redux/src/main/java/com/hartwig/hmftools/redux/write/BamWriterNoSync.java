@@ -1,5 +1,6 @@
 package com.hartwig.hmftools.redux.write;
 
+import static com.hartwig.hmftools.common.bam.SamRecordUtils.readToString;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.filenamePart;
 import static com.hartwig.hmftools.redux.ReduxConfig.RD_LOGGER;
 
@@ -36,9 +37,6 @@ public class BamWriterNoSync extends BamWriter
         {
             mBamWriter = null;
             mSortedBamWriter = new SortedBamWriter(new SortedBamConfig(), samFileWriter);
-
-            if(config.perfDebug())
-                mSortedBamWriter.togglePerfDebug();
         }
 
         mUnsortedWriteCount = 0;
@@ -55,7 +53,7 @@ public class BamWriterNoSync extends BamWriter
             mSortedBamWriter.initialiseStartPosition(chromosome, startPosition);
     }
 
-    public void setBoundaryPosition(int position, boolean isLower)
+    public void onSetBoundaryPosition(int position, boolean isLower)
     {
         if(mSortedBamWriter != null)
         {
@@ -85,6 +83,8 @@ public class BamWriterNoSync extends BamWriter
                 }
                 else
                 {
+                    RD_LOGGER.warn("read() not written to sorted BAM", readToString(read));
+                    RD_LOGGER.warn("sorted BAM state: {}", mSortedBamWriter.toString());
                     ++mUnsortedWriteCount;
                 }
             }

@@ -19,6 +19,7 @@ import com.hartwig.hmftools.redux.ReduxConfig;
 import com.hartwig.hmftools.redux.duplicate.DuplicateGroup;
 import com.hartwig.hmftools.redux.common.FragmentStatus;
 import com.hartwig.hmftools.redux.common.ReadInfo;
+import com.hartwig.hmftools.redux.methyl.MethylRegionProcessor;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -34,6 +35,7 @@ public abstract class BamWriter
 
     private final MsJitterAnalyser mMsJitterAnalyser;
     private final BqrRegionReader mBqrProcessor;
+    private final MethylRegionProcessor mMethylation;
 
     protected final AtomicLong mNonConsensusReadCount;
     protected final AtomicLong mConsensusReadCount;
@@ -48,6 +50,7 @@ public abstract class BamWriter
         mReadDataWriter = readDataWriter;
         mMsJitterAnalyser = msJitterAnalyser;
         mBqrProcessor = new BqrRegionReader(config.RefGenome, bqr.results(), bqr.regions());
+        mMethylation = new MethylRegionProcessor(config.RefGenome, config.RunMethylation);
 
         mNonConsensusReadCount = new AtomicLong(0);
         mConsensusReadCount = new AtomicLong(0);
@@ -67,6 +70,8 @@ public abstract class BamWriter
         // initialise BQR tracking
         mBqrProcessor.initialise(region);
 
+        mMethylation.setupRegion(region);
+
         onRegionInitialised(region.Chromosome, region.start());
     }
 
@@ -75,13 +80,43 @@ public abstract class BamWriter
         // flush BQR results
         mBqrProcessor.onRegionComplete();
 
+        if(mMethylation.enabled())
+        {
+            List<SAMRecord> purgedReads = mMethylation.flushReads();
+            purgedReads.forEach(x -> captureReadInfo(x));
+            purgedReads.forEach(x -> writeRecord(x));
+        }
+
         onRegionComplete();
     }
 
     // methods to guide the sorted BAM writer
     public abstract void onRegionInitialised(final String chromosome, int startPosition);
-    public abstract void setBoundaryPosition(int position, boolean isLower);
+    public abstract void onSetBoundaryPosition(int position, boolean isLower);
     public abstract void onRegionComplete();
+
+    public void setBoundaryPosition(int position, boolean isLower)
+    {
+        if(!isLower || !mMethylation.enabled())
+        {
+            onSetBoundaryPosition(position, isLower);
+            return;
+        }
+
+        // BQR and jitter must run after any methylation adjustments
+        List<SAMRecord> purgedReads = mMethylation.updateLowerReadPosition(position);
+
+        if(purgedReads.isEmpty())
+            return;
+
+        onSetBoundaryPosition(purgedReads.get(0).getAlignmentStart(), true);
+
+        for(SAMRecord purgedRead : purgedReads)
+        {
+            captureReadInfo(purgedRead);
+            writeRecord(purgedRead);
+        }
+    }
 
     // the public write methods are all thread-safe, using atomic counters and then the key SAM-write methods are handled
     // in the derived sync and non-sync implementations
@@ -129,8 +164,18 @@ public abstract class BamWriter
 
     protected final void processRecord(final SAMRecord read)
     {
-        captureReadInfo(read);
-        writeRecord(read);
+        if(!mMethylation.enabled() || mMethylation.canSkipProcessing(read))
+        {
+            captureReadInfo(read);
+
+            if(mMethylation.enabled())
+                onSetBoundaryPosition(read.getAlignmentStart(), false);
+
+            writeRecord(read);
+            return;
+        }
+
+        mMethylation.processRead(read);
     }
 
     public void captureReadInfo(final SAMRecord read)

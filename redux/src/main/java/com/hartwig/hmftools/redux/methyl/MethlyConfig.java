@@ -9,6 +9,7 @@ import static com.hartwig.hmftools.common.utils.config.CommonConfig.LOG_READ_IDS
 import static com.hartwig.hmftools.common.utils.config.CommonConfig.LOG_READ_IDS_DESC;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.addOutputOptions;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.parseOutputDir;
+import static com.hartwig.hmftools.redux.methyl.MethylConstants.DEFAULT_METHYL_BASE_QUAL_THRESHOLD;
 
 import com.hartwig.hmftools.common.genome.refgenome.RefGenomeSource;
 import com.hartwig.hmftools.common.genome.refgenome.RefGenomeVersion;
@@ -28,7 +29,6 @@ public class MethlyConfig
 
     public final boolean UseBqrRegions;
     public final String VariantFile;
-    public final int BaseQualThreshold;
 
     private static final String BAM_FILE = "bam_file";
     private static final String OUTPUT_FILE = "output_file";
@@ -48,7 +48,7 @@ public class MethlyConfig
         OutputFile = configBuilder.getValue(OUTPUT_FILE);
         Threads = parseThreads(configBuilder);
 
-        BaseQualThreshold = configBuilder.getInteger(BASE_QUAL_THRESHOLD);
+        MethylConstants.METHYL_BASE_QUAL_THRESHOLD = configBuilder.getInteger(BASE_QUAL_THRESHOLD);
 
         UseBqrRegions = configBuilder.hasFlag(USE_BQR_REGIONS);
     }
@@ -59,7 +59,7 @@ public class MethlyConfig
         configBuilder.addPath(VARIANT_FILE, false, "Simple variant TSV");
         configBuilder.addConfigItem(OUTPUT_FILE, true, "Output TSV");
         configBuilder.addFlag(USE_BQR_REGIONS, "Run over BQR regions");
-        configBuilder.addInteger(BASE_QUAL_THRESHOLD, "Base qual lower threshold", 30);
+        configBuilder.addInteger(BASE_QUAL_THRESHOLD, "Base qual lower threshold", DEFAULT_METHYL_BASE_QUAL_THRESHOLD);
         addRefGenomeFile(configBuilder, true);
 
         addOutputOptions(configBuilder);
