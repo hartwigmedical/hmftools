@@ -876,54 +876,21 @@ CREATE TABLE `peachGenotype`
     PRIMARY KEY (`id`)
 );
 
-DROP TABLE IF EXISTS `virusBreakend`;
-CREATE TABLE `virusBreakend`
+DROP TABLE IF EXISTS `virusReport`;
+CREATE TABLE `virusReport`
 (   `id` INT NOT NULL AUTO_INCREMENT,
     `modified` DATETIME NOT NULL,
     `sampleId` VARCHAR(255) NOT NULL,
-    `taxidGenus` INT NOT NULL,
-    `nameGenus` VARCHAR(255) NOT NULL,
-    `readsGenusTree` INT NOT NULL,
-    `taxidSpecies` INT NOT NULL,
-    `nameSpecies` VARCHAR(255) NOT NULL,
-    `readsSpeciesTree` INT NOT NULL,
-    `taxidAssigned` INT NOT NULL,
-    `nameAssigned` VARCHAR(255) NOT NULL,
-    `readsAssignedTree` INT NOT NULL,
-    `readsAssignedDirect` INT NOT NULL,
-    `reference` VARCHAR(255) NOT NULL,
-    `referenceTaxid` INT NOT NULL,
-    `referenceKmerCount` INT NOT NULL,
-    `alternateKmerCount` INT NOT NULL,
-    `RName` VARCHAR(255) NOT NULL,
-    `startPos` INT NOT NULL,
-    `endPos` INT NOT NULL,
-    `numReads` INT NOT NULL,
-    `covBases` INT NOT NULL,
-    `coverage` INT NOT NULL,
-    `meanDepth` INT NOT NULL,
-    `meanBaseQ` INT NOT NULL,
-    `meanMapQ` INT NOT NULL,
-    `integrations` INT NOT NULL,
-    `qcStatus` VARCHAR(255) NOT NULL,
-    PRIMARY KEY (`id`)
-);
-
-DROP TABLE IF EXISTS `virusAnnotation`;
-CREATE TABLE `virusAnnotation`
-(   `id` INT NOT NULL AUTO_INCREMENT,
-    `modified` DATETIME NOT NULL,
-    `sampleId` VARCHAR(255) NOT NULL,
-    `taxid` INT NOT NULL,
     `virusName` VARCHAR(255) NOT NULL,
+    `virusGroup` VARCHAR(255) NOT NULL,
     `qcStatus` VARCHAR(255) NOT NULL,
     `integrations` INT NOT NULL,
     `interpretation` VARCHAR(255),
     `percentageCovered` DOUBLE NOT NULL,
     `meanCoverage` DOUBLE NOT NULL,
-    `expectedClonalCoverage` DOUBLE,
+    `copiesPerTumorCell` DOUBLE,
+    `clonalityStatus` VARCHAR(255) NOT NULL,
     `reported` TINYINT(1) NOT NULL,
-    `likelihood` VARCHAR(10) NOT NULL,
     PRIMARY KEY (`id`)
 );
 
