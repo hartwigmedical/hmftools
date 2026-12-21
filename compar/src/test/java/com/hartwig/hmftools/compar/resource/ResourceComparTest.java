@@ -48,7 +48,8 @@ public class ResourceComparTest
     @Test
     public void pairsFilesByNameAcrossFolders() throws IOException
     {
-        writeBoth("DriverGenePanel.38.tsv", tsv("gene", "reportMissense"), tsv("KRAS", "true"));
+        writeFile(mOldDir, "DriverGenePanel.38.tsv", tsv("gene", "reportMissense"), tsv("KRAS", "true"));
+        writeFile(mNewDir, "DriverGenePanel.38.tsv", tsv("gene", "reportMissense"), tsv("KRAS", "true"));
         writeFile(mOldDir, "DriverGenePanel.38.tsv.dvc", "md5: 1");
         writeFile(mOldDir, "README.md", "notes");
         writeFile(mOldDir, "driver_genes.msk.37.tsv", tsv("gene", "reportMissense"), tsv("ALK", "true"));
@@ -62,7 +63,7 @@ public class ResourceComparTest
                 HEADER,
                 tsv("DRIVER_GENE_PANEL", "driver_genes.msk.37.tsv", "OLD_ONLY", "", "", "", ""),
                 tsv("KNOWN_FUSION_BEDPE", "known_fusions.38.bedpe", "NEW_ONLY", "", "", "", "")),
-                readOutput());
+                Files.readAllLines(mOutputDir.toPath().resolve(OUTPUT_FILE)));
 
         assertEquals(List.of(OUTPUT_FILE), outputFiles());
     }
@@ -106,7 +107,7 @@ public class ResourceComparTest
                 tsv("DRIVER_GENE_PANEL", file, "VALUE", "TP53", "reportPGX(false/true)",
                         panelValues("3.0", "NONE", "false"), panelValues("3.0", "NONE", "true")),
                 tsv("DRIVER_GENE_PANEL", file, "NEW_ONLY", "MYC", "", "", panelValues("3.0", "ANY", "false"))),
-                readOutput());
+                Files.readAllLines(mOutputDir.toPath().resolve(OUTPUT_FILE)));
     }
 
     @Test
@@ -130,7 +131,7 @@ public class ResourceComparTest
                 tsv("DRIVER_GENE_PANEL", file, "VALUE", "", "columns(reportLOH/reportLoh)", "", ""),
                 tsv("DRIVER_GENE_PANEL", file, "VALUE", "BRCA1", "reportLoh(false/true)",
                         String.format(defaultValues, "false"), String.format(defaultValues, "true"))),
-                readOutput());
+                Files.readAllLines(mOutputDir.toPath().resolve(OUTPUT_FILE)));
     }
 
     @Test
@@ -147,7 +148,7 @@ public class ResourceComparTest
         assertEquals(List.of(
                 HEADER,
                 tsv("DRIVER_GENE_PANEL", "driver_genes.msk.37.tsv", "VALUE", "", "columns(reportPGX/reportLoh)", "", "")),
-                readOutput());
+                Files.readAllLines(mOutputDir.toPath().resolve(OUTPUT_FILE)));
     }
 
     @Test
@@ -187,7 +188,7 @@ public class ResourceComparTest
                 tsv("CLINVAR", clinvar, "VALUE", "1;200;C;T", "CLNSIG(Pathogenic/Likely_pathogenic)",
                         "CLNSIG=Pathogenic;GENEINFO=GENE2:2", "CLNSIG=Likely_pathogenic;CLNSIGCONF=x;CLNVC=;GENEINFO=GENE2:2"),
                 tsv("CLINVAR", clinvar, "NEW_ONLY", "1;400;T;C", "", "", "CLNSIG=Benign;CLNSIGCONF=;CLNVC=true;GENEINFO=")),
-                readOutput());
+                Files.readAllLines(mOutputDir.toPath().resolve(OUTPUT_FILE)));
     }
 
     @Test
@@ -226,7 +227,7 @@ public class ResourceComparTest
                         String.format(fusionValues, "11;12"), String.format(fusionValues, "11;13")),
                 tsv("KNOWN_FUSION_BEDPE", bedpe, "OLD_ONLY", "3;300;301;4;400;401;+;+", "", "name=EML4_ALK;score=1", ""),
                 tsv("KNOWN_FUSION_BEDPE", bedpe, "NEW_ONLY", "3;300;301;4;400;401;-;+", "", "", "name=EML4_ALK;score=1")),
-                readOutput());
+                Files.readAllLines(mOutputDir.toPath().resolve(OUTPUT_FILE)));
     }
 
     @Test
@@ -260,7 +261,7 @@ public class ResourceComparTest
                 tsv("SAGE_PON", sagePon, "DUPLICATE_KEY", "chr3;99999997;GAAAAGA;G", "rows(2/1)", duplicateValues, ""),
                 tsv("SAGE_PON", sagePon, "DUPLICATE_KEY", "chr3;99999997;GAAAAGA;G", "rows(2/1)", "", duplicateValues),
                 tsv("SV_PON", svPon, "VALUE", "1;100;101;1;500;501;+;-", "score(2/3)", "score=2;name=.", "score=3;name=.")),
-                readOutput());
+                Files.readAllLines(mOutputDir.toPath().resolve(OUTPUT_FILE)));
     }
 
     @Test
@@ -290,7 +291,7 @@ public class ResourceComparTest
                 tsv("KNOWN_FUSION_DATA", "known_fusion_data.38.csv", "INVALID_OLD", "", "", "", ""),
                 tsv("CLINVAR", "clinvar.38.vcf.gz", "INVALID_BOTH", "", "", "", ""),
                 tsv("SAGE_PON", "hmf_wgs_sage_pon_1000.38.tsv.gz", "INVALID_BOTH", "", "", "", "")),
-                readOutput());
+                Files.readAllLines(mOutputDir.toPath().resolve(OUTPUT_FILE)));
     }
 
     @Test
@@ -324,12 +325,6 @@ public class ResourceComparTest
         return new ResourceCompar(configBuilder).run();
     }
 
-    private void writeBoth(final String relativePath, final String... lines) throws IOException
-    {
-        writeFile(mOldDir, relativePath, lines);
-        writeFile(mNewDir, relativePath, lines);
-    }
-
     private static String panelValues(final String amplificationRatio, final String germlineVariant, final String reportPGX)
     {
         return String.format(
@@ -337,11 +332,6 @@ public class ResourceComparTest
                         + "reportGermlineVariant=%s;reportGermlineAmplification=false;reportPGX=%s;reportHighExpression=false;"
                         + "reportLowExpression=false;reportNovelSpliceJunction=false",
                 amplificationRatio, germlineVariant, reportPGX);
-    }
-
-    private List<String> readOutput() throws IOException
-    {
-        return Files.readAllLines(mOutputDir.toPath().resolve(OUTPUT_FILE));
     }
 
     private List<String> outputFiles()

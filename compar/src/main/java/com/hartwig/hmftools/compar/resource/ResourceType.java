@@ -12,5 +12,5 @@ public enum ResourceType
     CLINVAR,
     SAGE_PON,
     SV_PON,
-    SGL_PON;
+    SGL_PON
 }

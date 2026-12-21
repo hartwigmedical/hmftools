@@ -110,13 +110,14 @@ public class ResourceCompar
         {
             String fileName = path.getFileName().toString();
 
-            if(!definition.FileNamePattern.matcher(fileName).matches())
-                continue;
+            if(definition.FileNamePattern.matcher(fileName).matches())
+            {
+                Path otherPath = filesByName.put(fileName, path);
 
-            Path otherPath = filesByName.put(fileName, path);
-
-            if(otherPath != null)
-                throw new IOException(format("file name(%s) found twice, files cannot be paired: %s and %s", fileName, otherPath, path));
+                if(otherPath != null)
+                    throw new IOException(
+                            format("file name(%s) found twice, files cannot be paired: %s and %s", fileName, otherPath, path));
+            }
         }
 
         return filesByName;
@@ -187,24 +188,17 @@ public class ResourceCompar
         Map<String,List<String>> oldLines = oldFile.linesByKey();
         Map<String,List<String>> newLines = newFile.linesByKey();
 
-        for(Map.Entry<String,List<String>> entry : oldLines.entrySet())
-        {
-            List<String> keyNewLines = newLines.getOrDefault(entry.getKey(), Collections.emptyList());
+        Set<String> keys = Sets.newLinkedHashSet(oldLines.keySet());
+        keys.addAll(newLines.keySet());
 
+        for(String key : keys)
+        {
             ResourceMismatch mismatch = compareKey(
-                    fields, sameFileColumns, entry.getKey(), entry.getValue(), oldFile, keyNewLines, newFile);
+                    fields, sameFileColumns, key, oldLines.getOrDefault(key, Collections.emptyList()), oldFile,
+                    newLines.getOrDefault(key, Collections.emptyList()), newFile);
 
             if(mismatch != null)
                 mismatches.add(mismatch);
-        }
-
-        for(Map.Entry<String,List<String>> entry : newLines.entrySet())
-        {
-            if(!oldLines.containsKey(entry.getKey()))
-            {
-                mismatches.add(compareKey(
-                        fields, sameFileColumns, entry.getKey(), Collections.emptyList(), oldFile, entry.getValue(), newFile));
-            }
         }
 
         return mismatches;

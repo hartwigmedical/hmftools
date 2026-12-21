@@ -15,7 +15,6 @@ import static com.hartwig.hmftools.compar.resource.ResourceType.SV_PON;
 import static org.junit.Assert.assertEquals;
 
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -60,7 +59,7 @@ public class ResourceDefinitionTest
 
     private static void assertType(@Nullable final ResourceType expectedType, final String... fileNames)
     {
-        List<ResourceType> expected = expectedType != null ? List.of(expectedType) : Collections.emptyList();
+        List<ResourceType> expected = expectedType != null ? List.of(expectedType) : List.of();
 
         for(String fileName : fileNames)
         {
