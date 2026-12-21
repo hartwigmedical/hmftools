@@ -43,7 +43,7 @@ import static com.hartwig.hmftools.common.variant.SageVcfTags.READ_CONTEXT_REPEA
 import static com.hartwig.hmftools.sage.SageCommon.APP_NAME;
 import static com.hartwig.hmftools.sage.SageCommon.SG_LOGGER;
 import static com.hartwig.hmftools.sage.utils.VariantData.comparePositions;
-import static com.hartwig.hmftools.sage.vcf.VcfTags.MAX_READ_EDGE_DISTANCE;
+import static com.hartwig.hmftools.sage.vcf.VcfTags.MAX_READ_EDGE_DISTANCE_PERC;
 import static com.hartwig.hmftools.sage.vcf.VcfTags.READ_CONTEXT_INFO;
 import static com.hartwig.hmftools.sage.vcf.VcfTags.READ_CONTEXT_JITTER;
 
@@ -306,7 +306,7 @@ public class SageCompareVcfs
         compareAttributeField(origVar, newVar, READ_CONTEXT_REPEAT_COUNT, FieldType.EXACT_INT);
 
         compareAttributeField(origVar, newVar, AVG_RECALIBRATED_BASE_QUAL, FieldType.DECIMAL);
-        compareAttributeField(origVar, newVar, MAX_READ_EDGE_DISTANCE, FieldType.DECIMAL);
+        compareAttributeField(origVar, newVar, MAX_READ_EDGE_DISTANCE_PERC, FieldType.DECIMAL);
 
         // compare genotype fields
         for(int i = 0; i < origVar.context().getGenotypes().size(); ++i)

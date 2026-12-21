@@ -5,6 +5,7 @@ import static com.hartwig.hmftools.sage.common.VariantUtils.createReadContext;
 import static com.hartwig.hmftools.sage.common.VariantUtils.createSageVariant;
 import static com.hartwig.hmftools.sage.common.VariantUtils.createSimpleVariant;
 import static com.hartwig.hmftools.sage.filter.SoftFilter.MAX_GERMLINE_VAF;
+import static com.hartwig.hmftools.sage.filter.SoftFilter.MIN_TUMOR_QUAL;
 import static com.hartwig.hmftools.sage.phase.PhasingUtils.mergeByExtension;
 import static com.hartwig.hmftools.sage.phase.PhasingUtils.mergeMatching;
 import static com.hartwig.hmftools.sage.phase.PhasingUtils.mergeUninformative;
@@ -387,6 +388,56 @@ public class PhasingGroupsTest
 
         assertFalse(var5.hasMatchingLps(7));
         assertFalse(var9.hasLocalPhaseSets());
+    }
+
+    @Test
+    public void testRemoveUninformativeLps2()
+    {
+        Set<Integer> passingPhaseSets = Sets.newHashSet();
+        List<SageVariant> variants = Lists.newArrayList();
+
+        // LPS 1 has the first 3 variants with most support
+        // LPS 2 has all variants with less support
+
+        SageVariant var1 = createVariant(11);
+        int lps1 = 1;
+        int lps2 = 2;
+        int lpsReadCount1 = 10;
+        int lpsReadCount2 = 2;
+        var1.tumorReadCounters().get(0).addLocalPhaseSet(lps1, lpsReadCount1, 0);
+        var1.tumorReadCounters().get(0).addLocalPhaseSet(lps2, lpsReadCount2, 0);
+        variants.add(var1);
+
+        SageVariant var2 = createVariant(12);
+        var2.tumorReadCounters().get(0).addLocalPhaseSet(lps1, lpsReadCount1, 0);
+        var2.tumorReadCounters().get(0).addLocalPhaseSet(lps2, lpsReadCount2, 0);
+        var2.filters().add(MAX_GERMLINE_VAF);
+        variants.add(var2);
+
+        SageVariant var3 = createVariant(13);
+        var3.tumorReadCounters().get(0).addLocalPhaseSet(lps1, lpsReadCount1, 0);
+        var3.tumorReadCounters().get(0).addLocalPhaseSet(lps2, lpsReadCount2, 0);
+        var3.filters().add(MAX_GERMLINE_VAF);
+        variants.add(var3);
+
+        SageVariant var4 = createVariant(14);
+        var4.tumorReadCounters().get(0).addLocalPhaseSet(lps2, lpsReadCount2, 0);
+        var4.filters().add(MAX_GERMLINE_VAF);
+        var4.filters().add(MIN_TUMOR_QUAL);
+        variants.add(var4);
+
+        variants.stream().filter(x -> x.isPassing()).forEach(x -> x.localPhaseSets().stream().forEach(y -> passingPhaseSets.add(y)));
+        assertEquals(2, passingPhaseSets.size());
+
+        removeUninformativeLps(variants, passingPhaseSets);
+
+        for(SageVariant var : List.of(var1, var2, var3))
+        {
+            assertTrue(var.hasMatchingLps(lps1));
+            assertFalse(var.hasMatchingLps(lps2));
+        }
+
+        assertFalse(var4.hasLocalPhaseSets());
     }
 
     private List<PhasedVariantGroup> getPhasedGroups()
