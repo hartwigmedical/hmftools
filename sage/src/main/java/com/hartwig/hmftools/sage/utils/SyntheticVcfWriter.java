@@ -28,7 +28,7 @@ import static com.hartwig.hmftools.sage.vcf.VcfTags.AVG_FINAL_BASE_QUAL;
 import static com.hartwig.hmftools.sage.vcf.VcfTags.AVG_READ_MAP_QUALITY;
 import static com.hartwig.hmftools.sage.vcf.VcfTags.AVG_SEQ_TECH_BASE_QUAL;
 import static com.hartwig.hmftools.sage.vcf.VcfTags.FRAG_STRAND_BIAS;
-import static com.hartwig.hmftools.sage.vcf.VcfTags.MAX_READ_EDGE_DISTANCE;
+import static com.hartwig.hmftools.sage.vcf.VcfTags.MAX_READ_EDGE_DISTANCE_PERC;
 import static com.hartwig.hmftools.sage.vcf.VcfTags.READ_CONTEXT_IMPROPER_PAIR;
 import static com.hartwig.hmftools.sage.vcf.VcfTags.READ_CONTEXT_JITTER;
 import static com.hartwig.hmftools.sage.vcf.VcfTags.SIMPLE_ALT_COUNT;
@@ -163,7 +163,6 @@ public class SyntheticVcfWriter
                 .attribute(AVG_READ_MAP_QUALITY, new int[] { 60, 60 })
                 .attribute(AVG_SEQ_TECH_BASE_QUAL, 40)
                 .attribute(AVG_EDGE_DISTANCE_PERC, new double[] {0.5, 0.5})
-                .attribute(VCFConstants.ALLELE_FREQUENCY_KEY, 0)
                 .attribute(AVG_FINAL_BASE_QUAL, 40)
                 .attribute(AVG_FINAL_ALT_MAP_QUAL, 60)
                 .attribute(FRAG_STRAND_BIAS, new double[] {0.5, 0.5})
@@ -187,7 +186,7 @@ public class SyntheticVcfWriter
                 .genotypes(genotype)
                 .filters(PASS_FILTER);
 
-        builder.attribute(MAX_READ_EDGE_DISTANCE, 50);
+        builder.attribute(MAX_READ_EDGE_DISTANCE_PERC, 0.5);
 
         builder.attribute(TUMOR_QUALITY_PROB, 1.0);
         builder.attribute(MAP_QUAL_FACTOR, 0);

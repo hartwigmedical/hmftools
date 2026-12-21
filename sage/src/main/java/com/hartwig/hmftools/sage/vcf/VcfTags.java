@@ -18,8 +18,8 @@ public final class VcfTags
     public static final String READ_CONTEXT_IMPROPER_PAIR = "RC_IPC";
     public static final String READ_CONTEXT_IMPROPER_PAIR_DESC = "Read context improper pair count";
 
-    public static final String MAX_READ_EDGE_DISTANCE = "MED";
-    public static final String MAX_READ_EDGE_DISTANCE_DESC = "Max read edge distance";
+    public static final String MAX_READ_EDGE_DISTANCE_PERC = "MED";
+    public static final String MAX_READ_EDGE_DISTANCE_PERC_DESC = "Max read edge distance as percentage";
 
     public static final String FRAG_STRAND_BIAS = "FSB";
     public static final String FRAG_STRAND_BIAS_DESC = "Fragment strand bias - percentage of forward-orientation fragments (ref,alt)";

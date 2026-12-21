@@ -24,7 +24,7 @@ import static com.hartwig.hmftools.sage.SageConstants.CORE_AF_FULL_RATIO;
 import static com.hartwig.hmftools.sage.SageConstants.CORE_AF_MIN;
 import static com.hartwig.hmftools.sage.vcf.VcfTags.FRAG_STRAND_BIAS;
 import static com.hartwig.hmftools.sage.vcf.VcfTags.LOCAL_PHASE_SET_READ_COUNT;
-import static com.hartwig.hmftools.sage.vcf.VcfTags.MAX_READ_EDGE_DISTANCE;
+import static com.hartwig.hmftools.sage.vcf.VcfTags.MAX_READ_EDGE_DISTANCE_PERC;
 import static com.hartwig.hmftools.sage.vcf.VcfTags.MIXED_SOMATIC_GERMLINE;
 import static com.hartwig.hmftools.sage.vcf.VcfTags.READ_CONTEXT_IMPROPER_PAIR;
 import static com.hartwig.hmftools.sage.vcf.VcfTags.READ_CONTEXT_JITTER;
@@ -109,7 +109,7 @@ public final class VariantContextFactory
 
         ReadContextCounter primaryRcCounter = variant.tumorReadCounters().get(0);
 
-        builder.attribute(MAX_READ_EDGE_DISTANCE, primaryRcCounter.readEdgeDistance().maxAltDistanceFromEdge());
+        builder.attribute(MAX_READ_EDGE_DISTANCE_PERC, primaryRcCounter.readEdgeDistance().maxAltDistanceFromEdge());
 
         builder.attribute(TUMOR_QUALITY_PROB, primaryRcCounter.tumorQualProbability());
         builder.attribute(MAP_QUAL_FACTOR, primaryRcCounter.mapQualFactor());
