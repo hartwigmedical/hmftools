@@ -225,7 +225,7 @@ public class OverhangGate
                 int runReadBases = 0;
                 int runRefBases = 0;
                 int runIntronBases = 0;
-                while(cigar.get(runEnd).getOperator().isIndelOrSkippedRegion())
+                while(runEnd < cigar.size() && cigar.get(runEnd).getOperator().isIndelOrSkippedRegion())
                 {
                     CigarElement runElement = cigar.get(runEnd++);
                     runReadBases += runElement.getOperator() == CigarOperator.I ? runElement.getLength() : 0;
@@ -233,13 +233,16 @@ public class OverhangGate
                     runIntronBases += runElement.getOperator() == CigarOperator.N ? runElement.getLength() : 0;
                 }
 
-                int leftMatchLength = placedCigar.get(placedCigar.size() - 1).getLength();
-                int rightMatchLength = cigar.get(runEnd).getLength();
-                boolean junctionBesideIndel = runIntronBases > 0 && runReadBases + runRefBases > runIntronBases
+                CigarElement leftBlock = placedCigar.isEmpty() ? null : placedCigar.get(placedCigar.size() - 1);
+                CigarElement rightBlock = runEnd < cigar.size() ? cigar.get(runEnd) : null;
+                boolean betweenAlignedBlocks = leftBlock != null && leftBlock.getOperator().isAlignment()
+                        && rightBlock != null && rightBlock.getOperator().isAlignment();
+                boolean junctionBesideIndel = betweenAlignedBlocks && runIntronBases > 0 && runReadBases + runRefBases > runIntronBases
                         && runRefBases > runReadBases;
                 Integer junctionReadIndex = junctionBesideIndel
                         ? bestJunctionReadIndex(
-                        alignment, readBases, readIndex, refPosition, runReadBases, runRefBases, leftMatchLength, rightMatchLength)
+                        alignment, readBases, readIndex, refPosition, runReadBases, runRefBases,
+                        leftBlock.getLength(), rightBlock.getLength())
                         : null;
                 if(junctionReadIndex == null)
                 {
@@ -250,9 +253,9 @@ public class OverhangGate
                 else
                 {
                     int movedBases = junctionReadIndex - readIndex;
-                    placedCigar.set(placedCigar.size() - 1, new CigarElement(leftMatchLength + movedBases, CigarOperator.M));
+                    placedCigar.set(placedCigar.size() - 1, new CigarElement(leftBlock.getLength() + movedBases, CigarOperator.M));
                     placedCigar.add(new CigarElement(runRefBases - runReadBases, CigarOperator.N));
-                    cigar.set(runEnd, new CigarElement(rightMatchLength - movedBases + runReadBases, CigarOperator.M));
+                    cigar.set(runEnd, new CigarElement(rightBlock.getLength() - movedBases + runReadBases, CigarOperator.M));
                     refPosition += movedBases + runRefBases - runReadBases;
                     readIndex = junctionReadIndex;
                 }
