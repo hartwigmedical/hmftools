@@ -10,7 +10,6 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.Arrays;
 import java.util.List;
-import java.util.function.BiFunction;
 
 import com.hartwig.hmftools.common.bam.BamSlicer;
 
@@ -24,8 +23,6 @@ import htsjdk.samtools.SamReader;
 import htsjdk.samtools.SamReaderFactory;
 import htsjdk.samtools.ValidationStringency;
 import htsjdk.samtools.cram.CRAIEntry;
-import htsjdk.samtools.cram.build.CRAMReferenceRegion;
-import htsjdk.samtools.cram.ref.CRAMReferenceSource;
 import htsjdk.samtools.util.FileExtensions;
 
 // Generic, fast BAM/CRAM reader for parallel read.
@@ -40,9 +37,7 @@ public class ParallelBamReader implements AutoCloseable
     private List<CRAIEntry> mCraiEntries;
 
     public ParallelBamReader(
-            File bamFile, @Nullable File refGenomeFile, ValidationStringency validationStringency,
-            // The CRAM reference region constructor differs between htsjdk 2.x and 4.x, so the caller builds it for its own version.
-            BiFunction<CRAMReferenceSource, SAMFileHeader, CRAMReferenceRegion> refGenomeRegionFactory)
+            File bamFile, @Nullable File refGenomeFile, ValidationStringency validationStringency)
     {
         mBamFile = bamFile;
         try(SamReader samReader = SamReaderFactory.makeDefault().validationStringency(validationStringency).open(bamFile))
@@ -58,7 +53,7 @@ public class ParallelBamReader implements AutoCloseable
         {
             throw new IllegalArgumentException("BAM must be coordinate sorted: " + bamFile);
         }
-        mThreadReaders = new ThreadReaders(bamFile, refGenomeFile, validationStringency, refGenomeRegionFactory);
+        mThreadReaders = new ThreadReaders(bamFile, refGenomeFile, validationStringency);
     }
 
     public SAMFileHeader header() { return mHeader; }

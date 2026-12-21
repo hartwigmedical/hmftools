@@ -35,14 +35,11 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import htsjdk.samtools.QueryInterval;
-import htsjdk.samtools.SAMFileHeader;
 import htsjdk.samtools.SAMFormatException;
 import htsjdk.samtools.SAMRecord;
 import htsjdk.samtools.SAMSequenceDictionary;
 import htsjdk.samtools.ValidationStringency;
 import htsjdk.samtools.cram.CRAIEntry;
-import htsjdk.samtools.cram.build.CRAMReferenceRegion;
-import htsjdk.samtools.cram.ref.CRAMReferenceSource;
 import htsjdk.samtools.cram.structure.CRAMEncodingStrategy;
 
 public class ParallelBamReaderTest
@@ -59,12 +56,6 @@ public class ParallelBamReaderTest
             mappedRead("D", false, "2", 400, "2", 100, refBases(400)),
             unmappedRead("U", true, reversed(refBases(1))),
             unmappedRead("U", false, reversed(refBases(1))));
-
-    // the ref genome region constructor differs between htsjdk versions, so a test on another version overrides this
-    protected CRAMReferenceRegion createRefGenomeRegion(CRAMReferenceSource referenceSource, SAMFileHeader header)
-    {
-        return new CRAMReferenceRegion(referenceSource, header);
-    }
 
     @Test
     public void testCreateTasksRegions()
@@ -222,7 +213,7 @@ public class ParallelBamReaderTest
     private ParallelBamReader createReader(File bamFile, ValidationStringency validationStringency)
     {
         return new ParallelBamReader(
-                bamFile, writeReference(mTempFolder.getRoot()), validationStringency, this::createRefGenomeRegion);
+                bamFile, writeReference(mTempFolder.getRoot()), validationStringency);
     }
 
     private static CramContainer container(long offset, long endOffset)
