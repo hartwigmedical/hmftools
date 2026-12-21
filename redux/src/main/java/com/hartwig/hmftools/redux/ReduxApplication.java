@@ -308,7 +308,7 @@ public class ReduxApplication
             RD_LOGGER.debug("BAM read-length sampling failed, using default read length({})", DEFAULT_READ_LENGTH);
         }
 
-        if(bamSampler.readsPaired() && !bamSampler.hasMateCigarSet())
+        if(bamSampler.matesMapped() && !bamSampler.hasMateCigarSet())
         {
             RD_LOGGER.warn("required mate CIGAR not set, exiting");
             System.exit(1);
