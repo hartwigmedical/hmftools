@@ -1,4 +1,4 @@
-package com.hartwig.hmftools.cup;
+package com.hartwig.hmftools.cup.liftover;
 
 import org.apache.commons.io.FileUtils;
 import org.junit.Test;
@@ -9,9 +9,6 @@ import java.io.IOException;
 
 import com.google.common.io.Resources;
 import com.hartwig.hmftools.common.utils.config.ConfigBuilder;
-import com.hartwig.hmftools.cup.liftover.LiftoverConfig;
-import com.hartwig.hmftools.cup.liftover.SnvLiftover;
-import com.hartwig.hmftools.cup.liftover.VcfPositionConverter;
 
 public class SnvLiftoverTest
 {

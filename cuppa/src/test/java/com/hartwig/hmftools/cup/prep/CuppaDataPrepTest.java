@@ -1,8 +1,8 @@
-package com.hartwig.hmftools.cup;
+package com.hartwig.hmftools.cup.prep;
 
-import static com.hartwig.hmftools.cup.TestPrepConfigBuilder.TEST_MINIMAL_SAMPLE_ID;
-import static com.hartwig.hmftools.cup.TestPrepConfigBuilder.TEST_TUMOR_SAMPLE_ID;
-import static com.hartwig.hmftools.cup.TestPrepConfigBuilder.TEST_TUMOR_SAMPLE_RNA_ID;
+import static com.hartwig.hmftools.cup.prep.TestPrepConfigBuilder.TEST_MINIMAL_SAMPLE_ID;
+import static com.hartwig.hmftools.cup.prep.TestPrepConfigBuilder.TEST_TUMOR_SAMPLE_ID;
+import static com.hartwig.hmftools.cup.prep.TestPrepConfigBuilder.TEST_TUMOR_SAMPLE_RNA_ID;
 import static com.hartwig.hmftools.cup.common.CupConstants.CUP_LOGGER;
 
 import static org.junit.Assert.assertEquals;
@@ -16,15 +16,6 @@ import java.util.List;
 import java.util.stream.IntStream;
 
 import com.google.common.io.Resources;
-import com.hartwig.hmftools.cup.prep.CategoryType;
-import com.hartwig.hmftools.cup.prep.CuppaDataPrep;
-import com.hartwig.hmftools.cup.prep.DataItem;
-import com.hartwig.hmftools.cup.prep.DataItemMatrix;
-import com.hartwig.hmftools.cup.prep.DataItemsIO;
-import com.hartwig.hmftools.cup.prep.DataSource;
-import com.hartwig.hmftools.cup.prep.ItemType;
-import com.hartwig.hmftools.cup.prep.PrepConfig;
-import com.hartwig.hmftools.cup.prep.SampleIdsLoader;
 
 import org.apache.commons.io.FileUtils;
 

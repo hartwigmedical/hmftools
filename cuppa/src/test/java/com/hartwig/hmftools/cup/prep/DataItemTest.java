@@ -1,4 +1,4 @@
-package com.hartwig.hmftools.cup;
+package com.hartwig.hmftools.cup.prep;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -9,10 +9,6 @@ import java.util.stream.Collectors;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 
-import com.hartwig.hmftools.cup.prep.DataItem;
-import com.hartwig.hmftools.cup.prep.DataItemMatrix;
-import com.hartwig.hmftools.cup.prep.DataSource;
-import com.hartwig.hmftools.cup.prep.ItemType;
 
 public class DataItemTest
 {

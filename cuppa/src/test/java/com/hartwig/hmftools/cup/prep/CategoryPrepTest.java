@@ -1,7 +1,7 @@
-package com.hartwig.hmftools.cup;
+package com.hartwig.hmftools.cup.prep;
 
-import static com.hartwig.hmftools.cup.TestPrepConfigBuilder.TEST_TUMOR_SAMPLE_ID;
-import static com.hartwig.hmftools.cup.TestPrepConfigBuilder.TEST_TUMOR_SAMPLE_RNA_ID;
+import static com.hartwig.hmftools.cup.prep.TestPrepConfigBuilder.TEST_TUMOR_SAMPLE_ID;
+import static com.hartwig.hmftools.cup.prep.TestPrepConfigBuilder.TEST_TUMOR_SAMPLE_RNA_ID;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -10,12 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import com.hartwig.hmftools.cup.prep.CategoryType;
 import com.hartwig.hmftools.cup.drivers.DriverPrep;
-import com.hartwig.hmftools.cup.prep.DataItem;
-import com.hartwig.hmftools.cup.prep.DataSource;
-import com.hartwig.hmftools.cup.prep.ItemType;
-import com.hartwig.hmftools.cup.prep.PrepConfig;
 import com.hartwig.hmftools.cup.rna.AltSpliceJunctionPrep;
 import com.hartwig.hmftools.cup.rna.GeneExpressionPrep;
 import com.hartwig.hmftools.cup.somatics.SomaticVariantPrep;

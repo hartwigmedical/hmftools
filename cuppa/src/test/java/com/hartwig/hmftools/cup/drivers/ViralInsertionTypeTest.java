@@ -1,4 +1,4 @@
-package com.hartwig.hmftools.cup;
+package com.hartwig.hmftools.cup.drivers;
 
 import static java.util.function.Function.identity;
 import static java.util.stream.Collectors.toMap;
@@ -7,7 +7,6 @@ import static org.junit.Assert.assertEquals;
 
 import java.util.Map;
 
-import com.hartwig.hmftools.cup.drivers.ViralInsertionType;
 
 import org.junit.Test;
 

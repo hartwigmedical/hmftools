@@ -1,16 +1,15 @@
-package com.hartwig.hmftools.cup;
+package com.hartwig.hmftools.cup.cli;
 
 import static java.lang.String.format;
 
-import static com.hartwig.hmftools.cup.TestPrepConfigBuilder.TEST_TUMOR_SAMPLE_ID;
-import static com.hartwig.hmftools.cup.TestPrepConfigBuilder.TEST_TUMOR_SAMPLE_RNA_ID;
+import static com.hartwig.hmftools.cup.prep.TestPrepConfigBuilder.TEST_TUMOR_SAMPLE_ID;
+import static com.hartwig.hmftools.cup.prep.TestPrepConfigBuilder.TEST_TUMOR_SAMPLE_RNA_ID;
 import static com.hartwig.hmftools.cup.common.CupConstants.CUP_LOGGER;
 import static com.hartwig.hmftools.cup.prep.PrepConfig.ALL_CATEGORIES;
 
 import java.io.File;
 import java.io.IOException;
 
-import com.hartwig.hmftools.cup.cli.PredictionRunner;
 
 import org.apache.commons.io.FileUtils;
 import org.apache.logging.log4j.Level;

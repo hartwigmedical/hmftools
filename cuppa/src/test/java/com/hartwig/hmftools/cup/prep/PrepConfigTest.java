@@ -1,12 +1,10 @@
-package com.hartwig.hmftools.cup;
+package com.hartwig.hmftools.cup.prep;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import java.util.Arrays;
 
-import com.hartwig.hmftools.cup.prep.CategoryType;
-import com.hartwig.hmftools.cup.prep.PrepConfig;
 
 import org.junit.Test;
 
