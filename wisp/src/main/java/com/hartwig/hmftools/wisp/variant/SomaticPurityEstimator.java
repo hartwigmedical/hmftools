@@ -18,6 +18,7 @@ import static com.hartwig.hmftools.wisp.WispConstants.FRAGMENT_DAMPENING_FACTOR;
 import static com.hartwig.hmftools.wisp.WispConstants.MAX_PURITY_TO_CLIP;
 import static com.hartwig.hmftools.wisp.ResultsWriter.formatProbabilityValue;
 import static com.hartwig.hmftools.wisp.ResultsWriter.formatPurityValue;
+import static com.hartwig.hmftools.wisp.common.DetectionResult.TRUE;
 import static com.hartwig.hmftools.wisp.variant.LowCountModel.filterVariants;
 import static com.hartwig.hmftools.wisp.variant.PurityCalcData.CALC_NO_SET;
 import static com.hartwig.hmftools.wisp.variant.SomaticPurityCalcs.calcLimitOfDetection;
@@ -36,6 +37,7 @@ import com.hartwig.hmftools.common.variant.VariantType;
 import com.hartwig.hmftools.wisp.SampleData;
 import com.hartwig.hmftools.wisp.WispConfig;
 import com.hartwig.hmftools.wisp.ResultsWriter;
+import com.hartwig.hmftools.wisp.common.DetectionResult;
 
 public class SomaticPurityEstimator
 {
@@ -186,19 +188,24 @@ public class SomaticPurityEstimator
         // check specific models - low count and VAF peak if applicable
         ClonalityModel model = null;
 
-        if(!uncertain && VafPeakModel.canUseModel(fragmentTotals, purityCalcData))
-        {
-            model = new VafPeakModel(mConfig, mResultsWriter, mSample, variants);
-        }
-        else
-        {
-            double medianVcn = medianVcn(variants);
+        DetectionResult mrdResult = DetectionResult.calcDetectionResult(purityCalcData.RawPurityEstimate, purityCalcData.LodPurityEstimate);
 
-            List<SomaticVariant> lowCountFilteredVariants = filterVariants(sampleId, fragmentTotals, variants, medianVcn);
-
-            if(!uncertain && LowCountModel.canUseModel(sampleId, fragmentTotals, lowCountFilteredVariants))
+        if(mrdResult == TRUE)
+        {
+            if(!uncertain && VafPeakModel.canUseModel(fragmentTotals, purityCalcData))
             {
-                model = new LowCountModel(mConfig, mResultsWriter, mSample, lowCountFilteredVariants);
+                model = new VafPeakModel(mConfig, mResultsWriter, mSample, variants);
+            }
+            else
+            {
+                double medianVcn = medianVcn(variants);
+
+                List<SomaticVariant> lowCountFilteredVariants = filterVariants(sampleId, fragmentTotals, variants, medianVcn);
+
+                if(!uncertain && LowCountModel.canUseModel(sampleId, fragmentTotals, lowCountFilteredVariants))
+                {
+                    model = new LowCountModel(mConfig, mResultsWriter, mSample, lowCountFilteredVariants);
+                }
             }
         }
 
@@ -311,7 +318,6 @@ public class SomaticPurityEstimator
 
         double bqrErrorRate = depthPerCnWeightedErrorRate / sampleDepthPerCnTotal;
 
-        // TODO: explain this adjustment
         double mosaicSampleAdjustment = fragmentTotals.variantCount() / (double)variants.size();
         double mosaicErrorRate = mosaicFragmentContribution * mosaicSampleAdjustment / fragmentTotals.sampleDepthTotal();
 

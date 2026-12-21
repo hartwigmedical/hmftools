@@ -71,6 +71,7 @@ public class WispConstants
     public static final double FRAGMENT_DAMPENING_FACTOR = 0.9;
 
     public static final int OUTLIER_MIN_ALLELE_FRAGS = 4;
+    public static final int OUTLIER_MIN_ALLELE_FRAGS_DUAL = 3;
     public static final int OUTLIER_MIN_ALLELE_FRAGS_WITH_DUAL = 2;
     public static final double OUTLIER_MIN_SAMPLE_PERC = 0.15;
     public static final int OUTLIER_MIN_AVG_VAF_MULTIPLE = 8;

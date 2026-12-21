@@ -7,8 +7,8 @@ import static java.lang.String.format;
 import static com.hartwig.hmftools.common.utils.file.FileDelimiters.TSV_DELIM;
 import static com.hartwig.hmftools.wisp.WispConstants.COPY_NUMBER_LOD_CLONAL_FACTOR;
 import static com.hartwig.hmftools.wisp.WispConstants.COPY_NUMBER_LOD_FACTOR;
-import static com.hartwig.hmftools.wisp.ResultsWriter.formatDetectionResult;
 import static com.hartwig.hmftools.wisp.ResultsWriter.formatPurityValue;
+import static com.hartwig.hmftools.wisp.common.DetectionResult.calcDetectionResult;
 
 import java.util.StringJoiner;
 
@@ -73,7 +73,7 @@ public class CnPurityResult
     {
         double lod = calcLod();
         StringJoiner sj = new StringJoiner(TSV_DELIM);
-        sj.add(formatDetectionResult(EstimatedPurity, lod).toString());
+        sj.add(calcDetectionResult(EstimatedPurity, lod).toString());
         sj.add(formatPurityValue(EstimatedPurity));
         sj.add(formatPurityValue(lod));
         sj.add(formatPurityValue(EstimatedPurityLow));
