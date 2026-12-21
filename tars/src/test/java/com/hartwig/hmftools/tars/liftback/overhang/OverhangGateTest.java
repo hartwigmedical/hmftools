@@ -74,6 +74,21 @@ public class OverhangGateTest
     }
 
     @Test
+    public void testInsertionAtEitherEndOfSplicedAlignmentIsKept()
+    {
+        String exonA = "TTCTCTTCTCTTCTCTCCTG";
+        String intron = "GT" + "A".repeat(96) + "AG";
+        String exonB = "CCCTCTCTTCTCCTC";
+        String reference = exonA + intron + exonB;
+
+        LiftedAlignment leadingInsertion = gateAlignment(reference, "G" + exonA + exonB, "1I20M100N15M", 1);
+        assertEquals("1I20M100N15M", leadingInsertion.liftedCigar());
+
+        LiftedAlignment trailingInsertion = gateAlignment(reference, exonA + exonB + "G", "20M100N15M1I", 1);
+        assertEquals("20M100N15M1I", trailingInsertion.liftedCigar());
+    }
+
+    @Test
     public void testSoftclipAdjacentJunctionCases()
     {
         String exonA = "TTCTCTTCTCTTCTCTCCTG";

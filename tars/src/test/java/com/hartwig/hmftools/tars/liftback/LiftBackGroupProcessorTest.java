@@ -260,6 +260,20 @@ public class LiftBackGroupProcessorTest
     }
 
     @Test
+    public void testSplicedPrimaryStartingWithInsertionIsLifted()
+    {
+        SAMRecord primary = unpairedPrimaryRecord(TX_CONTIG, 81, "1I40M");
+
+        List<SAMRecord> emitted = process(List.of(primary));
+
+        assertEquals(1, emitted.size());
+        SAMRecord out = emitted.get(0);
+        assertEquals(CHR_1, out.getReferenceName());
+        assertEquals(180, out.getAlignmentStart());
+        assertEquals("1I20M100N20M", out.getCigarString());
+    }
+
+    @Test
     public void testSingleEndPrimaryWithSupplementaryLifted()
     {
         // exercises the mate refresh with a supp in the group, which is where the unpaired getFirstOfPairFlag() call sat
