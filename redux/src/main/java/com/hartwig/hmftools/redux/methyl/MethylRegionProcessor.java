@@ -5,18 +5,11 @@ import static java.lang.Math.max;
 import static java.lang.Math.min;
 import static java.lang.String.format;
 
-import static com.hartwig.hmftools.common.bam.SamRecordUtils.INVALID_READ_INDEX;
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.readToString;
-import static com.hartwig.hmftools.common.codon.Nucleotides.DNA_A_BYTE;
-import static com.hartwig.hmftools.common.codon.Nucleotides.DNA_C_BYTE;
-import static com.hartwig.hmftools.common.codon.Nucleotides.DNA_G_BYTE;
-import static com.hartwig.hmftools.common.codon.Nucleotides.DNA_T_BYTE;
-import static com.hartwig.hmftools.common.redux.BaseQualAdjustment.minQual;
 import static com.hartwig.hmftools.redux.ReduxConfig.RD_LOGGER;
-import static com.hartwig.hmftools.redux.methyl.CpGSite.fragmentOrientation;
 import static com.hartwig.hmftools.redux.methyl.MethylConstants.METHYL_UNCERTAIN;
 import static com.hartwig.hmftools.redux.methyl.MethylUtils.calcMethylationLikelihood;
-import static com.hartwig.hmftools.redux.methyl.MethylUtils.setMethylationTag;
+import static com.hartwig.hmftools.redux.methyl.MethylUtils.setReadMethylationData;
 
 import java.util.Collections;
 import java.util.LinkedList;
@@ -27,10 +20,7 @@ import java.util.stream.Collectors;
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Queues;
-import com.hartwig.hmftools.common.bam.CigarUtils;
 import com.hartwig.hmftools.common.genome.refgenome.RefGenomeInterface;
-import com.hartwig.hmftools.common.genome.region.Orientation;
-import com.hartwig.hmftools.common.redux.BaseQualAdjustment;
 import com.hartwig.hmftools.common.region.ChrBaseRegion;
 import com.hartwig.hmftools.redux.ReduxConfig;
 
@@ -241,7 +231,7 @@ public class MethylRegionProcessor
         mLowerReadPosition = lowerReadPosition;
 
         // check for reads which can be processed - those whose ends are now earlier than the current alignment start
-        if(mReads.get(0).getAlignmentEnd() >= mLowerReadPosition)
+        if(mReads.isEmpty() || mReads.get(0).getAlignmentEnd() >= mLowerReadPosition)
             return Collections.emptyList();
 
         List<CpGSite> completedSites = Lists.newArrayList();
@@ -275,18 +265,6 @@ public class MethylRegionProcessor
             purgeReads.add(mReads.remove(0));
         }
 
-
-        // TODO: move logging to trace or remove
-        /*
-        RD_LOGGER.debug("region({}) currentStart({}) purgedReads({} range={}->{}) cachedReads({} range={}->{})",
-                mCurrentRegion, purgeReads.size(), mCurrentAlignmentStart,
-                purgeReads.stream().mapToInt(x -> x.getAlignmentStart()).min().orElse(0),
-                purgeReads.stream().mapToInt(x -> x.getAlignmentEnd()).max().orElse(0),
-                mReads.size(),
-                mReads.stream().mapToInt(x -> x.getAlignmentStart()).min().orElse(0),
-                mReads.stream().mapToInt(x -> x.getAlignmentEnd()).max().orElse(0));
-        */
-
         logReadCache();
         return purgeReads;
     }
@@ -298,7 +276,7 @@ public class MethylRegionProcessor
         {
             double methylationRate = calcMethylationLikelihood(site);
 
-            RD_LOGGER.debug("site({}) processed with methylRate({})", site, format("%.2f", methylationRate));
+            RD_LOGGER.trace("site({}) processed with methylRate({})", site, format("%.2f", methylationRate));
 
             if(methylationRate == METHYL_UNCERTAIN)
                 ++mUncertainSites;
@@ -318,78 +296,7 @@ public class MethylRegionProcessor
         }
     }
 
-    protected static void setReadMethylationData(final SAMRecord read, final CpGSite site, double methylationRate)
-    {
-        if(methylationRate == 0)
-            return;
-
-        int readIndex = CigarUtils.getReadIndexFromPosition(read.getAlignmentStart(), read.getCigar().getCigarElements(), site.position());
-
-        if(readIndex == INVALID_READ_INDEX || readIndex >= read.getReadBases().length - 1)
-            return;
-
-        byte cBase = read.getReadBases()[readIndex];
-        byte gBase = read.getReadBases()[readIndex + 1];
-
-        Orientation fragmentOrientation = fragmentOrientation(read);
-
-        int updatedReadBase = -1;
-
-        if(fragmentOrientation == Orientation.FORWARD)
-        {
-            if(cBase == DNA_T_BYTE && gBase == DNA_G_BYTE)
-            {
-                if(methylationRate > 0)
-                    updatedReadBase = readIndex;
-            }
-            else if(methylationRate == METHYL_UNCERTAIN)
-            {
-                updatedReadBase = readIndex;
-            }
-        }
-        else
-        {
-            if(cBase == DNA_C_BYTE && gBase == DNA_A_BYTE)
-            {
-                if(methylationRate > 0)
-                    updatedReadBase = readIndex + 1;
-            }
-            else if(methylationRate == METHYL_UNCERTAIN)
-            {
-                updatedReadBase = readIndex + 1;
-            }
-        }
-
-        if(updatedReadBase >= 0)
-        {
-            if(methylationRate > 0)
-            {
-                byte refBase = updatedReadBase == readIndex ? DNA_C_BYTE : DNA_G_BYTE;
-                byte[] readBases = read.getReadBases();
-                readBases[updatedReadBase] = refBase;
-                read.setReadBases(readBases);
-            }
-            else if(methylationRate == METHYL_UNCERTAIN)
-            {
-                byte baseQual = read.getBaseQualities()[updatedReadBase];
-                byte[] baseQuals = read.getBaseQualities();
-                baseQuals[updatedReadBase] = minQual(baseQual, BaseQualAdjustment.BASE_QUAL_MINIMUM);
-                read.setBaseQualities(baseQuals);
-            }
-        }
-
-        /*
-        if(site.position() == 10001170)
-        {
-            RD_LOGGER.debug("site({}) read({}) methylRate({}) updateIndex({})",
-                    site, readToString(read), format("%.2f", methylationRate), updatedReadBase);
-        }
-        */
-
-        setMethylationTag(read, readIndex, methylationRate);
-    }
-
-    private static final int LOG_READ_DIFF = 100; // TODO: bump to 500-1K
+    private static final int LOG_READ_DIFF = 1000;
 
     private void logReadCache()
     {

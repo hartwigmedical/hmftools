@@ -9,7 +9,6 @@ public class MethylConstants
     public static int METHYL_MIN_DEPTH = 20;
     public static int METHYL_MIN_METHYLATED_COUNT = 1;
     public static double METHYL_MAX_ALT_RATE = 0.1;
-    public static double METHYL_METHYLATED_VS_ALT_MIN_DIFF = 0.5;
 
     public static double METHYL_UNCERTAIN = -1;
 }
