@@ -1,7 +1,5 @@
 package com.hartwig.hmftools.redux.methyl;
 
-import static com.hartwig.hmftools.common.codon.Nucleotides.DNA_C_BYTE;
-import static com.hartwig.hmftools.common.codon.Nucleotides.DNA_G_BYTE;
 import static com.hartwig.hmftools.redux.ReduxConfig.RD_LOGGER;
 import static com.hartwig.hmftools.redux.methyl.MethylationTester.writeSiteResults;
 
@@ -28,12 +26,15 @@ public class SiteBamProcessor implements Callable<Void>
     private final List<CpGSite> mSites;
     private final BamSlicerFilter mRecordFilter;
     private final BufferedWriter mWriter;
+    private final MethlyConfig mConfig;
 
     public SiteBamProcessor(
-            final RefGenomeInterface refGenome, final String bamFile, final String refGenomeFile, final BufferedWriter writer)
+            final RefGenomeInterface refGenome, final String bamFile, final String refGenomeFile, final BufferedWriter writer,
+            final MethlyConfig config)
     {
         mRefGenome = refGenome;
         mWriter = writer;
+        mConfig = config;
 
         mSamReader = SamReaderFactory.makeDefault().referenceSequence(new File(refGenomeFile)).open(new File(bamFile));
 
@@ -94,7 +95,7 @@ public class SiteBamProcessor implements Callable<Void>
             }
 
             sliceBamRegion(proximateSites);
-            index = nextIndex + 1;
+            index = nextIndex;
 
             if(index >= nextLog)
             {
@@ -132,29 +133,7 @@ public class SiteBamProcessor implements Callable<Void>
     private void findSites()
     {
         mSites.clear();
-
-        byte[] refBases = mRefGenome.getBases(mCurrentRegion.Chromosome, mCurrentRegion.start(), mCurrentRegion.end());
-
-        if(refBases == null)
-        {
-            RD_LOGGER.error("failed to read region({})", mCurrentRegion);
-            return;
-        }
-
-        for(int i = 0; i < refBases.length - 1; ++i)
-        {
-            byte base = refBases[i];
-            byte nextBase = refBases[i + 1];
-
-            if(base == DNA_C_BYTE && nextBase == DNA_G_BYTE)
-            {
-                int refPosition = mCurrentRegion.start() + i;
-                CpGSite site = new CpGSite(mCurrentRegion.Chromosome, refPosition);
-                mSites.add(site);
-                ++i;
-            }
-        }
-
+        mSites.addAll(MethylUtils.findSites(mCurrentRegion, mRefGenome));
         RD_LOGGER.debug("region({}) found {} CpG sites", mCurrentRegion, mSites.size());
     }
 }

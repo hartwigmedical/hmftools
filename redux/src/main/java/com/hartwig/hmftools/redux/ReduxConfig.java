@@ -125,6 +125,7 @@ public class ReduxConfig
     public final boolean FailOnMissingSuppMateCigar;
     public final boolean DropDuplicates;
     public final boolean SkipFullyUnmappedReads;
+    public final boolean RunMethylation;
     public final int WriteReadBaseLength;
     public final int LogDuplicateGroupSize;
 
@@ -153,6 +154,7 @@ public class ReduxConfig
     private static final String SKIP_UNMAPPING = "skip_unmapping";
     private static final String UNMAP_MITOCHONDRIAL = "unmap_mt";
     private static final String UNMAP_NON_ALT_DECOY = "unmap_alt_decoy";
+    private static final String RUN_METHYLATION = "methylation";
 
     // dev and options
     public static final String KEEP_INTERIM_BAMS = "keep_interim_bams";
@@ -294,6 +296,7 @@ public class ReduxConfig
         WriteBam = !configBuilder.hasFlag(NO_WRITE_BAM) && !BqrAndJitterMsiOnly;
         MultiBam = WriteBam && Threads > 1; // now on automatically
         KeepInterimBams = configBuilder.hasFlag(KEEP_INTERIM_BAMS);
+        RunMethylation = configBuilder.hasFlag(RUN_METHYLATION);
 
         LogReadIds.addAll(parseLogReadIds(configBuilder));
 
@@ -416,6 +419,7 @@ public class ReduxConfig
         configBuilder.addFlag(UNMAP_NON_ALT_DECOY, "Unmap non-standard contig reads");
         configBuilder.addFlag(STANDARD_CHROMOSOMES, "Run on human chromosomes only");
         configBuilder.addFlag(PROCESS_ONLY_READ_IDS, "Only process logged read IDs");
+        configBuilder.addFlag(RUN_METHYLATION, "Run 5-base methylation routine");
 
         addOutputOptions(configBuilder);
         ConfigUtils.addLoggingOptions(configBuilder);
@@ -479,6 +483,7 @@ public class ReduxConfig
         StandardChromosomes = false;
         LogReadType = NONE;
         FailOnMissingSuppMateCigar = false;
+        RunMethylation = false;
 
         Threads = 0;
         PartitionThreadRatio = 1;

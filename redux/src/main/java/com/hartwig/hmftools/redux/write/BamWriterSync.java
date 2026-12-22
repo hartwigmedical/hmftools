@@ -28,7 +28,7 @@ public class BamWriterSync extends BamWriter
     public boolean isSorted() { return false; }
 
     public void onRegionInitialised(final String chromosome, int startPosition) {}
-    public void setBoundaryPosition(int position, boolean isLower) {}
+    public void onSetBoundaryPosition(int position, boolean isLower) {}
     public void onRegionComplete() {}
 
     @Override

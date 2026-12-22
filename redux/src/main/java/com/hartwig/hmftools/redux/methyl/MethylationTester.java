@@ -3,23 +3,14 @@ package com.hartwig.hmftools.redux.methyl;
 import static java.lang.String.format;
 import static java.lang.String.valueOf;
 
-import static com.hartwig.hmftools.common.genome.refgenome.RefGenomeSource.REF_GENOME;
-import static com.hartwig.hmftools.common.genome.refgenome.RefGenomeSource.addRefGenomeFile;
 import static com.hartwig.hmftools.common.perf.PerformanceCounter.runTimeMinsStr;
-import static com.hartwig.hmftools.common.perf.TaskExecutor.addThreadOptions;
-import static com.hartwig.hmftools.common.perf.TaskExecutor.parseThreads;
 import static com.hartwig.hmftools.common.region.PartitionUtils.partitionChromosome;
-import static com.hartwig.hmftools.common.region.SpecificRegions.addSpecificChromosomesRegionsConfig;
-import static com.hartwig.hmftools.common.utils.config.CommonConfig.LOG_READ_IDS;
-import static com.hartwig.hmftools.common.utils.config.CommonConfig.LOG_READ_IDS_DESC;
 import static com.hartwig.hmftools.common.utils.file.CommonFields.FLD_CHROMOSOME;
 import static com.hartwig.hmftools.common.utils.file.CommonFields.FLD_POSITION;
 import static com.hartwig.hmftools.common.utils.file.FileDelimiters.ITEM_DELIM;
 import static com.hartwig.hmftools.common.utils.file.FileDelimiters.TSV_DELIM;
-import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.addOutputOptions;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.closeBufferedWriter;
 import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.createBufferedWriter;
-import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.parseOutputDir;
 import static com.hartwig.hmftools.redux.ReduxConfig.APP_NAME;
 import static com.hartwig.hmftools.redux.ReduxConfig.RD_LOGGER;
 import static com.hartwig.hmftools.redux.ReduxConstants.BQR_CHR_END_BUFFER;
@@ -28,6 +19,7 @@ import static com.hartwig.hmftools.redux.ReduxConstants.BQR_SAMPLE_SIZE;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.util.List;
+import java.util.SimpleTimeZone;
 import java.util.StringJoiner;
 import java.util.concurrent.Callable;
 import java.util.stream.Collectors;
@@ -35,40 +27,37 @@ import java.util.stream.Collectors;
 import com.google.common.collect.Lists;
 import com.hartwig.hmftools.common.genome.chromosome.HumanChromosome;
 import com.hartwig.hmftools.common.genome.refgenome.RefGenomeCoordinates;
-import com.hartwig.hmftools.common.genome.refgenome.RefGenomeSource;
 import com.hartwig.hmftools.common.genome.refgenome.RefGenomeVersion;
 import com.hartwig.hmftools.common.perf.TaskExecutor;
 import com.hartwig.hmftools.common.region.ChrBaseRegion;
 import com.hartwig.hmftools.common.region.SpecificRegions;
 import com.hartwig.hmftools.common.utils.config.ConfigBuilder;
-import com.hartwig.hmftools.common.utils.config.ConfigUtils;
+import com.hartwig.hmftools.common.variant.SimpleVariant;
+
+import org.checkerframework.checker.units.qual.C;
 
 public class MethylationTester
 {
+    private final MethlyConfig mConfig;
+
     public MethylationTester(final ConfigBuilder configBuilder)
     {
-        String bamFile = configBuilder.getValue(BAM_FILE);
-        String refGenomeFile = configBuilder.getValue(REF_GENOME);
-        RefGenomeSource refGenome = RefGenomeSource.loadRefGenome(refGenomeFile);
-        RefGenomeVersion refGenVersion = RefGenomeSource.deriveRefGenomeVersion(refGenome);
+        mConfig = new MethlyConfig(configBuilder);
 
-        String outputDir = parseOutputDir(configBuilder);
-        String outputFile = configBuilder.getValue(OUTPUT_FILE);
-        int threads = parseThreads(configBuilder);
-
-        BufferedWriter writer = initialiseWriter(outputFile);
+        BufferedWriter writer = initialiseWriter(mConfig.OutputFile);
 
         long startTimeMs = System.currentTimeMillis();
 
-        List<ChrBaseRegion> regions = loadRegions(configBuilder, refGenVersion);
+        List<ChrBaseRegion> regions = loadRegions(configBuilder, mConfig.RefGenVersion);
 
-        RD_LOGGER.info("Methylation tester running on {} regions on {} threads", regions.size(), threads);
+        RD_LOGGER.info("Methylation tester running on {} regions on {} threads", regions.size(), mConfig.Threads);
 
         List<SiteBamProcessor> siteProcessors = Lists.newArrayList();
 
         for(ChrBaseRegion region : regions)
         {
-            SiteBamProcessor siteBamProcessor = new SiteBamProcessor(refGenome, bamFile, refGenomeFile, writer);
+            SiteBamProcessor siteBamProcessor = new SiteBamProcessor(
+                    mConfig.RefGenome, mConfig.BamFile, mConfig.RefGenomeFile, writer, mConfig);
 
             siteBamProcessor.initialiseRegion(region);
 
@@ -77,7 +66,7 @@ public class MethylationTester
 
         List<Callable<Void>> threadTasks = siteProcessors.stream().collect(Collectors.toList());
 
-        if(!TaskExecutor.executeTasks(threadTasks, threads))
+        if(!TaskExecutor.executeTasks(threadTasks, mConfig.Threads))
         {
             RD_LOGGER.error("failed to run site processing");
             System.exit(1);
@@ -94,7 +83,7 @@ public class MethylationTester
     {
         List<ChrBaseRegion> regions = Lists.newArrayList();
 
-        if(configBuilder.hasFlag(USE_BQR_REGIONS))
+        if(mConfig.UseBqrRegions)
         {
             RefGenomeCoordinates refGenomeCoordinates = RefGenomeCoordinates.refGenomeCoordinates(refGenVersion);
 
@@ -111,6 +100,22 @@ public class MethylationTester
                 int chrRegionStart = chrRegionEnd - BQR_SAMPLE_SIZE;
 
                 regions.add(new ChrBaseRegion(chrStr, chrRegionStart, chrRegionEnd));
+            }
+        }
+        else if(mConfig.VariantFile != null)
+        {
+            try
+            {
+                List<SimpleVariant> variants = SimpleVariant.loadSimpleVariants(mConfig.VariantFile);
+
+                variants.forEach(x -> regions.add(new ChrBaseRegion(x.Chromosome, x.Position, x.Position)));
+
+                // could merge adjacent regions
+            }
+            catch(IOException e)
+            {
+                RD_LOGGER.error("failed to load variant file: {}", e.toString());
+                System.exit(1);
             }
         }
         else
@@ -158,6 +163,7 @@ public class MethylationTester
             sj.add("GtoNonARev_Count");
             sj.add("GtoNonARev_AvgBaseQual");
 
+            sj.add("LowBaseQual");
             sj.add("OtherMutations");
 
             writer.write(sj.toString());
@@ -202,6 +208,8 @@ public class MethylationTester
                 sj.add(valueOf(gToNonA != null ? gToNonA.Count : 0));
                 sj.add(valueOf(gToNonA != null ? gToNonA.averageBaseQual() : 0));
 
+                sj.add(valueOf(site.lowBaseQual()));
+
                 StringJoiner otherMuts = new StringJoiner(ITEM_DELIM);
 
                 for(MutationData mutation : otherMutations)
@@ -224,24 +232,12 @@ public class MethylationTester
         }
     }
 
-    private static final String BAM_FILE = "bam_file";
-    private static final String OUTPUT_FILE = "output_file";
-    private static final String USE_BQR_REGIONS = "use_bqr_regions";
 
     public static void main(final String[] args)
     {
         ConfigBuilder configBuilder = new ConfigBuilder(APP_NAME);
 
-        configBuilder.addPath(BAM_FILE, true, "BAM file path");
-        configBuilder.addConfigItem(OUTPUT_FILE, true, "Output TSV");
-        configBuilder.addFlag(USE_BQR_REGIONS, "Run over BQR regions");
-        addRefGenomeFile(configBuilder, true);
-
-        addOutputOptions(configBuilder);
-        ConfigUtils.addLoggingOptions(configBuilder);
-        addSpecificChromosomesRegionsConfig(configBuilder);
-        configBuilder.addConfigItem(LOG_READ_IDS, LOG_READ_IDS_DESC);
-        addThreadOptions(configBuilder);
+        MethlyConfig.registerConfig(configBuilder);
 
         configBuilder.checkAndParseCommandLine(args);
 
