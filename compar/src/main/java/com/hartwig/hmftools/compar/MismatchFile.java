@@ -7,6 +7,7 @@ import static com.hartwig.hmftools.common.utils.file.FileDelimiters.TSV_DELIM;
 import static com.hartwig.hmftools.compar.common.ComparConstants.FLD_CATEGORY;
 import static com.hartwig.hmftools.compar.common.ComparConstants.FLD_ITEM_KEY;
 import static com.hartwig.hmftools.compar.common.ComparConstants.FLD_SAMPLE_ID;
+import static com.hartwig.hmftools.compar.common.CurationType.PANEL_DEFN;
 import static com.hartwig.hmftools.compar.common.ExpectedCache.FLD_REMARK;
 import static com.hartwig.hmftools.compar.common.MismatchType.ABSENT_FOUND;
 
@@ -17,13 +18,17 @@ import com.hartwig.hmftools.compar.common.CurationCache.Entry;
 import com.hartwig.hmftools.compar.common.FieldDisplayInfo;
 import com.hartwig.hmftools.compar.common.Mismatch;
 
+import org.jetbrains.annotations.Nullable;
+
 public class MismatchFile
 {
     public static final String FLD_MISMATCH_TYPE = "MismatchType";
     public static final String FLD_CURATION_STATUS = "CurationStatus";
-    private static final String FLD_OLD_VALUES = "OldValues";
-    private static final String FLD_NEW_VALUES = "NewValues";
+    public static final String FLD_OLD_VALUES = "OldValues";
+    public static final String FLD_NEW_VALUES = "NewValues";
     public static final String FLD_DIFFERENCES = "Differences";
+    public static final String FLD_SUGGESTED_CURATION_TYPE = "SuggestedCurationType";
+    public static final String FLD_SUGGESTED_CURATION_COMMENT = "SuggestedCurationComment";
     public static final String FLD_OLD_SOURCE = "OldSource";
     public static final String FLD_NEW_SOURCE = "NewSource";
     public static final String FLD_CURATION_TYPE = "CurationType";
@@ -46,7 +51,7 @@ public class MismatchFile
     private static final String SOURCE_PAIR_DELIM = ">";
 
     // differences is list of the form: field(oldValue/newValue)
-    public static String commonHeader(boolean includeCatagory, boolean includeCurationStatus)
+    public static String commonHeader(boolean includeCatagory, boolean includeCurationStatus, boolean includeSuggestion)
     {
         StringJoiner sj = new StringJoiner(TSV_DELIM);
 
@@ -61,13 +66,17 @@ public class MismatchFile
             sj.add(FLD_CURATION_STATUS);
 
         sj.add(FLD_ITEM_KEY).add(FLD_DIFFERENCES);
+
+        if(includeSuggestion)
+            sj.add(FLD_SUGGESTED_CURATION_TYPE).add(FLD_SUGGESTED_CURATION_COMMENT);
+
         return sj.toString();
     }
 
-    public static String header(boolean includeRemark, boolean includeSourceLabels, boolean includeHistory)
+    public static String header(boolean includeRemark, boolean includeSourceLabels, boolean includeHistory, boolean includeSuggestion)
     {
         StringJoiner sj = new StringJoiner(TSV_DELIM);
-        sj.add(commonHeader(true, includeSourceLabels || includeHistory));
+        sj.add(commonHeader(true, includeSourceLabels || includeHistory, includeSuggestion));
         sj.add(FLD_OLD_VALUES);
         sj.add(FLD_NEW_VALUES);
 
@@ -113,13 +122,20 @@ public class MismatchFile
     }
 
     public static String toTsv(
-            final Mismatch mismatch, boolean writeFieldValues, final List<FieldDisplayInfo> fieldDisplayValues, final String curationStatus)
+            final Mismatch mismatch, boolean writeFieldValues, final List<FieldDisplayInfo> fieldDisplayValues, final String curationStatus,
+            boolean writeSuggestion, @Nullable final String suggestedComment)
     {
         StringJoiner sj = new StringJoiner(TSV_DELIM);
 
         sj.add(commonTsv(!writeFieldValues, mismatch, curationStatus));
 
         sj.add(String.join(ITEM_DELIM, mismatch.DiffValues));
+
+        if(writeSuggestion)
+        {
+            sj.add(suggestedComment != null ? PANEL_DEFN.toString() : "");
+            sj.add(suggestedComment != null ? suggestedComment : "");
+        }
 
         if(writeFieldValues)
         {

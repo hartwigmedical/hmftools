@@ -8,6 +8,7 @@ import com.hartwig.hmftools.common.viridian.VirusReport;
 import com.hartwig.hmftools.common.virusinterpreter.AnnotatedVirus;
 import com.hartwig.hmftools.compar.ComparableItem;
 import com.hartwig.hmftools.compar.common.CategoryType;
+import com.hartwig.hmftools.compar.common.ExpectedValue;
 import com.hartwig.hmftools.compar.common.field.FieldInfo;
 import com.hartwig.hmftools.compar.virus.VirusComparer.Fields;
 
@@ -57,6 +58,37 @@ public class VirusData extends ComparableItem
         data.addDoubleValue(Fields.MeanCoverage.toString(), virus.meanCoverage(), fields);
         // VirusInterpreter outputs this value as 0-100 whereas Viridian is 0-1.
         data.addDoubleValue(Fields.PercentageCovered.toString(), virus.percentageCovered() / 100, fields);
+        return data;
+    }
+
+    static VirusData fromExpected(final List<ExpectedValue> expectedValues, final List<FieldInfo> fields)
+    {
+        VirusData data = new VirusData(expectedValues.get(0).Key, true);
+
+        for(ExpectedValue expectedValue : expectedValues)
+        {
+            String field = expectedValue.FieldName;
+
+            if(field.equals(Fields.Reported.toString()))
+            {
+                data.addBoolValue(field, Boolean.parseBoolean(expectedValue.Value), fields);
+            }
+            else if(field.equals(Fields.Integrations.toString()))
+            {
+                data.addIntValue(field, Integer.parseInt(expectedValue.Value), fields);
+            }
+            else if(field.equals(Fields.MeanCoverage.toString()) || field.equals(Fields.PercentageCovered.toString())
+                    || field.equals(Fields.CopiesPerTumorCell.toString()))
+            {
+                data.addDoubleValue(field, Double.parseDouble(expectedValue.Value), fields);
+            }
+            else if(field.equals(Fields.VirusName.toString()) || field.equals(Fields.Interpretation.toString())
+                    || field.equals(Fields.ClonalityStatus.toString()))
+            {
+                data.addStringValue(field, expectedValue.Value, fields);
+            }
+        }
+
         return data;
     }
 

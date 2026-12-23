@@ -13,18 +13,20 @@ import java.util.concurrent.Callable;
 import com.google.common.collect.Lists;
 import com.hartwig.hmftools.common.perf.TaskExecutor;
 import com.hartwig.hmftools.common.utils.config.ConfigBuilder;
+import com.hartwig.hmftools.compar.resource.PanelChangeCache;
+import com.hartwig.hmftools.compar.resource.ResourceCompar;
 
 import org.jetbrains.annotations.NotNull;
 
 public class Compar
 {
+    private final ConfigBuilder mConfigBuilder;
     private final ComparConfig mConfig;
-    private final MismatchWriter mWriter;
 
     public Compar(final ConfigBuilder configBuilder)
     {
+        mConfigBuilder = configBuilder;
         mConfig = new ComparConfig(configBuilder);
-        mWriter = new MismatchWriter(mConfig);
     }
 
     public void run()
@@ -53,7 +55,21 @@ public class Compar
             System.exit(1);
         }
 
-        if(!mWriter.initialiseOutputFiles(fieldCheckCache))
+        PanelChangeCache panelChanges = null;
+
+        if(mConfig.OldResourcesDir != null)
+        {
+            panelChanges = new PanelChangeCache();
+
+            if(!new ResourceCompar(mConfigBuilder).run(panelChanges))
+            {
+                System.exit(1);
+            }
+        }
+
+        MismatchWriter writer = new MismatchWriter(mConfig, panelChanges);
+
+        if(!writer.initialiseOutputFiles(fieldCheckCache))
         {
             System.exit(1);
         }
@@ -66,7 +82,7 @@ public class Compar
 
             for(int i = 0; i < min(mConfig.SampleIds.size(), mConfig.Threads); ++i)
             {
-                sampleTasks.add(new ComparTask(i, mConfig, fieldCheckCache, mWriter));
+                sampleTasks.add(new ComparTask(i, mConfig, fieldCheckCache, writer));
             }
 
             int taskIndex = 0;
@@ -85,12 +101,12 @@ public class Compar
         }
         else
         {
-            ComparTask sampleTask = new ComparTask(0, mConfig, fieldCheckCache, mWriter);
+            ComparTask sampleTask = new ComparTask(0, mConfig, fieldCheckCache, writer);
             sampleTask.getSampleIds().addAll(mConfig.SampleIds);
             sampleTask.call();
         }
 
-        mWriter.close();
+        writer.close();
 
         if(mConfig.WriteTypes.contains(FIELD_CONFIG))
         {

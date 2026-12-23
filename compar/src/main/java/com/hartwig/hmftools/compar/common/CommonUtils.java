@@ -36,6 +36,8 @@ import com.hartwig.hmftools.compar.ItemComparer;
 import com.hartwig.hmftools.compar.common.field.FieldInfo;
 import com.hartwig.hmftools.compar.common.field.FieldValue;
 
+import org.jetbrains.annotations.Nullable;
+
 public class CommonUtils
 {
     public static boolean processSample(
@@ -171,6 +173,21 @@ public class CommonUtils
         }
     }
 
+    public static void dropUnlistedItems(final ItemComparer comparer, final String sampleId, final List<Mismatch> mismatches)
+    {
+        ExpectedCache expected = comparer.config().getSourceData(SourceType.OLD).Expected;
+
+        if(expected == null)
+            return;
+
+        List<ExpectedValue> listedValues = Lists.newArrayList(expected.sampleExpectedEntries(sampleId, comparer.category()));
+        listedValues.addAll(expected.sampleAbsentEntries(sampleId, comparer.category()));
+
+        List<ComparableItem> listedItems = comparer.loadFromExpected(listedValues.stream().collect(Collectors.groupingBy(x -> x.Key)));
+
+        mismatches.removeIf(x -> x.Type == NEW_ONLY && listedItems.stream().noneMatch(y -> y.matches(x.NewItem)));
+    }
+
     public static void compareItems(
             final ItemComparer comparer, final List<Mismatch> mismatches, final MatchLevel matchLevel, final boolean includeMatches,
             final boolean includesExpected, final List<ComparableItem> oldItems, final List<ComparableItem> newItems)
@@ -239,13 +256,15 @@ public class CommonUtils
 
     public static List<String> findDiffs(final ItemComparer comparer, final ComparableItem oldItem, final ComparableItem newItem)
     {
+        return findDiffs(comparer.fieldsList(), oldItem.fieldValues(), newItem.fieldValues());
+    }
+
+    public static List<String> findDiffs(
+            final List<FieldInfo> fields, final Map<String,FieldValue> oldFieldValues, final Map<String,FieldValue> newFieldValues)
+    {
         List<String> diffs = Lists.newArrayList();
 
         // find and compare fields present in both items
-        List<FieldInfo> fields = comparer.fieldsList();
-        Map<String,FieldValue> oldFieldValues = oldItem.fieldValues();
-        Map<String,FieldValue> newFieldValues = newItem.fieldValues();
-
         for(FieldInfo field : fields)
         {
             if(!field.FieldCheck.IsCompared)
@@ -301,12 +320,22 @@ public class CommonUtils
         return Files.exists(new File(filename).toPath());
     }
 
+    public static String formOutputFilePrefix(final String outputDir, final String fileName, @Nullable final String outputId)
+    {
+        String filePrefix = outputDir + fileName;
+
+        if(outputId != null)
+            filePrefix += "." + outputId;
+
+        return filePrefix;
+    }
+
     public static Mismatch createMismatchFromDiffs(
             final ComparableItem oldItem, final ComparableItem newItem, final List<String> diffs,
             final MatchLevel matchLevel, final boolean includeMatches, final boolean includesExpected)
     {
         boolean oldCountsAsCalled = countsAsCalled(oldItem, matchLevel, includesExpected);
-        boolean newCountsAsCalled = countsAsCalled(newItem, matchLevel, includesExpected);
+        boolean newCountsAsCalled = countsAsCalled(newItem, matchLevel, false);
 
         // ignore unimportant differences
         if(!oldCountsAsCalled && !newCountsAsCalled)

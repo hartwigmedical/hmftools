@@ -35,11 +35,12 @@ The key configuration values to set are:
 
 ** set of tools are: linx, linx_germline, purple, chord, cuppa, isofox, lilac, peach, virus (i.e. virus-interpreter), viridian, sigs, snp_genotype, tumor_flagstat, germline_flagstat, tumor_bam_metrics and germline_bam_metrics.
 
-The available categories are: PURITY, DRIVER, SOMATIC_VARIANT, GERMLINE_VARIANT, GERMLINE_AMP_DEL, GERMLINE_SV, FUSION, DISRUPTION, CUPPA, CUPPA_IMAGE,
-CHORD, LILAC_QC, LILAC_ALLELE, PEACH, VIRUS, TUMOR_FLAGSTAT, GERMLINE_FLAGSTAT, TUMOR_BAM_METRICS, GERMLINE_BAM_METRICS, SNP_GENOTYPE, COPY_NUMBER, GENE_COPY_NUMBER,
-CDR3_SEQUENCE, CDR3_LOCUS_SUMMARY, TELOMERE_LENGTH, V_CHORD, SIGS, RNA_SUMMARY, RNA_GENE_DATA, RNA_TRANSCRIPT_DATA, RNA_NOVEL_SPLICE_JUNCTION, RNA_FUSION.
+The available categories are: PURITY, MUTATION_BURDEN, DRIVER, SOMATIC_VARIANT, GERMLINE_VARIANT, GERMLINE_AMP_DEL, GERMLINE_SV, FUSION,
+DISRUPTION, CUPPA, CUPPA_IMAGE, CHORD, LILAC_QC, LILAC_ALLELE, PEACH, VIRUS, TUMOR_FLAGSTAT, GERMLINE_FLAGSTAT, TUMOR_BAM_METRICS,
+GERMLINE_BAM_METRICS, SNP_GENOTYPE, COPY_NUMBER, GENE_COPY_NUMBER, CDR3_SEQUENCE, CDR3_LOCUS_SUMMARY, TELOMERE_LENGTH, V_CHORD, SIGS,
+RNA_SUMMARY, RNA_GENE_DATA, RNA_TRANSCRIPT_DATA, RNA_NOVEL_SPLICE_JUNCTION, RNA_FUSION.
 
-The category PANEL is equivalent to PURITY, DRIVER, SOMATIC_VARIANT, FUSION, DISRUPTION, TUMOR_FLAGSTAT, TUMOR_BAM_METRICS and SNP_GENOTYPE, V_CHORD.
+The category PANEL is equivalent to PURITY, MUTATION_BURDEN, DRIVER, SOMATIC_VARIANT, FUSION and DISRUPTION.
 
 
 ### Optional configuration
@@ -50,7 +51,8 @@ The category PANEL is equivalent to PURITY, DRIVER, SOMATIC_VARIANT, FUSION, DIS
 | output_id                                               | Outfile file suffix                                                                                                                                   |
 | driver_gene_panel                                       | Used to check alternate transcript changes and to limit analysis of somatics and gene copy number comparisons                                         |
 | restrict_to_drivers                                     | Limit analysis to genes within the panel                                                                                                              |
-| write_detailed                                          | Write a file per compared category                                                                                                                    |
+| write_types                                             | Output files to write, separated by ';': GENERIC, TYPE_SPECIFIC, FIELD_CONFIG (see [Output Files](#output-files)). Default: GENERIC;TYPE_SPECIFIC     |
+| write_detailed                                          | Adds TYPE_SPECIFIC to `write_types`                                                                                                                   |
 | somatic_unfiltered_vcf_old & somatic_unfiltered_vcf_new | VCF of unfiltered somatic variants (i.e. SAGE) for detecting filtering reason                                                                         |
 | liftover                                                | Apply liftover to relevant fields for pipeline run comparison across reference genome versions (V37/V38)                                              |
 | include_matches                                         | Also include matching entries in output file(s)                                                                                                       |
@@ -60,6 +62,7 @@ The category PANEL is equivalent to PURITY, DRIVER, SOMATIC_VARIANT, FUSION, DIS
 | strict_field_config                                     | Requires `field_config_file` to explicitly set every compared field for every category being run; Compar exits with an error if any are missing       |
 | source_label_old & source_label_new                     | Labels for the old and new sources, written to the combined output (see [Curation Cache](#curation-cache))                                            |
 | curation_cache                                          | Single curation TSV for the pipeline, used to acknowledge known differences (see [Curation Cache](#curation-cache))                                   |
+| old_resources_dir & new_resources_dir                   | Resources directories, compared first with `ResourceCompar` to suggest `PANEL_DEFN` curations (see [Suggested curations](#suggested-curations))       |
 
 
 ### Sample ID Mappings
@@ -97,7 +100,7 @@ Specify one or more tool directories to override the pipeline default paths.
 
 | Category                                                                           | Config Path Id    |
 |------------------------------------------------------------------------------------|-------------------|
-| PURITY, SOMATIC_VARIANT, GERMLINE_VARIANT, GERMLINE_AMP_DEL                        | purple_dir        |
+| PURITY, MUTATION_BURDEN, SOMATIC_VARIANT, GERMLINE_VARIANT, GERMLINE_AMP_DEL       | purple_dir        |
 | FUSION, DISRUPTION                                                                 | linx_dir          |
 | GERMLINE_SV                                                                        | linx_germline_dir |
 | CUPPA                                                                              | cuppa_dir         |
@@ -140,9 +143,18 @@ by using the `pipeline_format_file_old` and/or `pipeline_format_file_new` argume
 > Compar supports output comparison from OncoAnalyser v3.0 onwards.
 
 ### Output Files
-Output files are named the same for one sample or many: `compar.tsv` for all categories, or one `compar.<category>.tsv`
-per category with `write_detailed`. When set, `output_id` follows `compar`, e.g.
-`compar.compar-2026-10-01T10-35-26.somatic_variant.tsv`. Every row starts with its `SampleId`.
+`write_types` sets which files are written, separated by ';'. The default is `GENERIC;TYPE_SPECIFIC`.
+
+| Write type    | File                      | Content                                                                       |
+|---------------|---------------------------|-------------------------------------------------------------------------------|
+| GENERIC       | `compar.tsv`              | Rows for all categories. Source labels and `curation_cache` need this file    |
+| TYPE_SPECIFIC | `compar.<category>.tsv`   | One file per category, with an Old and New column for each field              |
+| FIELD_CONFIG  | `compar.field_config.tsv` | The field config the run used (see [Field Config Files](#field-config-files)) |
+
+`write_detailed` adds TYPE_SPECIFIC to the write types.
+
+Output files are named the same for one sample or many. When set, `output_id` follows `compar`, e.g.
+`compar.compar-2026-10-01T10-35-26.somatic_variant.tsv`. Every row of `compar.tsv` and `compar.<category>.tsv` starts with its `SampleId`.
 
 ### Expected Findings Files
 Set `expected_findings_files_old` in place of the old sample directory to compare a run with expected values. Separate files with ';'.
@@ -168,6 +180,7 @@ Use `N/A` in a field column for a value that should not be compared.
 | Category                  | Key                                                                   |
 |---------------------------|-----------------------------------------------------------------------|
 | PURITY                    | `PURITY`                                                              |
+| MUTATION_BURDEN           | `MUTATION_BURDEN`                                                     |
 | SOMATIC_VARIANT           | `Chromosome:Position:Ref:Alt`                                         |
 | SOMATIC_VARIANT           | `GeneName:HgvsProtein`, e.g. `BRAF:p.V600E`                           |
 | SOMATIC_VARIANT           | `GeneName`, for an `Absent` row only                                  |
@@ -176,15 +189,20 @@ Use `N/A` in a field column for a value that should not be compared.
 | RNA_NOVEL_SPLICE_JUNCTION | `GeneName:Chromosome:JunctionStart:JunctionEnd`                       |
 | RNA_FUSION                | `GeneUp:GeneDown:ChromosomeUp:PositionUp:ChromosomeDown:PositionDown` |
 | RNA_FUSION                | `GeneUp:GeneDown`                                                     |
+| PEACH                     | `GeneName Haplotype`, separated by a space, e.g. `DPYD *2A`           |
+| VIRUS                     | `VirusGroup`, as Viridian names it, e.g. `Human papillomavirus`       |
+| DRIVER                    | `DriverType_GeneName`, e.g. `AMP_ERBB2`, or `HOM_DISRUPTION_TP53`     |
+| COPY_NUMBER               | `Chromosome:Position`, e.g. `chr2:29500000`                           |
 
 - Field names are in [Data Categories, Fields and Thresholds](#data-categories-fields-and-thresholds).
-- Every row counts as passing, and a row with no matching pipeline row is `OLD_ONLY` at REPORTABLE too. To compare reported status,
-  give `Reported=true` (SOMATIC_VARIANT only).
+- Every row counts as passing and reported. A row is `OLD_ONLY` when no pipeline row matches it, or at REPORTABLE when the matching
+  pipeline row isn't reported. To compare reported status at DETAILED, give `Reported=true` (SOMATIC_VARIANT only).
 
 #### Absent rows
 An `Absent` row means the run must not find that item. Its field values are not compared.
 
-- Only SOMATIC_VARIANT and RNA_FUSION take `Absent` rows, and the key can't have coordinates. Breaking either rule stops the run.
+- Only SOMATIC_VARIANT, RNA_FUSION, VIRUS and DRIVER take `Absent` rows, and the key can't have coordinates. Breaking either rule
+  stops the run.
 - A SOMATIC_VARIANT gene key, e.g. `KRAS`, matches every pipeline row in that gene. Any other key matches what a `Present` row with
   that key would.
 - Only pipeline rows that no `Present` row matches are checked: reported rows at REPORTABLE, passing rows at DETAILED.
@@ -196,13 +214,14 @@ An `Absent` row means the run must not find that item. Its field values are not 
 
 #### By category
 
-##### Purity
-There is one record per sample. A sample with no expected findings row is not compared, and a sample with expected findings but no
-pipeline output gives `INVALID_NEW`.
+##### Purity and mutation burden
+Each has one record per sample. A sample with no expected findings row is not compared, and a sample with expected findings but no
+pipeline output gives `INVALID_NEW`. A row needs at least one field value.
 
 ```tsv
 SampleId	Category	Key	FieldValues	Remark
-DEMO_001	PURITY	PURITY	Purity=0.65;Ploidy=3.1;MsStatus=MSS	
+DEMO_001	PURITY	PURITY	Purity=0.65;Ploidy=3.1	
+DEMO_001	MUTATION_BURDEN	MUTATION_BURDEN	MsStatus=MSS	
 ```
 
 ##### Somatic variants
@@ -220,7 +239,7 @@ DEMO_001	SOMATIC_VARIANT	KRAS	Absent		wild type by ddPCR
 ##### Gene copy numbers
 The key is the gene name. `MinCopyNumber`, `MaxCopyNumber` and `DriverType` are compared. `DriverType` is Purple's call, such as `AMP`,
 `DEL` or `HET_DEL`, and `UNKNOWN` when it made none. The run only loads `driver_gene_panel` genes, so a listed gene outside the panel is
-`OLD_ONLY`, and unlisted panel genes are not compared.
+`OLD_ONLY`. A panel gene the file doesn't list is `NEW_ONLY`: reported genes at REPORTABLE, every gene at DETAILED.
 
 ```tsv
 SampleId	Category	Key	MinCopyNumber	MaxCopyNumber	DriverType	Remark
@@ -257,6 +276,61 @@ DEMO_002	RNA_FUSION	TMPRSS2:ERG
 DEMO_002	RNA_FUSION	BCR:ABL1	Absent		negative by FISH
 ```
 
+##### PEACH haplotypes
+- The key is the gene and the haplotype as PEACH names it, separated by a space, such as `DPYD *2A` or `UGT1A1 *28`. A pipeline row
+  must match both.
+- `AlleleCount` is the number of times the haplotype is called for the gene: `2` for a homozygous call, `1` for each haplotype of a
+  heterozygous one. `Function`, `Drugs` and `PrescriptionUrls` are compared only when given.
+- Only the genes the file lists for a sample are compared: a haplotype of such a gene that the file doesn't list is `NEW_ONLY`,
+  and the haplotypes of other genes are left out.
+
+```tsv
+SampleId	Category	Key	AlleleCount	Remark
+DEMO_001	PEACH	DPYD *1	2	
+DEMO_001	PEACH	UGT1A1 *1	1	*1/*28 by genotyping array
+DEMO_001	PEACH	UGT1A1 *28	1	*1/*28 by genotyping array
+```
+
+##### Viruses
+- The key is the virus group as Viridian names it: `Human papillomavirus` (HPV), `Human gammaherpesvirus 4` (EBV),
+  `Human gammaherpesvirus 8` (HHV-8), `Hepatitis B virus` (HBV) or `Merkel cell polyomavirus` (MCV).
+- At REPORTABLE only a reported call matches a row: a virus Viridian detects but doesn't report leaves the row `OLD_ONLY`.
+- `VirusName`, such as `Human papillomavirus type 16`, and the other fields are compared only when given.
+- An `Absent` row is `ABSENT_CONFIRMED` when the run reports no virus of that group, and `ABSENT_FOUND` when it does.
+- A reported virus of a group the file doesn't list for the sample is `NEW_ONLY`.
+
+```tsv
+SampleId	Category	Key	Status	VirusName	Remark
+DEMO_001	VIRUS	Human papillomavirus	Present	Human papillomavirus type 16	HPV16 by PCR
+DEMO_001	VIRUS	Human gammaherpesvirus 4	Absent	N/A	EBER ISH negative
+```
+
+##### Drivers
+- The key is the driver type and the gene as Compar writes driver keys, such as `AMP_ERBB2` or `HOM_DEL_DISRUPTION_TP53`.
+  `HOM_DISRUPTION_<GeneName>` matches either homozygous disruption type, `HOM_DEL_DISRUPTION` or `HOM_DUP_DISRUPTION`, for
+  orthogonal methods such as IHC that cannot tell them apart.
+- Rows check presence only: no driver fields are compared.
+- Only the drivers a sample's rows name, present or absent, are compared: the run's other drivers are left out.
+
+```tsv
+SampleId	Category	Key	Status	Remark
+DEMO_001	DRIVER	HOM_DISRUPTION_TP53	Present	p53 IHC null
+DEMO_002	DRIVER	HOM_DISRUPTION_TP53	Absent	p53 IHC wild type
+```
+
+##### Copy numbers at a position
+- The key is a position, `Chromosome:Position`, such as a FISH probe's locus. The row is compared with the Purple segment
+  covering that position, so several rows can share one segment; a position no segment covers is `OLD_ONLY`.
+- `CopyNumber`, `MajorAlleleCopyNumber` and `Method` are compared when given.
+- Only the segments covering a listed position are compared, at either match level: segments are never reported, so they
+  are compared as at DETAILED.
+
+```tsv
+SampleId	Category	Key	CopyNumber	Remark
+DEMO_001	COPY_NUMBER	chr2:29500000	3	ALK break-apart probe, 3 signals in 85% of cells
+DEMO_001	COPY_NUMBER	chr9:5050000	3	JAK2 break-apart probe
+```
+
 
 ## Data Categories, Fields and Thresholds
 Each data type that is compared is described below. 
@@ -286,9 +360,8 @@ These defaults can be overridden with `-field_config_file`, pointing to a TSV fi
 If `-strict_field_config` is also set, every compared field for every category being run must have an entry in the file, and Compar will exit
 with an error if any are missing.
 
-Optionally, a Compar run also writes out the field config it actually used (i.e. after applying any overrides) to a `.field_config.tsv` file in the
-output directory. This is a record of exactly what was compared for that run, and can itself be used as a `-field_config_file` input to repeat
-the comparison later with the same settings.
+With `FIELD_CONFIG` in `write_types`, Compar writes the field config it used, overrides included, to `compar.field_config.tsv`.
+Pass it as `-field_config_file` to repeat the comparison.
 
 ### Curation Cache
 
@@ -304,7 +377,8 @@ to it.
 Source labels identify each OLD/NEW comparison in the curation cache and appear in previous comparison details.
 A label is semicolon-separated `key=value` fields in this order: `kind`, `version`, optional `reference`, optional `config`, e.g.
 `kind=pipeline;version=v34;reference=GRCh38;config=standard`. A label in any other form is kept as plain text.
-Labels must be non-blank, with no tabs or line breaks. Source labels and `-curation_cache` require `GENERIC` output.
+Labels must be non-blank, with no tabs or line breaks. Source labels and `-curation_cache` require `GENERIC` output
+(see [Output Files](#output-files)).
 
 #### Cache columns
 
@@ -321,7 +395,8 @@ including a blank cell, stops the run.
 
 #### Curation type
 
-`CurationType` says how a cache row was made: `MANUAL` or `BATCH_INFERRED`. Any other value, including a blank cell, stops the run.
+`CurationType` says how a cache row was made: `MANUAL`, `BATCH_INFERRED` or `PANEL_DEFN`. Any other value, including a blank cell, stops
+the run.
 
 #### Verdict
 
@@ -386,6 +461,32 @@ The `Prev*` columns are `PrevComparison` (the cache row's `OldSource>NewSource`)
 A MYC row with only `MinCopyNumber(8/10)` gives `CurationStatus=ACKNOWLEDGED`. `MinCopyNumber(6/8)` gives `CHANGED_FROM_CACHE`, because
 only the latest cache row counts.
 
+#### Suggested curations
+
+With `-old_resources_dir` and `-new_resources_dir`, Compar first runs `ResourceCompar` on the two directories, which also writes
+`compar_resources.tsv` to the output directory. It then adds `SuggestedCurationType` and `SuggestedCurationComment` after `Differences`,
+using the differences in `DriverGenePanel.38.tsv` and `known_fusion_data.38.csv`. A suggestion is a proposal for a reviewer to copy into
+the curation cache; Compar does not apply it.
+
+`PANEL_DEFN` is suggested where reportability changed: a reported `OLD_ONLY` or `NEW_ONLY` row, or a `VALUE` row whose `Reported` value
+differs. Other differences in the row do not stop the suggestion. The comment names the resource change, with the new value:
+
+| Category | Resource entry | Fields named in the comment |
+|----------|----------------|-----------------------------|
+| `GERMLINE_AMP_DEL` | The gene in `DriverGenePanel.38.tsv` | `reportGermlineDeletion`, `reportGermlineAmplification` |
+| `DISRUPTION` | The gene in `DriverGenePanel.38.tsv` | `reportDisruption` |
+| `GERMLINE_SV` | The gene in `DriverGenePanel.38.tsv` | `reportGermlineDisruption` |
+| `SOMATIC_VARIANT` | The gene in `DriverGenePanel.38.tsv` | `reportMissense`, `reportNonsense`, `reportSplice`, `reportSomaticHotspot` |
+| `FUSION` | The `known_fusion_data.38.csv` entry for the fusion's `ReportedType` and genes, on either side | `KnownExonTranscript`, `KnownExonUpRange`, `KnownExonDownRange`, `HighImpactPromiscuous`, `Overrides` |
+
+An entry added to the resource gives `PANEL_DEFN: Added`, and a removed one gives `PANEL_DEFN: Removed`. A changed field gives, for
+example, `PANEL_DEFN: reportGermlineDeletion=NONE` or `PANEL_DEFN: HighImpactPromiscuous=true`; several changes are joined with `, `.
+Every listed field that changed is named, even one that doesn't apply to the row, such as `reportNonsense` on a missense variant. A
+`PROMISCUOUS_BOTH` fusion is matched to both its `PROMISCUOUS_5` and `PROMISCUOUS_3` entries.
+
+A renamed gene, or a fusion type renamed between versions such as `IG_KNOWN_PAIR` to `ENHANCER_KNOWN_PAIR`, shows as one entry removed and
+another added. Rows with no matching change have blank suggestion columns.
+
 ### Purity
 Data key: SampleId
 
@@ -395,19 +496,25 @@ Data key: SampleId
 | Gender                        | Exact                   |
 | GermlineAberrations           | Exact                   |
 | FitMethod                     | Exact                   |
-| MsStatus                      | Exact                   |
-| TmbStatus                     | Exact                   |
-| TmlStatus                     | Exact                   |
 | Purity                        | Threshold [0.04]        |
 | Ploidy                        | Threshold [0.1]         |
 | Contamination                 | Threshold [0.005]       |
-| TmbPerMb                      | Threshold [0.1, 5%]     |
-| MsIndelsPerMb                 | Threshold [0.1, 5%]     |
-| Tml                           | Threshold [1, 5%]       |
 | CopyNumberSegments            | Threshold [5, 20%]      |
 | UnsupportedCopyNumberSegments | Threshold [5, 20%]      |
 | SvTmb                         | Threshold [5, 5%]       |
 | TincLevel                     | Threshold [0.1]         |
+
+### Mutation Burden
+Data key: SampleId
+
+| Field         | Match Type & Thresholds |
+|---------------|-------------------------|
+| MsStatus      | Exact                   |
+| TmbStatus     | Exact                   |
+| TmlStatus     | Exact                   |
+| TmbPerMb      | Threshold [0.1, 5%]     |
+| MsIndelsPerMb | Threshold [0.1, 5%]     |
+| Tml           | Threshold [1, 5%]       |
 
 ### Somatic Variant
 Data key: SampleId, Chromosome, Position, Ref, Alt and VariantType (SNP/MNP/INDEL/UNDEFINED)
@@ -477,6 +584,9 @@ Data key: SampleId, GeneId, TranscriptId, Driver-type
 | MaxCopyNumber    | Threshold [0.5, 15%]    |
 | Chromosome       | Exact                   |
 | ChromosomeBand   | Exact                   |
+
+`ReportedStatus`, `Purity` and `Ploidy` are shown in `OldValues` and `NewValues` but not compared. At REPORTABLE, a driver that is
+reported in one run only is `OLD_ONLY` or `NEW_ONLY`, with both runs' values.
 
 ### Fusions
 Data key: SampleId, Fusion name
@@ -745,7 +855,8 @@ Data key: SampleId, Chromosome, StartPosition, EndPosition
 | Method                | Exact                   |
 
 ### Gene Copy Number
-At REPORTABLE, only genes that Purple reports are compared.
+At REPORTABLE, only genes that Purple reports are compared. A gene that Purple reports in one run only is `OLD_ONLY` or `NEW_ONLY`,
+with both runs' values.
 
 Data key: SampleId, Gene
 
@@ -755,4 +866,5 @@ Data key: SampleId, Gene
 | MaxCopyNumber | Threshold [0.5, 15%]    |
 | DriverType    | Exact                   |
 
-`MinRegionStart`, `MinRegionEnd`, `TranscriptId` and `IsCanonical` are shown in `OldValues` and `NewValues` but not compared.
+`ReportedStatus`, `MinRegionStart`, `MinRegionEnd`, `TranscriptId` and `IsCanonical` are shown in `OldValues` and `NewValues` but not
+compared.

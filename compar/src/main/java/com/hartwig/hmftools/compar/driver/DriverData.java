@@ -46,6 +46,7 @@ public class DriverData extends ComparableItem
             addStringValue(DriverComparer.Fields.ChromosomeBand.toString(), driverCatalog.chromosomeBand(), fields);
         }
 
+        addStringValue(DriverComparer.Fields.ReportedStatus.toString(), driverCatalog.reportedStatus().toString(), fields);
         addDoubleValue(DriverComparer.Fields.Purity.toString(), purity.Purity, fields);
         addDoubleValue(DriverComparer.Fields.Ploidy.toString(), purity.Ploidy, fields);
     }
@@ -74,6 +75,9 @@ public class DriverData extends ComparableItem
     @Override
     public boolean matches(final ComparableItem other)
     {
+        if(other instanceof ExpectedDriverData)
+            return other.matches(this);
+
         final DriverData otherDriver = (DriverData)other;
 
         if(!DriverCatalog.gene().equals(otherDriver.DriverCatalog.gene()))

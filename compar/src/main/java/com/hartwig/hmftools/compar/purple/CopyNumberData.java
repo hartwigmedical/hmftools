@@ -53,6 +53,9 @@ public class CopyNumberData extends ComparableItem
     @Override
     public boolean matches(final ComparableItem other)
     {
+        if(other instanceof ExpectedCopyNumberData)
+            return other.matches(this);
+
         final CopyNumberData otherCn = (CopyNumberData) other;
 
         return Chromosome.equals(otherCn.Chromosome) && PositionStart == otherCn.PositionStart && PositionEnd == otherCn.PositionEnd;

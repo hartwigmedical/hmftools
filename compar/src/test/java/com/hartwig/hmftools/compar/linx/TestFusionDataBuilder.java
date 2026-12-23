@@ -2,8 +2,6 @@ package com.hartwig.hmftools.compar.linx;
 
 import static java.util.Collections.emptyList;
 
-import static com.hartwig.hmftools.common.test.GeneTestUtils.CHR_1;
-
 import java.util.Collections;
 import java.util.function.Consumer;
 
@@ -22,6 +20,8 @@ import com.hartwig.hmftools.compar.TestComparableItemBuilder;
 public class TestFusionDataBuilder
 {
     public String fusionName = "TMPRSS2_ERG";
+    public String geneUp = "TMPRSS2";
+    public String geneDown = "ERG";
     public boolean reported = true;
     public String reportedType = "KNOWN_PAIR";
     public FusionPhasedType phased = FusionPhasedType.INFRAME;
@@ -39,9 +39,11 @@ public class TestFusionDataBuilder
     private static final Consumer<TestFusionDataBuilder> ALTERNATE_INITIALIZER = b ->
     {
         b.fusionName = "CSMD3_ZNF704";
+        b.geneUp = "CSMD3";
+        b.geneDown = "ZNF704";
         b.reported = false;
         b.reportedType = "NONE";
-        b.phased =FusionPhasedType.SKIPPED_EXONS;
+        b.phased = FusionPhasedType.SKIPPED_EXONS;
         b.likelihood = FusionLikelihoodType.NA;
         b.transcriptUp = "ENST00000297405";
         b.exonUp = 12;
@@ -84,11 +86,11 @@ public class TestFusionDataBuilder
                 .build();
 
         return new FusionData(
-                fusion, fusionName, buildBreakendData(), buildBreakendData(),
+                fusion, fusionName, buildBreakendData(geneUp), buildBreakendData(geneDown),
                 new FusionComparer(null, Collections.emptyMap()).fieldsList());
     }
 
-    private static BreakendData buildBreakendData()
+    private static BreakendData buildBreakendData(final String gene)
     {
         final LinxBreakend breakend = ImmutableLinxBreakend.builder()
                 .transcriptId("ENST001")
@@ -102,7 +104,7 @@ public class TestFusionDataBuilder
                 .vcfId("")
                 .coords("")
                 .isStart(true)
-                .gene("")
+                .gene(gene)
                 .geneOrientation("")
                 .disruptive(true)
                 .undisruptedCopyNumber(-1)
@@ -116,7 +118,7 @@ public class TestFusionDataBuilder
                 .build();
 
         return new BreakendData(
-                breakend, "", StructuralVariantType.DEL, CHR_1, 1000, (byte)1, new int[] {0, 0},
-                100, 50, 60); // , CHR_1, 1000
+                breakend, "", StructuralVariantType.DEL, "1", 1000, (byte)1, new int[] {0, 0},
+                100, 50, 60);
     }
 }

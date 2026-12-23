@@ -29,6 +29,9 @@ public abstract class ComparableImage extends ComparableItem
         Path = path;
         Image = loadImage(path);
 
+        if(Image == null)
+            return;
+
         addStringValue(FLD_DIMENSIONS, dimensionString(), fields);
         mValues.put(FLD_PIXELS, new PixelFieldValue(findField(FLD_PIXELS, fields), Image));
     }
@@ -58,6 +61,12 @@ public abstract class ComparableImage extends ComparableItem
 
     public BufferedImage loadImage(String path)
     {
+        if(!new File(path).exists())
+        {
+            CMP_LOGGER.warn("image file({}) not found", path);
+            return null;
+        }
+
         try
         {
             BufferedImage image = ImageIO.read(new File(path));
@@ -72,7 +81,7 @@ public abstract class ComparableImage extends ComparableItem
         }
         catch(IOException e)
         {
-            CMP_LOGGER.warn("failed to load image: {}", path, e);
+            CMP_LOGGER.warn("failed to load image({}): {}", path, e.toString());
             return null;
         }
     }
