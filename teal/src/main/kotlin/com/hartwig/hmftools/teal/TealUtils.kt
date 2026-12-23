@@ -1,11 +1,6 @@
 package com.hartwig.hmftools.teal
 
-import com.hartwig.hmftools.teal.telbam.TelbamParams
-import htsjdk.samtools.SamReader
-import htsjdk.samtools.SamReaderFactory
-import htsjdk.samtools.ValidationStringency
 import org.apache.commons.lang3.StringUtils
-import java.io.File
 
 object TealUtils
 {
@@ -61,15 +56,5 @@ object TealUtils
         val numGCs = Math.max(StringUtils.countMatches(readSeq, 'G'), StringUtils.countMatches(readSeq, 'C')).toDouble()
         val gcFrac = numGCs / readSeq.length
         return gcFrac >= TealConstants.POLY_G_THRESHOLD
-    }
-
-    fun openSamReader(config: TelbamParams): SamReader
-    {
-        var factory = SamReaderFactory.makeDefault().validationStringency(ValidationStringency.LENIENT)
-        if (config.refGenomeFile != null && !config.refGenomeFile!!.isEmpty())
-        {
-            factory = factory.referenceSequence(File(config.refGenomeFile!!))
-        }
-        return factory.open(File(config.bamFile!!))
     }
 }
