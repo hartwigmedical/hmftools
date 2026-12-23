@@ -19,7 +19,7 @@ public class PythonInterpreter
     private void checkValid(final String pythonBinaryPath)
     {
         Path path = Path.of(pythonBinaryPath);
-        if(!Files.isExecutable(path) || !path.getFileName().startsWith("python"))
+        if(!Files.isExecutable(path) || !path.getFileName().toString().startsWith("python"))
         {
             CUP_LOGGER.error("Invalid python interpreter: {}", pythonBinaryPath);
             System.exit(1);
