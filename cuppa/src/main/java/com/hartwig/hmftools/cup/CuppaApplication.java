@@ -2,6 +2,10 @@ package com.hartwig.hmftools.cup;
 
 import static com.hartwig.hmftools.cup.common.CupConstants.CUP_LOGGER;
 import static com.hartwig.hmftools.cup.common.CupConstants.APP_NAME;
+import static com.hartwig.hmftools.common.cuppa.CuppaPredictions.VIS_DATA_FILE_ID;
+import static com.hartwig.hmftools.common.cuppa.CuppaPredictions.VIS_PDF_FILE_ID;
+import static com.hartwig.hmftools.common.cuppa.CuppaPredictions.generateVisDataTsvFilename;
+import static com.hartwig.hmftools.common.cuppa.CuppaPredictions.generateVisPdfFilename;
 
 import java.io.File;
 import java.util.StringJoiner;
@@ -9,6 +13,9 @@ import java.util.StringJoiner;
 import com.hartwig.hmftools.common.utils.config.ConfigBuilder;
 import com.hartwig.hmftools.cup.prep.CuppaDataPrep;
 import com.hartwig.hmftools.cup.prep.PrepConfig;
+import com.hartwig.hmftools.cup.vis.CuppaVisualiser;
+import com.hartwig.hmftools.cup.vis.CuppaVisualiserConfig;
+import com.hartwig.hmftools.cup.vis.data.ClassifierGroup;
 
 public class CuppaApplication
 {
@@ -76,6 +83,35 @@ public class CuppaApplication
         command.run();
     }
 
+    public void plot()
+    {
+        if(ClassifierGroup.RNA.name().equalsIgnoreCase(mCuppaConfig.ClfGroup))
+        {
+            CUP_LOGGER.warn("Skipping plotting predictions as it is unsupported in RNA-only mode");
+            return;
+        }
+
+        String outputDir = mPrepConfig.OutputDir;
+        String sampleId = mCuppaConfig.SampleId;
+
+        String visDataFile;
+        String plotFile;
+
+        if(sampleId != null)
+        {
+            visDataFile = generateVisDataTsvFilename(outputDir, sampleId);
+            plotFile = generateVisPdfFilename(outputDir, sampleId);
+        }
+        else
+        {
+            visDataFile = outputDir + VIS_DATA_FILE_ID;
+            plotFile = outputDir + VIS_PDF_FILE_ID;
+        }
+
+        CuppaVisualiserConfig visualiserConfig = new CuppaVisualiserConfig(visDataFile, plotFile);
+        CuppaVisualiser.run(visualiserConfig);
+    }
+
     public static void main(String[] args)
     {
         ConfigBuilder config = new ConfigBuilder(APP_NAME);
@@ -89,5 +125,6 @@ public class CuppaApplication
         runner.createOutputDirIfNotExist();
         runner.extractFeatures();
         runner.predict();
+        runner.plot();
     }
 }
