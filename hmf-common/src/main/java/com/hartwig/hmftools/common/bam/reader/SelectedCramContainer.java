@@ -4,7 +4,7 @@ import java.util.List;
 
 import htsjdk.samtools.QueryInterval;
 
-record CramContainer(
+record SelectedCramContainer(
         long offset,
         long endOffset,
         List<QueryInterval> intervals
