@@ -13,6 +13,10 @@
     <version>${cuppa.version}</version>
     <name>HMF Tools - Cuppa</name>
 
+    <properties>
+        <kotlin-dataframe.version>1.0.0</kotlin-dataframe.version>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>com.hartwig</groupId>
@@ -35,6 +39,20 @@
             <groupId>org.immutables</groupId>
             <artifactId>value</artifactId>
             <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.jetbrains.kotlin</groupId>
+            <artifactId>kotlin-stdlib-jdk8</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.jetbrains.kotlinx</groupId>
+            <artifactId>dataframe-core</artifactId>
+            <version>${kotlin-dataframe.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.jetbrains.kotlinx</groupId>
+            <artifactId>dataframe-csv</artifactId>
+            <version>${kotlin-dataframe.version}</version>
         </dependency>
 
         <dependency>
@@ -61,6 +79,26 @@
             </resource>
         </resources>
         <plugins>
+            <plugin>
+                <artifactId>kotlin-maven-plugin</artifactId>
+                <groupId>org.jetbrains.kotlin</groupId>
+                <executions>
+                    <execution>
+                        <id>compile</id>
+                        <phase>process-sources</phase>
+                        <goals>
+                            <goal>compile</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>test-compile</id>
+                        <phase>process-test-sources</phase>
+                        <goals>
+                            <goal>test-compile</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-assembly-plugin</artifactId>

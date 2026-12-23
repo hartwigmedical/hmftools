@@ -1239,46 +1239,46 @@ COLO829v003T	feat_contrib	dna	event	sv.TELOMERIC_SGL	0	Skin: Melanoma	0.84771440
 COLO829v003T	feat_contrib	dna	event	sv.TELOMERIC_SGL	0	Skin: Other	1	25	30
 COLO829v003T	feat_contrib	dna	event	sv.TELOMERIC_SGL	0	Thyroid gland	1	26	30
 COLO829v003T	feat_contrib	dna	event	sv.TELOMERIC_SGL	0	Urothelial tract	1	27	30
-	cv_performance	dna	dna_combined	n_samples		Anogenital	128	18	31
-	cv_performance	dna	dna_combined	n_samples		Bone/Soft tissue: Cartilaginous neoplasm	9	40	31
-	cv_performance	dna	dna_combined	n_samples		Bone/Soft tissue: GIST	66	26	31
-	cv_performance	dna	dna_combined	n_samples		Bone/Soft tissue: Leiomyosarcoma	80	22	31
-	cv_performance	dna	dna_combined	n_samples		Bone/Soft tissue: Liposarcoma	59	27	31
-	cv_performance	dna	dna_combined	n_samples		Bone/Soft tissue: Osteosarcoma	47	32	31
-	cv_performance	dna	dna_combined	n_samples		Bone/Soft tissue: Undiff. sarcoma	37	35	31
-	cv_performance	dna	dna_combined	n_samples		Bone/Soft tissue: Other	157	15	31
-	cv_performance	dna	dna_combined	n_samples		Breast: Triple negative	183	13	31
-	cv_performance	dna	dna_combined	n_samples		Breast: Other	908	1	31
-	cv_performance	dna	dna_combined	n_samples		CNS: Glioma	159	14	31
-	cv_performance	dna	dna_combined	n_samples		CNS: Medulloblastoma	138	16	31
-	cv_performance	dna	dna_combined	n_samples		CNS: Pilocytic astrocytoma	58	28	31
-	cv_performance	dna	dna_combined	n_samples		Colorectum/Small intestine/Appendix	837	2	31
-	cv_performance	dna	dna_combined	n_samples		Esophagus/Stomach	349	6	31
-	cv_performance	dna	dna_combined	n_samples		Gynecologic: Endometrium	85	21	31
-	cv_performance	dna	dna_combined	n_samples		Gynecologic: Ovary/Fallopian tube	320	8	31
-	cv_performance	dna	dna_combined	n_samples		HPB: Bile duct/Gallbladder	131	17	31
-	cv_performance	dna	dna_combined	n_samples		HPB: Liver	341	7	31
-	cv_performance	dna	dna_combined	n_samples		HPB: Pancreas	372	5	31
-	cv_performance	dna	dna_combined	n_samples		Head and neck: Adenoid cystic	10	39	31
-	cv_performance	dna	dna_combined	n_samples		Head and neck: Salivary gland	26	36	31
-	cv_performance	dna	dna_combined	n_samples		Head and neck: Other	101	20	31
-	cv_performance	dna	dna_combined	n_samples		Kidney: Chromophobe	44	34	31
-	cv_performance	dna	dna_combined	n_samples		Kidney: Other	277	9	31
-	cv_performance	dna	dna_combined	n_samples		Lung: Non-small cell: LUAD	254	10	31
-	cv_performance	dna	dna_combined	n_samples		Lung: Non-small cell: LUSC	78	23	31
-	cv_performance	dna	dna_combined	n_samples		Lung: Small cell	56	29	31
-	cv_performance	dna	dna_combined	n_samples		Lymphoid tissue	216	12	31
-	cv_performance	dna	dna_combined	n_samples		Mesothelium	77	24	31
-	cv_performance	dna	dna_combined	n_samples		Myeloid: Acute myeloid leukemia	12	38	31
-	cv_performance	dna	dna_combined	n_samples		Myeloid: Myeloproliferative neoplasm	18	37	31
-	cv_performance	dna	dna_combined	n_samples		NET: Colorectum/Small intestine	56	30	31
-	cv_performance	dna	dna_combined	n_samples		NET: Lung	46	33	31
-	cv_performance	dna	dna_combined	n_samples		NET: Pancreas	118	19	31
-	cv_performance	dna	dna_combined	n_samples		Prostate	607	3	31
-	cv_performance	dna	dna_combined	n_samples		Skin: Melanoma	408	4	31
-	cv_performance	dna	dna_combined	n_samples		Skin: Other	49	31	31
-	cv_performance	dna	dna_combined	n_samples		Thyroid gland	71	25	31
-	cv_performance	dna	dna_combined	n_samples		Urothelial tract	241	11	31
+	cv_performance	dna	dna_combined	n_total		Anogenital	128	18	31
+	cv_performance	dna	dna_combined	n_total		Bone/Soft tissue: Cartilaginous neoplasm	9	40	31
+	cv_performance	dna	dna_combined	n_total		Bone/Soft tissue: GIST	66	26	31
+	cv_performance	dna	dna_combined	n_total		Bone/Soft tissue: Leiomyosarcoma	80	22	31
+	cv_performance	dna	dna_combined	n_total		Bone/Soft tissue: Liposarcoma	59	27	31
+	cv_performance	dna	dna_combined	n_total		Bone/Soft tissue: Osteosarcoma	47	32	31
+	cv_performance	dna	dna_combined	n_total		Bone/Soft tissue: Undiff. sarcoma	37	35	31
+	cv_performance	dna	dna_combined	n_total		Bone/Soft tissue: Other	157	15	31
+	cv_performance	dna	dna_combined	n_total		Breast: Triple negative	183	13	31
+	cv_performance	dna	dna_combined	n_total		Breast: Other	908	1	31
+	cv_performance	dna	dna_combined	n_total		CNS: Glioma	159	14	31
+	cv_performance	dna	dna_combined	n_total		CNS: Medulloblastoma	138	16	31
+	cv_performance	dna	dna_combined	n_total		CNS: Pilocytic astrocytoma	58	28	31
+	cv_performance	dna	dna_combined	n_total		Colorectum/Small intestine/Appendix	837	2	31
+	cv_performance	dna	dna_combined	n_total		Esophagus/Stomach	349	6	31
+	cv_performance	dna	dna_combined	n_total		Gynecologic: Endometrium	85	21	31
+	cv_performance	dna	dna_combined	n_total		Gynecologic: Ovary/Fallopian tube	320	8	31
+	cv_performance	dna	dna_combined	n_total		HPB: Bile duct/Gallbladder	131	17	31
+	cv_performance	dna	dna_combined	n_total		HPB: Liver	341	7	31
+	cv_performance	dna	dna_combined	n_total		HPB: Pancreas	372	5	31
+	cv_performance	dna	dna_combined	n_total		Head and neck: Adenoid cystic	10	39	31
+	cv_performance	dna	dna_combined	n_total		Head and neck: Salivary gland	26	36	31
+	cv_performance	dna	dna_combined	n_total		Head and neck: Other	101	20	31
+	cv_performance	dna	dna_combined	n_total		Kidney: Chromophobe	44	34	31
+	cv_performance	dna	dna_combined	n_total		Kidney: Other	277	9	31
+	cv_performance	dna	dna_combined	n_total		Lung: Non-small cell: LUAD	254	10	31
+	cv_performance	dna	dna_combined	n_total		Lung: Non-small cell: LUSC	78	23	31
+	cv_performance	dna	dna_combined	n_total		Lung: Small cell	56	29	31
+	cv_performance	dna	dna_combined	n_total		Lymphoid tissue	216	12	31
+	cv_performance	dna	dna_combined	n_total		Mesothelium	77	24	31
+	cv_performance	dna	dna_combined	n_total		Myeloid: Acute myeloid leukemia	12	38	31
+	cv_performance	dna	dna_combined	n_total		Myeloid: Myeloproliferative neoplasm	18	37	31
+	cv_performance	dna	dna_combined	n_total		NET: Colorectum/Small intestine	56	30	31
+	cv_performance	dna	dna_combined	n_total		NET: Lung	46	33	31
+	cv_performance	dna	dna_combined	n_total		NET: Pancreas	118	19	31
+	cv_performance	dna	dna_combined	n_total		Prostate	607	3	31
+	cv_performance	dna	dna_combined	n_total		Skin: Melanoma	408	4	31
+	cv_performance	dna	dna_combined	n_total		Skin: Other	49	31	31
+	cv_performance	dna	dna_combined	n_total		Thyroid gland	71	25	31
+	cv_performance	dna	dna_combined	n_total		Urothelial tract	241	11	31
 	cv_performance	dna	dna_combined	recall		Anogenital	0.7421875	24	32
 	cv_performance	dna	dna_combined	recall		Bone/Soft tissue: Cartilaginous neoplasm	0.333333333	39	32
 	cv_performance	dna	dna_combined	recall		Bone/Soft tissue: GIST	0.954545455	7	32
