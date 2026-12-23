@@ -1,11 +1,11 @@
 from cuppa.sample_data.cuppa_features import CuppaFeaturesLoader
 from cuppa.classifier.cuppa_classifier import CuppaClassifier
 from cuppa.constants import DEFAULT_CUPPA_CLASSIFIER_PATH
-from cuppa.visualization.visualization import CuppaVisDataBuilder, CuppaVisPlotter
+from cuppa.visualization.visualization import CuppaVisDataBuilder
 
 import importlib_resources as impresources
 INPUT_PATH = impresources.files("cuppa") / "resources/mock_data/input_data/new_format/COLO829v003T.cuppa_data.tsv.gz"
-PLOT_PATH = impresources.files("doc") / "visualization/COLO829v003T.cuppa.vis.png"
+VIS_DATA_PATH = impresources.files("doc") / "visualization/COLO829v003T.cuppa.vis_data.tsv"
 
 
 loader = CuppaFeaturesLoader(str(INPUT_PATH), sample_id="COLO829v003T")
@@ -16,8 +16,6 @@ features = classifier.fill_missing_cols(features)
 
 predictions = classifier.predict(features)
 
-builder = CuppaVisDataBuilder(predictions)
+builder = CuppaVisDataBuilder(predictions, cv_performance=classifier.cv_performance)
 vis_data = builder.build()
-
-plotter = CuppaVisPlotter(vis_data, plot_path=str(PLOT_PATH))
-plotter.plot()
+vis_data.to_tsv(str(VIS_DATA_PATH), verbose=True)

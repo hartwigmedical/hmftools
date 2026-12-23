@@ -5,7 +5,6 @@ from cuppa.constants import MOCK_DATA_DIR
 from cuppa.classifier.cuppa_classifier import CuppaClassifier
 from cuppa.classifier.cuppa_prediction import CuppaPrediction, CuppaPredSummary
 from cuppa.performance.performance_stats import PerformanceStats
-from cuppa.visualization.visualization import CuppaVisData
 
 
 class MockInputData:
@@ -64,10 +63,3 @@ class MockCuppaClassifier:
 
     predictions: CuppaPrediction = CuppaPrediction.from_tsv(path_predictions)
     probs_per_clf: dict[str, pd.DataFrame] = _get_probs_per_clf(predictions)
-
-
-class MockVisData:
-
-    path_vis_data: str = os.path.join(MOCK_DATA_DIR, "visualization/COLO829v003T.cuppa.vis_data.with_dummy_rna_preds.tsv")
-    vis_data: CuppaVisData = CuppaVisData.from_tsv(path_vis_data)
-
