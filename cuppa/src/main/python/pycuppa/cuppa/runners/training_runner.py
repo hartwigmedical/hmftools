@@ -14,7 +14,6 @@ from cuppa.constants import TRAIN_NA_FILL_VALUE
 from cuppa.runners.args import DEFAULT_RUNNER_ARGS
 from cuppa.compose.pipeline import PipelineCrossValidator
 from cuppa.logger import LoggerMixin, initialize_logging
-from cuppa.performance.confusion_matrix import ConfusionMatrix
 from cuppa.sample_data.cuppa_features import CuppaFeaturesLoader
 from cuppa.sample_data.sample_metadata import SampleMetadata, TrainingSampleSelector
 from cuppa.performance.performance_stats import PerformanceStats
@@ -184,15 +183,6 @@ class TrainingRunner(LoggerMixin):
     def get_cv_performance_by_prob_bin(self) -> None:
         self.cv_performance_by_prob_bin = self.cv_pred_summ.performance_by_prob_bin()
 
-    def plot_confusion_matrices(self) -> None:
-        confusion_dir = os.path.join(self.cv_report_dir, "confusion")
-        os.makedirs(confusion_dir, exist_ok=True)
-
-        for clf_name in self.cv_pred_summ.clf_names:
-            pred_summ_clf = self.cv_pred_summ.query(f"clf_name=='{clf_name}'")
-            confusion_matrix = ConfusionMatrix(pred_summ_clf, clf_name=clf_name)
-            confusion_matrix.plot(os.path.join(confusion_dir, f"confusion.{clf_name}.pdf"))
-
     @cached_property
     def cv_report_dir(self) -> str:
         path = os.path.join(self.output_dir, "cv/report")
@@ -210,8 +200,6 @@ class TrainingRunner(LoggerMixin):
 
         self.cv_performance.to_tsv(os.path.join(self.cv_report_dir, "perf.tsv"), verbose=True)
         self.cv_performance_by_prob_bin.to_tsv(os.path.join(self.cv_report_dir, "perf_by_prob_bin.tsv"), verbose=True)
-
-        self.plot_confusion_matrices()
 
         self.cv_predictions.to_tsv(os.path.join(self.cv_report_dir, "predictions.tsv.gz"), verbose=True)
 

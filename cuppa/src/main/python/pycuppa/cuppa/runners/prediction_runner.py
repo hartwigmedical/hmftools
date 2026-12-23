@@ -13,7 +13,7 @@ from cuppa.constants import PREDICT_NA_FILL_VALUE, CLF_GROUPS
 from cuppa.runners.args import DEFAULT_RUNNER_ARGS
 from cuppa.logger import LoggerMixin, initialize_logging
 from cuppa.sample_data.cuppa_features import CuppaFeaturesLoader
-from cuppa.visualization.visualization import CuppaVisData, CuppaVisPlotter, CuppaVisDataBuilder
+from cuppa.visualization.visualization import CuppaVisData, CuppaVisDataBuilder
 
 
 class PredictionRunner(LoggerMixin):
@@ -24,7 +24,6 @@ class PredictionRunner(LoggerMixin):
         output_dir: str,
         sample_id: str | None = None,
         compress_tsv_files: bool = False,
-        force_plot: bool = False,
         rename_classes: dict[str, str] | None = None,
         cv_predictions_path: str = None,
         cv_predictions: CuppaPrediction | None = None,
@@ -38,7 +37,6 @@ class PredictionRunner(LoggerMixin):
         self.output_dir = output_dir
         self.sample_id = sample_id
         self.compress_tsv_files = compress_tsv_files
-        self.force_plot = force_plot
         self.rename_classes = rename_classes
         self.classifier_path = classifier_path
 
@@ -167,20 +165,6 @@ class PredictionRunner(LoggerMixin):
         return os.path.join(self.output_dir, filename)
 
     @property
-    def plot_path(self) -> str:
-
-        if self.n_samples == 1 or self.sample_id is not None:
-            ## For single sample, use png so that it can be inserted into the ORANGE pdf
-            filename = "cuppa.vis.png"
-        else:
-            ## For multi sample, use pdf so that the viz for all samples can be contained in one pdf
-            filename = "cuppa.vis.pdf"
-
-        filename = self.add_filename_affixes(filename)
-
-        return os.path.join(self.output_dir, filename)
-
-    @property
     def pred_summ_path(self) -> str:
         filename = self.add_filename_affixes("cuppa.pred_summ.tsv")
         return os.path.join(self.output_dir, filename)
@@ -205,14 +189,6 @@ class PredictionRunner(LoggerMixin):
         self.pred_summ.to_tsv(self.pred_summ_path, verbose=True)
 
         if self.clf_group == CLF_GROUPS.RNA:
-            self.logger.warning("Skipping plotting predictions as it is unsupported in RNA-only mode")
+            self.logger.warning("Skipping writing vis data as plotting is unsupported in RNA-only mode")
         else:
             self.vis_data.to_tsv(self.vis_data_path, verbose=True)
-
-            plotter = CuppaVisPlotter.from_tsv(
-                path=self.vis_data_path,
-                plot_path=self.plot_path,
-                force_plot=self.force_plot,
-                verbose=True
-            )
-            plotter.plot()
