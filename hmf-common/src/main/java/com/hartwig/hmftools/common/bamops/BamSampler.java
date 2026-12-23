@@ -28,7 +28,7 @@ public class BamSampler
 
     private int mReadCount;
     private int mMaxReadLength;
-    private boolean mReadsPaired;
+    private boolean mMatesMapped;
     private boolean mMateCigarSet;
     private Consumer<SAMRecord> mConsumer;
 
@@ -48,7 +48,7 @@ public class BamSampler
         mConsumer = null;
 
         mMateCigarSet = false;
-        mReadsPaired = false;
+        mMatesMapped = false;
 
         mSlicer = new BamSlicer(0);
     }
@@ -56,7 +56,7 @@ public class BamSampler
     public void setConsumer(final Consumer<SAMRecord> consumer) { mConsumer = consumer; }
 
     public int maxReadLength() { return mMaxReadLength; }
-    public boolean readsPaired() { return mReadsPaired; }
+    public boolean matesMapped() { return mMatesMapped; }
     public boolean hasMateCigarSet() { return mMateCigarSet; }
 
     public ChrBaseRegion defaultRegion()
@@ -93,9 +93,9 @@ public class BamSampler
 
         mMaxReadLength = max(mMaxReadLength, record.getReadBases().length);
 
-        if(record.getReadPairedFlag())
+        if(record.getReadPairedFlag() && !record.getMateUnmappedFlag())
         {
-            mReadsPaired = true;
+            mMatesMapped = true;
             mMateCigarSet |= record.hasAttribute(MATE_CIGAR_ATTRIBUTE);
         }
 
