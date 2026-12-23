@@ -2,49 +2,50 @@ package com.hartwig.hmftools.cup.prep;
 
 public enum ItemType
 {
-    SIGNATURE("sig"),
-    SNV96("snv96"),
-    GEN_POS("gen_pos"),
+    SIGNATURE("sig", null),
+    SNV96("snv96", null),
+    GEN_POS("gen_pos", null),
 
-    TUMOR_MUTATIONAL_BURDEN("event.tmb"),
+    TUMOR_MUTATIONAL_BURDEN("event", "tmb"),
 
-    SAMPLE_TRAIT("event.trait"),
-    SV_COUNT("event.sv"),
-    VIRUS("event.virus"),
-    FUSION("event.fusion"),
-    DRIVER("event.driver"),
+    SAMPLE_TRAIT("event", "trait"),
+    SV_COUNT("event", "sv"),
+    VIRUS("event", "virus"),
+    FUSION("event", "fusion"),
+    DRIVER("event", "driver"),
 
-    EXPRESSION("gene_exp"),
-    ALT_SJ("alt_sj");
+    EXPRESSION("gene_exp", null),
+    ALT_SJ("alt_sj", null);
 
-    private final String mAlias;
+    private final String mMainType;
+    private final String mSubType;
 
-    ItemType(String alias)
+    ItemType(String mainType, String subType)
     {
-        mAlias = alias;
+        mMainType = mainType;
+        mSubType = subType;
     }
 
     public String getAlias()
     {
-        return mAlias;
+        return mSubType == null
+                ? mMainType
+                : mMainType + "." + mSubType;
+    }
+
+    public String getSubType()
+    {
+        return mSubType;
     }
 
     public static ItemType fromAlias(String alias)
     {
-        switch(alias) {
-            case "sig": return SIGNATURE;
-            case "snv96": return SNV96;
-            case "gen_pos": return GEN_POS;
-            case "event.tmb": return TUMOR_MUTATIONAL_BURDEN;
-            case "event.trait": return SAMPLE_TRAIT;
-            case "event.sv": return SV_COUNT;
-            case "event.virus": return VIRUS;
-            case "event.fusion": return FUSION;
-            case "event.driver": return DRIVER;
-            case "gene_exp": return EXPRESSION;
-            case "alt_sj": return ALT_SJ;
-            default:
-                throw new IllegalArgumentException("Invalid alias: " + alias);
+        for(ItemType itemType : values())
+        {
+            if(itemType.getAlias().equals(alias))
+                return itemType;
         }
+
+        throw new IllegalArgumentException("Invalid alias: " + alias);
     }
 }
