@@ -17,11 +17,17 @@ import com.hartwig.hmftools.compar.ComparableItem;
 import com.hartwig.hmftools.compar.common.field.FieldInfo;
 import com.hartwig.hmftools.compar.common.field.PixelFieldValue;
 
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.rendering.PDFRenderer;
+
 public abstract class ComparableImage extends ComparableItem
 {
     public final String Name;
     public final String Path;
     public final BufferedImage Image;
+
+    private static final String PDF_EXTENSION = ".pdf";
+    private static final float PDF_RENDER_DPI = 72;
 
     public ComparableImage(final String name, final String path, final List<FieldInfo> fields)
     {
@@ -60,7 +66,9 @@ public abstract class ComparableImage extends ComparableItem
     {
         try
         {
-            BufferedImage image = ImageIO.read(new File(path));
+            BufferedImage image = path.endsWith(PDF_EXTENSION)
+                    ? renderPdfAsImage(path)
+                    : ImageIO.read(new File(path));
 
             if(image == null)
             {
@@ -74,6 +82,24 @@ public abstract class ComparableImage extends ComparableItem
         {
             CMP_LOGGER.warn("failed to load image: {}", path, e);
             return null;
+        }
+    }
+
+    private static BufferedImage renderPdfAsImage(final String path) throws IOException
+    {
+        try(PDDocument document = PDDocument.load(new File(path)))
+        {
+            if(document.getNumberOfPages() != 1)
+            {
+                throw new IllegalArgumentException(String.format(
+                        "PDF(%s) has %d pages. Image comparison currently only supports single page PDFs",
+                        path, document.getNumberOfPages()
+                ));
+            }
+
+            PDFRenderer renderer = new PDFRenderer(document);
+            BufferedImage image = renderer.renderImageWithDPI(0, PDF_RENDER_DPI);
+            return image;
         }
     }
 }

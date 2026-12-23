@@ -28,6 +28,10 @@ import com.hartwig.hmftools.compar.common.field.FieldInfo;
 import com.hartwig.hmftools.compar.cuppa.CuppaImageComparer;
 import com.hartwig.hmftools.compar.cuppa.CuppaImageData;
 
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -76,12 +80,7 @@ public class ComparableImageTest
             throws IOException
     {
         File cuppaDir = temp.newFolder(sourceType.configStr());
-        BufferedImage image = new BufferedImage(TEST_IMAGE_WIDTH, TEST_IMAGE_HEIGHT, BufferedImage.TYPE_INT_RGB);
-        Graphics2D g2d = image.createGraphics();
-        g2d.setColor(color);
-        g2d.fillRect(0, 0, TEST_IMAGE_WIDTH, TEST_IMAGE_HEIGHT);
-        g2d.dispose();
-        ImageIO.write(image, "png", new File(CuppaPredictions.generateVisPlotFilename(cuppaDir.getPath(), TEST_SAMPLE_ID)));
+        writeTestPdf(CuppaPredictions.generateVisPdfFilename(cuppaDir.getPath(), TEST_SAMPLE_ID), color);
 
         ConfigBuilder configBuilder = new ConfigBuilder();
         PipelineSourcePaths.registerConfig(configBuilder);
@@ -89,6 +88,24 @@ public class ComparableImageTest
         PipelineSourcePaths paths = PipelineSourcePaths.fromConfig(sourceType, configBuilder);
 
         return comparer.loadFromFile(TEST_SAMPLE_ID, null, paths).get(0);
+    }
+
+    private static void writeTestPdf(final String path, final Color color) throws IOException
+    {
+        try(PDDocument document = new PDDocument())
+        {
+            PDPage page = new PDPage(new PDRectangle(TEST_IMAGE_WIDTH, TEST_IMAGE_HEIGHT));
+            document.addPage(page);
+
+            try(PDPageContentStream contentStream = new PDPageContentStream(document, page))
+            {
+                contentStream.setNonStrokingColor(color);
+                contentStream.addRect(0, 0, TEST_IMAGE_WIDTH, TEST_IMAGE_HEIGHT);
+                contentStream.fill();
+            }
+
+            document.save(path);
+        }
     }
 
     private static class TestImageData extends ComparableImage
