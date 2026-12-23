@@ -39,6 +39,7 @@ import static com.hartwig.hmftools.wisp.variant.FilterReason.SUBCLONAL;
 import static com.hartwig.hmftools.wisp.variant.GenotypeFragments.AVG_BASE_QUAL_OLD_TAG;
 import static com.hartwig.hmftools.wisp.variant.GenotypeFragments.REQUIRED_GENOTYPE_FIELDS;
 import static com.hartwig.hmftools.wisp.variant.GenotypeFragments.buildFragments;
+import static com.hartwig.hmftools.wisp.variant.MosaicData.INVALID_DATA;
 import static com.hartwig.hmftools.wisp.variant.MosaicRoutines.assessMosaics;
 import static com.hartwig.hmftools.wisp.variant.MosaicRoutines.onlyMosaicFilters;
 import static com.hartwig.hmftools.wisp.variant.SnvFitStatus.UNCERTAIN;
@@ -328,9 +329,18 @@ public class SomaticVariants
         {
             // check for outlier / CHIP variants and remove them from variants used for purity estimates
             List<SomaticVariant> outlierVariants = MosaicRoutines.findOutlierVariants(sampleId, filteredVariants, sampleTotalAD);
+            for(SomaticVariant outlierVariant : outlierVariants)
+            {
+                GenotypeFragments sampleFragData = outlierVariant.findSampleFragmentData(sampleId);
+                sampleTotalAD -= sampleFragData.AlleleCount / outlierVariant.variantCnFloored();
+                sampleTotalAF -= sampleFragData.vaf();
+            }
 
-            MosaicData mosaicData = assessMosaics(
-                    sampleId, filteredVariants, outlierVariants.size(), mosaicEligibleVariants, sampleTotalAD, sampleTotalAF);
+            // dual outlier disabled for the time-being, may be re-enabled
+            // MosaicRoutines.findDualOutlierVariants(sampleId, filteredVariants);
+
+            MosaicData mosaicData = !mConfig.SkipMosaics ? assessMosaics(
+                    sampleId, filteredVariants, outlierVariants, mosaicEligibleVariants, sampleTotalAD, sampleTotalAF) : INVALID_DATA;
 
             purityResult = mEstimator.calculatePurity(sampleId, filteredVariants, mVariants.size(), mosaicData, true);
 

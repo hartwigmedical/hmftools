@@ -17,7 +17,7 @@ public class ReadEdgeDistance
 
     // all distances are recorded as a percentage of the read length from which they were taken
 
-    private double mMaxDistanceFromEdge; // includes any soft-clipped bases
+    private double mMaxDistanceFromEdge; // includes any soft-clipped bases, values in percentage terms
     private double mMaxDistanceFromEdgeAlt;
 
     private double mTotalDistanceFromEdge;

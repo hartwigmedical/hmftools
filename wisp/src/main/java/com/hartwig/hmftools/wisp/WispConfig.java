@@ -90,6 +90,7 @@ public class WispConfig
     public final boolean AllowMissingSamples;
     public final boolean DisableDualFragments;
     public final boolean SkipReferenceId;
+    public final boolean SkipMosaics;
     public final boolean InferVcfReferenceId;
     public final int Threads;
 
@@ -117,6 +118,7 @@ public class WispConfig
     private static final String EXCLUDED_SOMATICS_FILE = "excluded_somatics";
     private static final String INFER_VCF_REFERENCE_ID = "infer_vcf_reference_id";
     private static final String SKIP_REFERENCE_ID = "skip_reference_id";
+    private static final String SKIP_MOSAICS = "skip_mosaics";
 
     // support for old config names until next version
     private static final String PATIENT_ID_OLD_CFG = "patient_id";
@@ -187,6 +189,7 @@ public class WispConfig
         ApplyRefVariantFilters = configBuilder.hasFlag(APPLY_REF_VARIANT_FILTERS);
         AllowMissingSamples = configBuilder.hasFlag(ALLOW_MISSING_SAMPLES);
         DisableDualFragments = configBuilder.hasFlag(DISABLE_DUAL_FRAGS);
+        SkipMosaics = configBuilder.hasFlag(SKIP_MOSAICS);
 
         WriteTypes = Sets.newHashSet();
 
@@ -398,6 +401,7 @@ public class WispConfig
         configBuilder.addFlag(SKIP_SUBCLONAL_FILTER, "Skip subclonal filter for somatics");
         configBuilder.addFlag(APPLY_REF_VARIANT_FILTERS, "For externally validated variants, only apply qual-per-AD and chip filteres");
         configBuilder.addFlag(DISABLE_DUAL_FRAGS, "Disable use of dual fragments in purity calcs");
+        configBuilder.addFlag(SKIP_MOSAICS, "Disable the mosaics routine");
         configBuilder.addFlag(ALLOW_MISSING_SAMPLES, "Continue if samples are missing data");
         configBuilder.addFlag(INFER_VCF_REFERENCE_ID, "Infer reference ID from VCF's first entry if not specified");
         configBuilder.addFlag(SKIP_REFERENCE_ID, "Set to intentionally not supply a reference ID");
@@ -461,5 +465,6 @@ public class WispConfig
         ExcludedSomatics = Collections.emptyList();
         InferVcfReferenceId = false;
         SkipReferenceId = false;
+        SkipMosaics = false;
     }
 }

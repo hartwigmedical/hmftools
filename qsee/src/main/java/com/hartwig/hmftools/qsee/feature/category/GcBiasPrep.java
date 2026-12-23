@@ -28,7 +28,7 @@ public class GcBiasPrep implements CategoryPrep
 
     private static final SourceTool SOURCE_TOOL = SourceTool.COBALT;
 
-    private static final String FIELD_GC_BUCKET = "GCBucket";
+    public static final String FIELD_GC_BUCKET = "GCBucket";
 
     public GcBiasPrep(QseeConfig config)
     {

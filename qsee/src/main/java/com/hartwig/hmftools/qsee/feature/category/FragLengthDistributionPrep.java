@@ -21,7 +21,7 @@ public class FragLengthDistributionPrep implements CategoryPrep
 
     private final static SourceTool SOURCE_TOOL = SourceTool.BAM_METRICS;
 
-    private final static String FIELD_FRAG_LENGTH = "FragLength";
+    public final static String FIELD_FRAG_LENGTH = "FragLength";
 
     public FragLengthDistributionPrep(QseeConfig config)
     {

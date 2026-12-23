@@ -9,6 +9,7 @@ import static com.hartwig.hmftools.wisp.common.DetectionResult.TRUE;
 import static com.hartwig.hmftools.wisp.WispConstants.LOW_PROBABILITY;
 import static com.hartwig.hmftools.wisp.ResultsWriter.formatProbabilityValue;
 import static com.hartwig.hmftools.wisp.ResultsWriter.formatPurityValue;
+import static com.hartwig.hmftools.wisp.common.DetectionResult.calcDetectionResult;
 
 import java.util.StringJoiner;
 import java.util.stream.Collectors;
@@ -51,7 +52,7 @@ public class SomaticPurityResult
 
     private DetectionResult formatDetectionResult()
     {
-        if(ResultsWriter.formatDetectionResult(PurityCalcs.PurityEstimate, PurityCalcs.LodPurityEstimate) == NA)
+        if(calcDetectionResult(PurityCalcs.PurityEstimate, PurityCalcs.LodPurityEstimate) == NA)
             return NA;
 
         return PurityCalcs.Probability < LOW_PROBABILITY ? TRUE : FALSE;

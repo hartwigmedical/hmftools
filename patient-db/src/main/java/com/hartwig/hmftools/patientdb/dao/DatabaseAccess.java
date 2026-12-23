@@ -42,8 +42,7 @@ import com.hartwig.hmftools.common.sigs.SignatureAllocation;
 import com.hartwig.hmftools.common.sv.StructuralVariantData;
 import com.hartwig.hmftools.common.utils.config.ConfigBuilder;
 import com.hartwig.hmftools.common.variant.VariantType;
-import com.hartwig.hmftools.common.virusinterpreter.AnnotatedVirus;
-import com.hartwig.hmftools.common.virusbreakend.VirusBreakend;
+import com.hartwig.hmftools.common.viridian.VirusReport;
 
 import org.apache.commons.cli.CommandLine;
 import org.apache.commons.cli.Option;
@@ -121,9 +120,7 @@ public class DatabaseAccess implements AutoCloseable
     @NotNull
     private final ChordDAO chordDAO;
     @NotNull
-    private final VirusBreakendDAO virusBreakendDAO;
-    @NotNull
-    private final VirusInterpreterDAO virusInterpreterDAO;
+    private final VirusReportDAO virusReportDAO;
     @NotNull
     private final CiderDAO ciderDAO;
     @NotNull
@@ -158,8 +155,7 @@ public class DatabaseAccess implements AutoCloseable
         this.signatureDAO = new SignatureDAO(context);
         this.cuppaDAO = new CuppaDAO(context);
         this.chordDAO = new ChordDAO(context);
-        this.virusBreakendDAO = new VirusBreakendDAO(context);
-        this.virusInterpreterDAO = new VirusInterpreterDAO(context);
+        this.virusReportDAO = new VirusReportDAO(context);
         this.ciderDAO = new CiderDAO(context);
         this.tealDAO = new TealDAO(context);
     }
@@ -562,14 +558,9 @@ public class DatabaseAccess implements AutoCloseable
         cuppaDAO.writeCuppa2(sample, cuppaPredictions, topNProbs);
     }
 
-    public void writeVirusBreakend(final String sample, final List<VirusBreakend> virusBreakends)
+    public void writeVirusReports(final String sample, final List<VirusReport> virusReports)
     {
-        virusBreakendDAO.writeVirusBreakend(sample, virusBreakends);
-    }
-
-    public void writeVirusInterpreter(final String sample, final List<AnnotatedVirus> virusAnnotations)
-    {
-        virusInterpreterDAO.writeVirusInterpreter(sample, virusAnnotations);
+        virusReportDAO.writeVirusReports(sample, virusReports);
     }
 
     public void writeChord(final String sample, final ChordData chordData)
@@ -666,11 +657,8 @@ public class DatabaseAccess implements AutoCloseable
         LOGGER.info("Deleting PEACH data for sample: {}", sample);
         peachDAO.deletePeachForSample(sample);
 
-        LOGGER.info("Deleting virus breakend data for sample: {}", sample);
-        virusBreakendDAO.deleteVirusBreakendForSample(sample);
-
-        LOGGER.info("Deleting virus annotation data for sample: {}", sample);
-        virusInterpreterDAO.deleteVirusAnnotationForSample(sample);
+        LOGGER.info("Deleting virus report data for sample: {}", sample);
+        virusReportDAO.deleteVirusReportsForSample(sample);
 
         LOGGER.info("Deleting CUPPA result for sample: {}", sample);
         cuppaDAO.deleteCuppaForSample(sample);

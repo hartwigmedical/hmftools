@@ -4,8 +4,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertFalse;
 
-import static com.hartwig.hmftools.qsee.feature.category.BaseQualRecalibrationPrep.aggregateChangeInQualPerOriginalQual;
-import static com.hartwig.hmftools.qsee.feature.category.BaseQualRecalibrationPrep.aggregateChangeInQualPerTrinucContext;
+import static com.hartwig.hmftools.qsee.feature.category.BaseQualRecalibrationPrep.aggregateChangeInQualByOriginalQual;
+import static com.hartwig.hmftools.qsee.feature.category.BaseQualRecalibrationPrep.aggregateChangeInQualByTrinucleotideContext;
 
 import java.util.List;
 
@@ -64,7 +64,7 @@ public class BaseQualRecalibrationPrepTest
     public void canAggregateChangeInQualPerTrinucContext()
     {
         BaseQualBinner baseQualBinner = new BaseQualBinner(SequencingType.ILLUMINA);
-        List<Feature> features = aggregateChangeInQualPerTrinucContext(BQR_RECORDS, baseQualBinner);
+        List<Feature> features = aggregateChangeInQualByTrinucleotideContext(BQR_RECORDS, baseQualBinner);
 
         assertEquals(5, features.size());
 
@@ -95,7 +95,7 @@ public class BaseQualRecalibrationPrepTest
     public void canAggregateChangeInQualPerOriginalQual()
     {
         BaseQualBinner baseQualBinner = new BaseQualBinner(SequencingType.ILLUMINA);
-        List<Feature> features = aggregateChangeInQualPerOriginalQual(BQR_RECORDS, baseQualBinner);
+        List<Feature> features = aggregateChangeInQualByOriginalQual(BQR_RECORDS, baseQualBinner);
 
         assertEquals(5, features.size());
 

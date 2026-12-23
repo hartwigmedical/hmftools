@@ -4,11 +4,14 @@ import static com.hartwig.hmftools.common.variant.CommonVcfTags.PASS_FILTER;
 import static com.hartwig.hmftools.common.variant.CommonVcfTags.TINC_RECOVERED_DESC;
 import static com.hartwig.hmftools.common.variant.CommonVcfTags.TINC_RECOVERED_FLAG;
 import static com.hartwig.hmftools.common.variant.PaveVcfTags.GNOMAD_FREQ;
+import static com.hartwig.hmftools.common.variant.SageVcfTags.LOCAL_PHASE_SET;
 import static com.hartwig.hmftools.common.variant.SageVcfTags.writeTincLevel;
+import static com.hartwig.hmftools.common.variant.VariantTier.HOTSPOT;
+import static com.hartwig.hmftools.common.variant.VariantTier.PANEL;
 import static com.hartwig.hmftools.common.variant.pon.PonCache.PON_AVG_READS;
 import static com.hartwig.hmftools.common.variant.pon.PonCache.PON_COUNT;
 import static com.hartwig.hmftools.common.variant.pon.PonCache.PON_MAX;
-import static com.hartwig.hmftools.sage.tinc.TincAnalyser.filterOutVariant;
+import static com.hartwig.hmftools.sage.SageConstants.DEFAULT_FILTERED_MAX_GERMLINE_ALT_SUPPORT;
 
 import java.util.Collections;
 import java.util.List;
@@ -60,6 +63,7 @@ public class TincVcfWriter
         {
             if(!variant.isPassing() && !variant.recovered())
             {
+                // mirroring the hard-filtering conditions from the pre-tinc run
                 if(filterOutVariant(variant))
                     continue;
             }
@@ -99,6 +103,22 @@ public class TincVcfWriter
         }
 
         vcfFile.close();
+    }
+
+    private static boolean filterOutVariant(final VariantData variant)
+    {
+        if(variant.tier() == HOTSPOT || variant.tier() == PANEL)
+            return false;
+
+        double reducedAltFrags = variant.calcReducedAltValue(variant.ReferenceAltFrags);
+
+        if(reducedAltFrags <= DEFAULT_FILTERED_MAX_GERMLINE_ALT_SUPPORT)
+            return false;
+
+        if(variant.Context.hasAttribute(LOCAL_PHASE_SET))
+            return false;
+
+        return true;
     }
 
     public static boolean filtersMatch(final Set<SoftFilter> filters, final Set<String> filterStrings)

@@ -5,6 +5,7 @@ import static com.hartwig.hmftools.cobalt.CobaltConstants.GC_BUCKET_MIN;
 
 import com.google.common.collect.ArrayListMultimap;
 import com.google.common.collect.ListMultimap;
+import com.google.common.collect.MultimapBuilder;
 import com.hartwig.hmftools.cobalt.consolidation.ResultsConsolidator;
 import com.hartwig.hmftools.cobalt.count.DepthReading;
 import com.hartwig.hmftools.cobalt.normalisers.ReadDepthStatisticsNormaliser;
@@ -50,7 +51,9 @@ abstract class BamCalculation
     ListMultimap<HumanChromosome, BamRatio> calculateRatios()
     {
         BucketStatistics = new GcBucketStatistics(mGCPailsList, GC_BUCKET_MIN, GC_BUCKET_MAX);
-        ListMultimap<HumanChromosome, BamRatio> bamResults = ArrayListMultimap.create();
+        // Enum key order keeps normaliser sums across chromosomes, and so the output, deterministic.
+        ListMultimap<HumanChromosome, BamRatio> bamResults =
+                MultimapBuilder.enumKeys(HumanChromosome.class).arrayListValues().build();
 
         WindowsByChromosome.forEach((chromosome, window) ->
         {

@@ -15,20 +15,20 @@ import com.hartwig.hmftools.qsee.coverage.ExonCoverageQcFileBuilder;
 import com.hartwig.hmftools.qsee.feature.Feature;
 import com.hartwig.hmftools.qsee.feature.FeaturePrep;
 import com.hartwig.hmftools.qsee.feature.SampleFeatures;
-import com.hartwig.hmftools.qsee.plot.QseePlot;
-import com.hartwig.hmftools.qsee.plot.QseePlotConfig;
-import com.hartwig.hmftools.qsee.plot.VisDataFile;
+import com.hartwig.hmftools.qsee.vis.QseeVisualiser;
+import com.hartwig.hmftools.qsee.vis.QseeVisualiserConfig;
+import com.hartwig.hmftools.qsee.vis.VisDataFile;
 import com.hartwig.hmftools.qsee.status.QcStatusFile;
 
 public class QseeApplication
 {
-    private final ConfigBuilder mConfigBuilder;
     private final QseeConfig mConfig;
+    private final QseeVisualiserConfig mVisualiserConfig;
 
-    public QseeApplication(ConfigBuilder configBuilder)
+    public QseeApplication(QseeConfig config, QseeVisualiserConfig visualiserConfig)
     {
-        mConfigBuilder = configBuilder;
-        mConfig = new QseeConfig(configBuilder);
+        mConfig = config;
+        mVisualiserConfig = visualiserConfig;
     }
 
     private List<SampleFeatures> prepSampleFeatures(SampleType sampleType)
@@ -95,18 +95,20 @@ public class QseeApplication
             return;
         }
 
-        QseePlotConfig plotConfig = new QseePlotConfig(mConfigBuilder);
-        QseePlot qseePlot = new QseePlot(plotConfig);
-        qseePlot.run();
+        QseeVisualiser visualiser = new QseeVisualiser(mVisualiserConfig);
+        visualiser.run();
     }
 
     public static void main(String[] args)
     {
         ConfigBuilder configBuilder = new ConfigBuilder(APP_NAME);
         QseeConfig.registerConfig(configBuilder);
-        QseePlotConfig.registerConfig(configBuilder);
+        QseeVisualiserConfig.registerConfig(configBuilder);
         configBuilder.checkAndParseCommandLine(args);
 
-        new QseeApplication(configBuilder).run();
+        QseeConfig config = new QseeConfig(configBuilder);
+        QseeVisualiserConfig visualiserConfig = new QseeVisualiserConfig(configBuilder);
+
+        new QseeApplication(config, visualiserConfig).run();
     }
 }

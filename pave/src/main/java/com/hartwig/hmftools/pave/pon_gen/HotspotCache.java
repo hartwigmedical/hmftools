@@ -1,8 +1,8 @@
 package com.hartwig.hmftools.pave.pon_gen;
 
-import static com.hartwig.hmftools.common.variant.VariantHotspotFile.GERMLINE_HOTSPOT_FILE;
-import static com.hartwig.hmftools.common.variant.VariantHotspotFile.SOMATIC_HOTSPOT_FILE;
 import static com.hartwig.hmftools.pave.PaveConfig.PV_LOGGER;
+import static com.hartwig.hmftools.pave.pon_gen.PonConfig.GERMLINE_HOTSPOT_FILE;
+import static com.hartwig.hmftools.pave.pon_gen.PonConfig.SOMATIC_HOTSPOT_FILE;
 
 import java.util.List;
 

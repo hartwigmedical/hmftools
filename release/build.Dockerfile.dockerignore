@@ -1,0 +1,6 @@
+*
+!pom.xml
+!*/pom.xml
+!*/src
+!.mvn
+!release/set_release_versions.sh

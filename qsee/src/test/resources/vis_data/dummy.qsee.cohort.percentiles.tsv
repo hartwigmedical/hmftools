@@ -1,0 +1,2 @@
+SampleType	SourceTool	FeatureType	FeatureName	Pct_5	Pct_25	Pct_50	Pct_75	Pct_95
+TUMOR	BAM_METRICS	SUMMARY_TABLE	MEAN_COVERAGE	70	80	90	100	110

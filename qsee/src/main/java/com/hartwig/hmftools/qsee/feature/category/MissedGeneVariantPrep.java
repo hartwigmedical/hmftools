@@ -34,7 +34,7 @@ public class MissedGeneVariantPrep implements CategoryPrep
 
     private static final SourceTool SOURCE_TOOL = SourceTool.BAM_METRICS;
 
-    private static final String FIELD_GENE = "Gene";
+    public static final String FIELD_GENE = "Gene";
 
     public MissedGeneVariantPrep(QseeConfig config)
     {
