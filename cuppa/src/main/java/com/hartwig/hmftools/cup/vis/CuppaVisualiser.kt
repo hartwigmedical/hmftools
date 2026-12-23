@@ -1,10 +1,16 @@
 package com.hartwig.hmftools.cup.vis
 
+import com.hartwig.hmftools.common.plot.PageSizing
+import com.hartwig.hmftools.common.plot.PlotPdfWriter
 import com.hartwig.hmftools.common.plot.canvas.CanvasCell
 import com.hartwig.hmftools.common.plot.canvas.CanvasGrid
 import com.hartwig.hmftools.common.plot.canvas.CanvasPage
 import com.hartwig.hmftools.common.plot.canvas.Side
+import com.hartwig.hmftools.common.utils.config.ConfigBuilder
+import com.hartwig.hmftools.cup.common.CupConstants.APP_NAME
+import com.hartwig.hmftools.cup.common.CupConstants.CUP_LOGGER
 import com.hartwig.hmftools.cup.vis.data.DataType
+import com.hartwig.hmftools.cup.vis.data.VisDataLoader
 import com.hartwig.hmftools.cup.vis.data.VisDataRow
 import com.hartwig.hmftools.cup.vis.section.CrossValidationSection
 import com.hartwig.hmftools.cup.vis.section.FeatureContributionSection
@@ -23,7 +29,17 @@ class CuppaVisualiser(private val visDataRows: List<VisDataRow>)
 {
     private val sampleIds: List<String> = visDataRows.mapNotNull { it.sampleId }.distinct()
 
-    fun createPage(sampleId: String): SubPlotsFigure
+    fun writePdf(pdfPath: String)
+    {
+        require(pdfPath.endsWith(PDF_EXTENSION)) { "plot file($pdfPath) must end with $PDF_EXTENSION" }
+
+        val pages: List<SubPlotsFigure> = sampleIds.map { createPage(it) }
+
+        val pdfWriter = PlotPdfWriter(PageSizing.FitToPlot(pxPerInch = PX_PER_INCH))
+        pdfWriter.write(plots = pages, pdfPath = pdfPath)
+    }
+
+    private fun createPage(sampleId: String): SubPlotsFigure
     {
         val sampleRows: List<VisDataRow> = visDataRows.filter { it.sampleId == sampleId }
 
@@ -98,7 +114,8 @@ class CuppaVisualiser(private val visDataRows: List<VisDataRow>)
 
     companion object
     {
-        const val PX_PER_INCH: Double = 300.0
+        private const val PX_PER_INCH: Double = 300.0
+        private const val PDF_EXTENSION: String = ".pdf"
         private const val WIDTH_INCHES_PER_COLUMN: Double = 0.35
         private const val HEIGHT_INCHES_PER_ROW: Double = 0.2
         private const val FIXED_WIDTH_INCHES: Double = 6.0
@@ -118,5 +135,28 @@ class CuppaVisualiser(private val visDataRows: List<VisDataRow>)
             face = "bold", size = SAMPLE_TITLE_SIZE, hjust = 0,
             margin = listOf(0, 0, SAMPLE_TITLE_MARGIN_BOTTOM, 0)
         )
+
+        @JvmStatic
+        fun run(config: CuppaVisualiserConfig)
+        {
+            CUP_LOGGER.info("Plotting predictions")
+
+            val visDataRows: List<VisDataRow> = VisDataLoader.load(config.VisDataFile)
+            val visualiser = CuppaVisualiser(visDataRows)
+            visualiser.writePdf(config.PlotFile)
+
+            CUP_LOGGER.info("Completed plotting predictions")
+        }
+
+        @JvmStatic
+        fun main(args: Array<String>)
+        {
+            val configBuilder = ConfigBuilder(APP_NAME)
+            CuppaVisualiserConfig.registerConfig(configBuilder)
+            configBuilder.checkAndParseCommandLine(args)
+
+            val config = CuppaVisualiserConfig(configBuilder)
+            run(config)
+        }
     }
 }
