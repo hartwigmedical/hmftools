@@ -1,16 +1,9 @@
-package com.hartwig.hmftools.cup.cli;
+package com.hartwig.hmftools.cup;
 
 import static com.hartwig.hmftools.cup.common.CupConstants.CUP_LOGGER;
 
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.concurrent.TimeUnit;
-
-import org.apache.logging.log4j.Level;
-import org.jetbrains.annotations.Nullable;
 
 public abstract class ShellCommand
 {

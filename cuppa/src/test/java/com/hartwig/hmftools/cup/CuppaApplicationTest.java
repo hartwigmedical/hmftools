@@ -1,4 +1,4 @@
-package com.hartwig.hmftools.cup.cli;
+package com.hartwig.hmftools.cup;
 
 import static java.lang.String.format;
 
@@ -19,7 +19,7 @@ import org.junit.Ignore;
 import org.junit.Test;
 
 @Ignore
-public class PredictionRunnerTest
+public class CuppaApplicationTest
 {
     private static final String CUPPA_DIR = System.getProperty("user.dir");
     private static final String USER_HOME = System.getProperty("user.home");
@@ -29,7 +29,7 @@ public class PredictionRunnerTest
     private static final String OUTPUT_DIR = System.getProperty("java.io.tmpdir") + "/cuppa_output/";
     private static final String PYTHON_PATH = format("%s/.pyenv/versions/3.9.4/envs/pycuppa_venv/bin/python", USER_HOME);
 
-    public PredictionRunnerTest()
+    public CuppaApplicationTest()
     {
         Configurator.setLevel(CUP_LOGGER.getName(), Level.DEBUG);
     }
@@ -50,7 +50,7 @@ public class PredictionRunnerTest
                 "-python_path", PYTHON_PATH
         };
 
-        PredictionRunner.main(args);
+        CuppaApplication.main(args);
     }
 
     @Test
@@ -66,6 +66,6 @@ public class PredictionRunnerTest
                 "-python_path", PYTHON_PATH
         };
 
-        PredictionRunner.main(args);
+        CuppaApplication.main(args);
     }
 }

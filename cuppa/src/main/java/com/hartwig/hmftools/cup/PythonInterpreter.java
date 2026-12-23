@@ -1,12 +1,10 @@
-package com.hartwig.hmftools.cup.cli;
+package com.hartwig.hmftools.cup;
 
 import static com.hartwig.hmftools.cup.common.CupConstants.CUP_LOGGER;
 
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
 
 public class PythonInterpreter
 {

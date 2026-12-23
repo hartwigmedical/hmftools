@@ -1,4 +1,4 @@
-package com.hartwig.hmftools.cup.cli;
+package com.hartwig.hmftools.cup;
 
 import static com.hartwig.hmftools.cup.common.CupConstants.CUP_LOGGER;
 import static com.hartwig.hmftools.cup.common.CupConstants.APP_NAME;
@@ -10,21 +10,19 @@ import com.hartwig.hmftools.common.utils.config.ConfigBuilder;
 import com.hartwig.hmftools.cup.prep.CuppaDataPrep;
 import com.hartwig.hmftools.cup.prep.PrepConfig;
 
-import org.apache.logging.log4j.Level;
-
-public class PredictionRunner
+public class CuppaApplication
 {
     public final PrepConfig mPrepConfig;
-    public final PredictionConfig mPredictionConfig;
+    public final CuppaConfig mCuppaConfig;
 
     private String mFeaturesPath;
 
     private static final String PYTHON_LOG_FORMAT = "'%(asctime)s.%(msecs)03d [python] %(levelname)s %(name)s.%(funcName)s | %(message)s'";
 
-    public PredictionRunner(final ConfigBuilder configBuilder)
+    public CuppaApplication(final ConfigBuilder configBuilder)
     {
         mPrepConfig = new PrepConfig(configBuilder);
-        mPredictionConfig = new PredictionConfig(configBuilder);
+        mCuppaConfig = new CuppaConfig(configBuilder);
     }
 
     public void createOutputDirIfNotExist()
@@ -39,10 +37,10 @@ public class PredictionRunner
 
     public void extractFeatures()
     {
-        if(mPredictionConfig.FeaturesPath != null)
+        if(mCuppaConfig.FeaturesPath != null)
         {
-            CUP_LOGGER.info("Using pre-extracted features at: " + mPredictionConfig.FeaturesPath);
-            mFeaturesPath = mPredictionConfig.FeaturesPath;
+            CUP_LOGGER.info("Using pre-extracted features at: " + mCuppaConfig.FeaturesPath);
+            mFeaturesPath = mCuppaConfig.FeaturesPath;
             return;
         }
 
@@ -54,23 +52,23 @@ public class PredictionRunner
 
     public void predict()
     {
-        PythonInterpreter pythonInterpreter = new PythonInterpreter(mPredictionConfig.PythonPath);
+        PythonInterpreter pythonInterpreter = new PythonInterpreter(mCuppaConfig.PythonPath);
 
         StringJoiner args = new StringJoiner(" ");
 
         args.add("-m cuppa.predict");
-        args.add("--classifier_path").add(mPredictionConfig.ClassifierPath);
+        args.add("--classifier_path").add(mCuppaConfig.ClassifierPath);
         args.add("--features_path").add(mFeaturesPath);
         args.add("--output_dir").add(mPrepConfig.OutputDir);
 
-        if(mPredictionConfig.SampleId != null)
-            args.add("--sample_id").add(mPredictionConfig.SampleId);
+        if(mCuppaConfig.SampleId != null)
+            args.add("--sample_id").add(mCuppaConfig.SampleId);
 
-        if(mPredictionConfig.ClfGroup != null)
-            args.add("--clf_group").add(mPredictionConfig.ClfGroup);
+        if(mCuppaConfig.ClfGroup != null)
+            args.add("--clf_group").add(mCuppaConfig.ClfGroup);
 
-        if(mPredictionConfig.CvPredictionsPath != null)
-            args.add("--cv_predictions_path").add(mPredictionConfig.CvPredictionsPath);
+        if(mCuppaConfig.CvPredictionsPath != null)
+            args.add("--cv_predictions_path").add(mCuppaConfig.CvPredictionsPath);
 
         args.add("--log_format").add(PYTHON_LOG_FORMAT);
 
@@ -83,11 +81,11 @@ public class PredictionRunner
         ConfigBuilder config = new ConfigBuilder(APP_NAME);
 
         PrepConfig.registerConfig(config);
-        PredictionConfig.registerConfig(config);
+        CuppaConfig.registerConfig(config);
 
         config.checkAndParseCommandLine(args);
 
-        PredictionRunner runner = new PredictionRunner(config);
+        CuppaApplication runner = new CuppaApplication(config);
         runner.createOutputDirIfNotExist();
         runner.extractFeatures();
         runner.predict();

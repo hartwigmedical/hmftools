@@ -1,4 +1,4 @@
-package com.hartwig.hmftools.cup.cli;
+package com.hartwig.hmftools.cup;
 
 import static com.hartwig.hmftools.common.utils.config.CommonConfig.SAMPLE;
 import static com.hartwig.hmftools.common.utils.config.CommonConfig.SAMPLE_DESC;
@@ -8,7 +8,7 @@ import static com.hartwig.hmftools.common.utils.file.FileWriterUtils.OUTPUT_DIR_
 import com.hartwig.hmftools.common.utils.config.ConfigBuilder;
 import com.hartwig.hmftools.common.utils.file.FileWriterUtils;
 
-public class PredictionConfig
+public class CuppaConfig
 {
     public final String SampleId;
     public final String ClassifierPath;
@@ -34,7 +34,7 @@ public class PredictionConfig
     public static final String PYTHON_PATH = "python_path";
     public static final String PYTHON_PATH_DESC = "Path to Python interpreter binary";
 
-    public PredictionConfig(ConfigBuilder configBuilder)
+    public CuppaConfig(ConfigBuilder configBuilder)
     {
         SampleId = configBuilder.getValue(SAMPLE);
         ClassifierPath = configBuilder.getValue(CLASSIFIER_PATH);
