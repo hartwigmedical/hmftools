@@ -448,7 +448,7 @@ public class OrangeAlgo
         plotBuilder.qSeePlot(qSeePlot);
 
         String cuppaSummaryPlot = mPlotManager.processPlotFile(
-                config.ReferenceId != null ? CuppaPredictions.generateVisPlotFilename(config.CuppaDir, config.TumorId) : null);
+                config.ReferenceId != null ? CuppaPredictions.generateVisPdfFilename(config.CuppaDir, config.TumorId) : null);
 
         plotBuilder.cuppaSummaryPlot(cuppaSummaryPlot);
 

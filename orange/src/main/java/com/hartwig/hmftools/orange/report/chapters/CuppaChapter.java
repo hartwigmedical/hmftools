@@ -3,6 +3,7 @@ package com.hartwig.hmftools.orange.report.chapters;
 import static com.hartwig.hmftools.orange.report.ReportResources.FULL_PAGE_IMAGE_HEIGHT;
 import static com.hartwig.hmftools.orange.report.ReportResources.FULL_PAGE_IMAGE_WIDTH;
 
+import java.io.File;
 import java.io.IOException;
 
 import com.hartwig.hmftools.datamodel.orange.OrangeRecord;
@@ -11,7 +12,11 @@ import com.hartwig.hmftools.orange.report.PlotPathResolver;
 import com.hartwig.hmftools.orange.report.ReportResources;
 import com.hartwig.hmftools.orange.algo.QcStatusInterpretation;
 
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.multipdf.LayerUtility;
+import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject;
 import org.jetbrains.annotations.NotNull;
 
 public class CuppaChapter implements ReportChapter
@@ -54,6 +59,13 @@ public class CuppaChapter implements ReportChapter
             return;
         }
 
-        document.addImage(mPlotPathResolver.resolve(mReport.plots().cuppaSummaryPlot()), FULL_PAGE_IMAGE_WIDTH, FULL_PAGE_IMAGE_HEIGHT);
+        File cuppaPlotFile = new File(mPlotPathResolver.resolve(mReport.plots().cuppaSummaryPlot()));
+
+        try(PDDocument cuppaDocument = Loader.loadPDF(cuppaPlotFile))
+        {
+            LayerUtility layerUtility = new LayerUtility(document.document());
+            PDFormXObject cuppaPage = layerUtility.importPageAsForm(cuppaDocument, 0);
+            document.addForm(cuppaPage, FULL_PAGE_IMAGE_WIDTH, FULL_PAGE_IMAGE_HEIGHT);
+        }
     }
 }

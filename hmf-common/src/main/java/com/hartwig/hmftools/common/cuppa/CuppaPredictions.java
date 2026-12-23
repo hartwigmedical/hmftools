@@ -250,11 +250,6 @@ public class CuppaPredictions
         return checkAddDirSeparator(basePath) + sample + "." + VIS_PDF_FILE_ID;
     }
 
-    public static String generateVisPlotFilename(final String basePath, final String sample)
-    {
-        return checkAddDirSeparator(basePath) + sample + ".cuppa.vis.png";
-    }
-
 }
 
 
