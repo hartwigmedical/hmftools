@@ -197,37 +197,4 @@ public class UmiGroupsTest
         List<DuplicateGroup> groups = buildUmiGroups(fragmentCoords, fragments, umiConfig);
         assertEquals(3, groups.size());
     }
-
-        /*
-        @Test
-        public void testPerfUmiIdExtraction()
-        {
-            String umiId = "TATCGC";
-            String readId = FIXED_READ_ID + umiId;
-            short umiLength = (short) umiId.length();
-
-            int testIterations = 1000000;
-            long startTimeMs = System.currentTimeMillis();
-
-            for(int i = 0; i < testIterations; ++i)
-            {
-                extractUmiId(readId);
-            }
-
-            long timeTakenMs = System.currentTimeMillis() - startTimeMs;
-
-            BM_LOGGER.info("slow time: {}", timeTakenMs);
-
-            startTimeMs = System.currentTimeMillis();
-
-            for(int i = 0; i < testIterations; ++i)
-            {
-                extractUmiId(readId, umiLength);
-            }
-
-            long timeTakenMs2 = System.currentTimeMillis() - startTimeMs;
-
-            BM_LOGGER.info("fast time: {}", timeTakenMs2);
-        }
-        */
 }

@@ -33,7 +33,20 @@ public final class TemplateReads
             arePrimaries = primaryCount > reads.size() / 2;
         }
 
-        boolean isLowerRead = fragmentCoords.ReadIsLower;
+        // will typically be all reads are unmapped, or all mates are unmapped, except in the case of poly-G collapsed groups
+        // in which case force the lower sideo of reads to the boths without any unmapped reads
+        boolean hasUnmappedReads = reads.stream().anyMatch(x -> x.getReadUnmappedFlag());
+        boolean hasUnmappedMates = reads.stream().anyMatch(x -> x.getReadPairedFlag() && x.getMateUnmappedFlag());
+
+        boolean isLowerRead;
+
+        // ensure that if there are any unmapped reads in this group or the group of
+        if(hasUnmappedReads)
+            isLowerRead = false;
+        else if(hasUnmappedMates)
+            isLowerRead = true;
+        else
+            isLowerRead = fragmentCoords.ReadIsLower;
 
         List<ReadCigarInfo> readCigarInfos = reads.stream()
                 .map(x -> new ReadCigarInfo(x, isLowerRead, arePrimaries)).collect(Collectors.toList());

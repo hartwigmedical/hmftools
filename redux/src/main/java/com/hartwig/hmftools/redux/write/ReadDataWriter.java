@@ -1,6 +1,7 @@
 package com.hartwig.hmftools.redux.write;
 
 import static java.lang.Math.abs;
+import static java.lang.String.valueOf;
 
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.MATE_CIGAR_ATTRIBUTE;
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.SUPPLEMENTARY_ATTRIBUTE;
@@ -60,16 +61,17 @@ public class ReadDataWriter
             StringJoiner sj = new StringJoiner(TSV_DELIM);
             sj.add("ReadId").add("Chromosome").add("PosStart").add("PosEnd").add("Cigar");
             sj.add("InsertSize").add("MateChr").add("MatePosStart").add("Duplicate").add("CalcDuplicate").add("MateCigar").add("Coords");
+            sj.add("GroupSize").add("ConsensusReadId");
 
             if(mRecomputeFragCoords)
                 sj.add("OrigCoords");
 
             if(mConfig.UMIs.Enabled)
-                sj.add("Umi").add("UmiType");
+                sj.add("GroupUmi").add("UmiType").add("ReadUmi");
 
             sj.add("MapQual").add("SuppData").add("Flags");
             sj.add("FirstInPair").add("ReadReversed").add("MateReversed");
-            sj.add("Unmapped").add("UnmapCoords").add("MateUnmapped").add("Supplementary").add("Secondary");
+            sj.add("Unmapped").add("UnmapCoords").add("MateUnmapped").add("Supplementary");
 
             if(mConfig.WriteReadBaseLength > 0)
             {
@@ -91,7 +93,8 @@ public class ReadDataWriter
     }
 
     public synchronized void writeReadData(
-            final SAMRecord read, final FragmentStatus fragmentStatus, final String fragCoordinates, final String umiId)
+            final SAMRecord read, final FragmentStatus fragmentStatus, final String fragCoordinates, final String umiId,
+            final int groupSize, final String consensusReadId)
     {
         if(mWriter == null)
             return;
@@ -116,22 +119,23 @@ public class ReadDataWriter
 
             sj.add(read.getReadName());
             sj.add(read.getContig());
-            sj.add(String.valueOf(read.getAlignmentStart()));
-            sj.add(String.valueOf(read.getAlignmentEnd()));
+            sj.add(valueOf(read.getAlignmentStart()));
+            sj.add(valueOf(read.getAlignmentEnd()));
             sj.add(read.getCigar().toString());
 
             SupplementaryReadData suppData = SupplementaryReadData.extractAlignment(read.getStringAttribute(SUPPLEMENTARY_ATTRIBUTE));
             String mateCigar = read.getStringAttribute(MATE_CIGAR_ATTRIBUTE);
             String unmapOrigCoords = read.getReadUnmappedFlag() ? read.getStringAttribute(UNMAP_ATTRIBUTE) : null;
 
-            sj.add(String.valueOf(abs(read.getInferredInsertSize())));
+            sj.add(valueOf(abs(read.getInferredInsertSize())));
             sj.add(read.getMateReferenceName());
-            sj.add(String.valueOf(read.getMateAlignmentStart()));
-            sj.add(String.valueOf(read.getDuplicateReadFlag()));
+            sj.add(valueOf(read.getMateAlignmentStart()));
+            sj.add(valueOf(read.getDuplicateReadFlag()));
             sj.add(fragmentStatus.toString());
             sj.add(mateCigar != null ? mateCigar : "");
 
             sj.add(fragCoordinates);
+            sj.add(valueOf(groupSize)).add(consensusReadId);
 
             if(mRecomputeFragCoords)
             {
@@ -144,22 +148,22 @@ public class ReadDataWriter
                 String umiType = read.getStringAttribute(CONSENSUS_TYPE_ATTRIBUTE);
                 sj.add(umiId != null ? umiId : "");
                 sj.add(umiType != null ? umiType : ConsensusType.NONE.toString());
+                String readUmiId = mConfig.UMIs.extractUmiId(read.getReadName());
+                sj.add(readUmiId);
             }
 
-            sj.add(String.valueOf(read.getMappingQuality()));
+            sj.add(valueOf(read.getMappingQuality()));
             sj.add(suppData != null ? suppData.asDelimStr() : "N/A");
-            sj.add(String.valueOf(read.getFlags()));
+            sj.add(valueOf(read.getFlags()));
 
             boolean isPaired = read.getReadPairedFlag();
-            sj.add(String.valueOf(!isPaired || read.getFirstOfPairFlag()));
-            sj.add(String.valueOf(read.getReadNegativeStrandFlag()));
-            sj.add(String.valueOf(isPaired && read.getMateNegativeStrandFlag()));
-            sj.add(String.valueOf(read.getReadUnmappedFlag()));
+            sj.add(valueOf(!isPaired || read.getFirstOfPairFlag()));
+            sj.add(valueOf(read.getReadNegativeStrandFlag()));
+            sj.add(valueOf(isPaired && read.getMateNegativeStrandFlag()));
+            sj.add(valueOf(read.getReadUnmappedFlag()));
             sj.add(unmapOrigCoords != null ? unmapOrigCoords : "");
-            sj.add(String.valueOf(isPaired && read.getMateUnmappedFlag()));
-            sj.add(String.valueOf(read.getSupplementaryAlignmentFlag()));
-            sj.add(String.valueOf(read.isSecondaryAlignment()));
-
+            sj.add(valueOf(isPaired && read.getMateUnmappedFlag()));
+            sj.add(valueOf(read.getSupplementaryAlignmentFlag()));
 
             if(mConfig.WriteReadBaseLength > 0 && mConfig.WriteReadBaseLength * 2 <= read.getReadBases().length)
             {

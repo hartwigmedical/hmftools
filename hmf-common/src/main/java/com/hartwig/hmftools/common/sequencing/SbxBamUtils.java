@@ -29,8 +29,10 @@ public class SbxBamUtils
 
     public static final String SBX_YC_TAG = "YC";
     public static final String SBX_DUPLEX_READ_INDEX_TAG = "YX";
+
     private static final String SBX_YC_TAG_DELIM = "\\+";
     private static final String SBX_YC_TAG_DELIM_LIT = "+";
+    private static final String SBX_YC_TAG_INVALID_DELIM = "-";
 
     public static final int SBX_MAX_DUPLICATE_DISTANCE = 2;
 
@@ -61,45 +63,43 @@ public class SbxBamUtils
             return baseIndex <= duplexBaseIndex;
     }
 
-    public static List<Integer> getDuplexIndelIndices(final String ycTagStr)
+    public static List<Integer> getDuplexIndelIndices(String ycTagStr)
     {
+        // supported format:
+        // 0+100+0, or 10+100I100+0, or no outer zeros -> simplex length (0, then 10) + duplex section (100, then 100I100), OR
+        // +100I100+0 -> no simplex length, duplex section (100I100)
+        // 100++ -> all simplex
+        //
+        // unsupported: anything else, including with a '-' delimiter
+
+        if(ycTagStr.contains(SBX_YC_TAG_INVALID_DELIM))
+            return null;
+
         List<Integer> duplexIndels = null;
+
+        int firstIndex = ycTagStr.indexOf(SBX_YC_TAG_DELIM_LIT);
+        int lastIndex = ycTagStr.lastIndexOf(SBX_YC_TAG_DELIM_LIT);
+
+        if(firstIndex < 0 || lastIndex == firstIndex)
+            return null;
+
+        ycTagStr = ycTagStr.substring(0, lastIndex);
 
         int simplexHeadLength = 0;
         String duplexRegion = "";
 
-        if(!ycTagStr.contains(SBX_YC_TAG_DELIM_LIT))
+        if(firstIndex > 0)
         {
-            // Alexios alpha tag format: 0-20H190-0
-            DuplexInfo oldDuplexInfo = parseOldTag(ycTagStr);
+            String[] ycTagComponents = ycTagStr.split(SBX_YC_TAG_DELIM);
 
-            simplexHeadLength = oldDuplexInfo.simplexHeadLength();
-            duplexRegion = oldDuplexInfo.duplexRegion();
+            simplexHeadLength = Integer.parseInt(ycTagComponents[0]);
+
+            if(ycTagComponents.length >= 2)
+                duplexRegion = ycTagComponents[1];
         }
         else
         {
-            // current format: 0+20H190+0
-            int lastDelim = ycTagStr.lastIndexOf(SBX_YC_TAG_DELIM_LIT);
-
-            if(lastDelim <= 0)
-                return null;
-
-            String ycTagStripped = ycTagStr.substring(0, lastDelim);
-
-            if(!ycTagStripped.startsWith(SBX_YC_TAG_DELIM_LIT))
-            {
-                String[] ycTagComponents = ycTagStripped.split(SBX_YC_TAG_DELIM);
-
-                if(ycTagComponents.length < 2)
-                    return null;
-
-                simplexHeadLength = Integer.parseInt(ycTagComponents[0]);
-                duplexRegion = ycTagComponents[1];
-            }
-            else
-            {
-                duplexRegion = ycTagStripped.substring(1);
-            }
+            duplexRegion = ycTagStr.substring(1);
         }
 
         int readIndex = simplexHeadLength;
@@ -145,18 +145,6 @@ public class SbxBamUtils
         }
 
         return duplexIndels != null ? duplexIndels : Collections.emptyList();
-    }
-
-    private record DuplexInfo(String duplexRegion, int simplexHeadLength) {}
-
-    private static DuplexInfo parseOldTag(final String ycTagStr)
-    {
-        String[] ycTagComponents = ycTagStr.split("-");
-
-        int simplexHeadLength = Integer.parseInt(ycTagComponents[0]);
-        String duplexRegion = ycTagComponents[1];
-
-        return new DuplexInfo(duplexRegion, simplexHeadLength);
     }
 
     @Nullable

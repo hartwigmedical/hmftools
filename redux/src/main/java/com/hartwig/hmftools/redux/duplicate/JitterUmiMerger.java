@@ -7,6 +7,7 @@ import static com.hartwig.hmftools.redux.ReduxConstants.SINGLE_END_JITTER_COLLAP
 import static com.hartwig.hmftools.redux.duplicate.FragmentCoords.COORD_ORIENT_FORWARD;
 import static com.hartwig.hmftools.redux.duplicate.FragmentCoords.COORD_ORIENT_REVERSE;
 import static com.hartwig.hmftools.redux.duplicate.FragmentCoords.COORD_READ_SUPP_INFO;
+import static com.hartwig.hmftools.redux.duplicate.UmiGroupBuilder.checkLogRead;
 import static com.hartwig.hmftools.redux.duplicate.UmiGroupBuilder.hasDuplexUmiMatch;
 import static com.hartwig.hmftools.redux.duplicate.UmiUtils.exceedsUmiIdDiff;
 
@@ -245,6 +246,8 @@ public class JitterUmiMerger
                                 originalGroup = new DuplicateGroup(umiId, readInfo.read(), readInfo.fragCoordinates());
                                 umiGroups.add(originalGroup);
                                 singleFragments.remove(readInfo);
+
+                                checkLogRead(readInfo, "jitter-merge add single read");
                             }
                             else
                             {

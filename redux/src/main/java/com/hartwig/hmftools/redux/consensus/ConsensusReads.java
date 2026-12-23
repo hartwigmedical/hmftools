@@ -26,6 +26,7 @@ import static com.hartwig.hmftools.redux.duplicate.UmiConfig.READ_ID_DELIM;
 import static htsjdk.samtools.CigarOperator.D;
 import static htsjdk.samtools.CigarOperator.I;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -76,12 +77,33 @@ public class ConsensusReads
 
     public ConsensusReadInfo createConsensusRead(final List<SAMRecord> reads, final FragmentCoords fragmentCoords)
     {
+        return createConsensusRead(reads, Collections.emptyList(), fragmentCoords);
+    }
+
+    public ConsensusReadInfo createConsensusRead(
+            final List<SAMRecord> reads, final List<SAMRecord> nonConsensusReads, final FragmentCoords fragmentCoords)
+    {
         String consensusReadId  = "";
 
         SAMRecord templateRead = TemplateReads.selectTemplateRead(reads, fragmentCoords);
-        consensusReadId = formConsensusReadId(templateRead);
 
-        if(reads.size() <= 1 || reads.get(0).getReadUnmappedFlag())
+        if(!nonConsensusReads.isEmpty())
+        {
+            // ensure all reads are considered for the consensus read ID, to ensure it's consistent between the R1 and R2 groups
+            List<SAMRecord> templateReads;
+            templateReads = Lists.newArrayListWithCapacity(reads.size() + nonConsensusReads.size());
+            templateReads.addAll(reads);
+            templateReads.addAll(nonConsensusReads);
+
+            SAMRecord templateReadFromAll = TemplateReads.selectTemplateRead(templateReads, fragmentCoords);
+            consensusReadId = formConsensusReadId(templateReadFromAll);
+        }
+        else
+        {
+            consensusReadId = formConsensusReadId(templateRead);
+        }
+
+        if(reads.size() <= 1 || reads.stream().anyMatch(x -> x.getReadUnmappedFlag()))
         {
             SAMRecord consensusRead = buildFromRead(templateRead, consensusReadId, firstInPair(templateRead));
             return new ConsensusReadInfo(consensusRead, templateRead, SINGLE_READ);

@@ -1,6 +1,9 @@
 package com.hartwig.hmftools.redux.duplicate;
 
+import static com.hartwig.hmftools.redux.ReduxConfig.RD_LOGGER;
 import static com.hartwig.hmftools.redux.ReduxConfig.SEQUENCING_TYPE;
+import static com.hartwig.hmftools.redux.duplicate.UmiGroupBuilder.checkLogDuplicateGroup;
+import static com.hartwig.hmftools.redux.duplicate.UmiGroupBuilder.checkLogReads;
 
 import java.util.List;
 
@@ -33,6 +36,9 @@ public class DuplicateGroupBuilder
     {
         if(mUmiConfig.Enabled)
         {
+            checkLogDuplicateGroup(rawDuplicateGroups, "processDuplicateGroups");
+            checkLogReads(singleFragments, "processDuplicateGroups");
+
             List<DuplicateGroup> umiGroups = mUmiGroupBuilder.processUmiGroups(rawDuplicateGroups, singleFragments, captureStats);
 
             if(captureStats)

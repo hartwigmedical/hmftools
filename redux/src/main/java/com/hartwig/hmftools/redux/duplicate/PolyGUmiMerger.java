@@ -1,7 +1,6 @@
 package com.hartwig.hmftools.redux.duplicate;
 
 import static java.lang.Math.min;
-import static java.lang.Math.sin;
 import static java.lang.String.format;
 
 import static com.hartwig.hmftools.common.bam.SamRecordUtils.NO_POSITION;
@@ -9,9 +8,9 @@ import static com.hartwig.hmftools.redux.ReduxConstants.MIN_POLYG_UMI_TAIL_LENGT
 import static com.hartwig.hmftools.redux.duplicate.FragmentCoords.COORD_ORIENT_FORWARD;
 import static com.hartwig.hmftools.redux.duplicate.FragmentCoords.COORD_ORIENT_REVERSE;
 import static com.hartwig.hmftools.redux.duplicate.FragmentCoords.COORD_READ_SUPP_INFO;
-import static com.hartwig.hmftools.redux.duplicate.FragmentCoords.COORD_READ_UNMAPPED;
+import static com.hartwig.hmftools.redux.duplicate.UmiGroupBuilder.checkLogDuplicateGroup;
+import static com.hartwig.hmftools.redux.duplicate.UmiGroupBuilder.checkLogRead;
 
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -40,7 +39,9 @@ public class PolyGUmiMerger
     {
         public final List<String> Umis;
         public final boolean UmiHasPolyGTail;
+        public final boolean HasUnmappedRead;
         public final FragmentCoords FragmentCoords;
+        public final Set<FragmentCoords> AllFragmentCoords;
         public final List<Object> Fragments;
         public boolean Merged;
 
@@ -48,8 +49,9 @@ public class PolyGUmiMerger
         {
             Umis = Lists.newArrayList(trimPolyGTail(umi));
             UmiHasPolyGTail = hasPolyGTail(umi);
-
+            HasUnmappedRead = hasUnmappedRead(fragmentCoords);
             FragmentCoords = fragmentCoords;
+            AllFragmentCoords = Sets.newHashSet(fragmentCoords);
             Fragments = Lists.newArrayList(fragment);
             Merged = false;
         }
@@ -69,8 +71,19 @@ public class PolyGUmiMerger
             if(other.Merged)
                 return false;
 
+            // one or the other must have one of the 2 key conditions met
+            if(!UmiHasPolyGTail && !HasUnmappedRead && !other.UmiHasPolyGTail && !other.HasUnmappedRead)
+                return false;
+
             if(!fragmentCoordinatesMatch(FragmentCoords, other.FragmentCoords))
                 return false;
+
+            // cannot have conflicting fragment coordinates
+            for(FragmentCoords coords : AllFragmentCoords)
+            {
+                if(other.AllFragmentCoords.stream().anyMatch(x -> !upperFragmentCoordinatesMatch(coords, x)))
+                    return false;
+            }
 
             for(String umi : Umis)
             {
@@ -85,6 +98,7 @@ public class PolyGUmiMerger
         {
             Umis.addAll(other.Umis);
             Fragments.addAll(other.Fragments);
+            AllFragmentCoords.add(other.FragmentCoords);
             other.Merged = true;
         }
 
@@ -198,6 +212,8 @@ public class PolyGUmiMerger
                             else
                             {
                                 originalGroup.addReads(readsToAdd);
+
+                                checkLogDuplicateGroup(originalGroup, "poly-G mergeGroups");
                             }
                         }
                     }
@@ -237,16 +253,7 @@ public class PolyGUmiMerger
 
                 if(groupsWithMappedMates.stream().anyMatch(x -> x.matches(group.Umis.get(0), group.FragmentCoords)))
                 {
-                    if(group.Fragments.get(0) instanceof DuplicateGroup)
-                    {
-                        DuplicateGroup duplicateGroup = (DuplicateGroup)group.Fragments.get(0);
-
-                        if(duplicateGroup.reads().stream().noneMatch(x -> x.getMateUnmappedFlag()))
-                            continue;
-
-                        duplicateGroup.markPolyGUnmapped();
-                    }
-                    else
+                    if(group.Fragments.get(0) instanceof ReadInfo)
                     {
                         ReadInfo readInfo = (ReadInfo)group.Fragments.get(0);
 
@@ -254,9 +261,10 @@ public class PolyGUmiMerger
                             continue;
 
                         DuplicateGroup duplicateGroup = new DuplicateGroup(readInfo.umi(), readInfo.read(), readInfo.fragCoordinates());
-                        duplicateGroup.markPolyGUnmapped();
                         umiGroups.add(duplicateGroup);
                         singleFragments.remove(readInfo);
+
+                        checkLogRead(readInfo, "poly-G mergeGroups add single read");
                     }
                 }
             }
@@ -276,9 +284,8 @@ public class PolyGUmiMerger
 
     private static String formKey(final FragmentCoords coords)
     {
-        return format("%d_%c_%c_%s",
+        return format("%d_%c_%c",
                 coords.PositionLower, coords.OrientLower.isForward() ? COORD_ORIENT_FORWARD : COORD_ORIENT_REVERSE,
-                coords.UnmappedSourced ? COORD_READ_UNMAPPED : 'M',
                 coords.SuppReadInfo != null ? COORD_READ_SUPP_INFO : 'P');
     }
 
@@ -287,9 +294,16 @@ public class PolyGUmiMerger
         // require a match on the lower coordinates
         return coords1.PositionLower == coords2.PositionLower
             && coords1.ReadIsLower == coords2.ReadIsLower
-            && coords1.UnmappedSourced == coords2.UnmappedSourced
             && coords1.OrientLower == coords2.OrientLower
             && (coords1.SuppReadInfo != null) == (coords2.SuppReadInfo != null);
+    }
+
+    private static boolean upperFragmentCoordinatesMatch(final FragmentCoords coords1, final FragmentCoords coords2)
+    {
+        if(coords1.PositionUpper == 0 || coords2.PositionUpper == 0) // ignore unmapped positions
+            return true;
+
+        return coords1.PositionUpper == coords2.PositionLower && coords1.OrientUpper == coords2.OrientUpper;
     }
 
     private boolean hasCandidateFragments(final List<DuplicateGroup> umiGroups, final List<ReadInfo> singleFragments)
@@ -329,6 +343,8 @@ public class PolyGUmiMerger
             String key = formKey(duplicateGroup.fragCoordinates());
             List<PolyGMergeGroup> groups = groupMap.get(key);
 
+            checkLogDuplicateGroup(duplicateGroup, "form polyG group");
+
             if(groups == null)
             {
                 groups = Lists.newArrayList();
@@ -344,6 +360,8 @@ public class PolyGUmiMerger
 
             String key = formKey(readInfo.fragCoordinates());
             List<PolyGMergeGroup> groups = groupMap.get(key);
+
+            checkLogRead(readInfo, "form polyG group");
 
             if(groups == null)
             {
@@ -389,7 +407,7 @@ public class PolyGUmiMerger
         int tailLength;
         for(tailLength = 0; tailLength < umiId.length(); tailLength++)
         {
-            if(umiId.charAt(umiId.length() - 1 - tailLength) != 'G')
+            if(umiId.charAt(umiId.length() - 1 - tailLength) != 'G') // TODO: use constant from Nucleotides once rebased
                 break;
         }
 
