@@ -293,8 +293,24 @@ public class ReduxApplication
             bamSampler.setConsumer(sbxBamSampler::processSampleRecord);
         }
 
-        ChrBaseRegion sampleRegion = !mConfig.SpecificChrRegions.Regions.isEmpty() ?
-                mConfig.SpecificChrRegions.Regions.get(0) : bamSampler.defaultRegion();
+        ChrBaseRegion sampleRegion;
+
+        if(!mConfig.SpecificChrRegions.Regions.isEmpty())
+        {
+            sampleRegion = mConfig.SpecificChrRegions.Regions.get(0);
+        }
+        else
+        {
+            if(mConfig.BQR.UseAllRegions)
+            {
+                // a wide region around TP53
+                sampleRegion = new ChrBaseRegion(mConfig.RefGenVersion.versionedChromosome("17"), 60_000_000, 90_000_000);
+            }
+            else
+            {
+                sampleRegion = bamSampler.defaultRegion();
+            }
+        }
 
         int readLength = DEFAULT_READ_LENGTH;
 
