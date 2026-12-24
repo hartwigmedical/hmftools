@@ -373,7 +373,7 @@ for example code at [doc/notebooks/](src/main/python/pycuppa/doc/notebooks/). Th
 - [train_example.ipynb](src/main/python/pycuppa/doc/notebooks/train_example.ipynb): view on [nbviewer.org](https://nbviewer.org/github/hartwigmedical/hmftools/blob/master/cuppa/src/main/python/pycuppa/doc/notebooks/train_example.ipynb)
 
 # Classifier output
-For each sample Cuppa outputs a visualization of the predictions (PNG file), as well as the raw visualization data as a 
+For each sample Cuppa outputs a visualization of the predictions (PDF file), as well as the raw visualization data as a 
 TSV file. Please see later sections for more info on the [features](#features) and [classifiers](#classifier-structure) 
 shown in the visualization.
 
