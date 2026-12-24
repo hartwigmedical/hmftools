@@ -5,10 +5,6 @@ RUN micromamba install -y -n base -c bioconda -c conda-forge \
     procps-ng \
     unzip \
     python=3.11 \
-    r-ggplot2 \
-    r-patchwork \
-    r-reshape2 \
-    r-ggh4x \
     && micromamba clean --all --yes
 
 ARG JAR
