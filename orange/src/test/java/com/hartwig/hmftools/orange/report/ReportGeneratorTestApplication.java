@@ -12,6 +12,7 @@ import static com.hartwig.hmftools.orange.TestOrangeConfigFactory.PEACH_DIR;
 import static com.hartwig.hmftools.orange.TestOrangeConfigFactory.PIPELINE_VERSION_FILE;
 import static com.hartwig.hmftools.orange.TestOrangeConfigFactory.PURPLE_DATA_DIRECTORY;
 import static com.hartwig.hmftools.orange.TestOrangeConfigFactory.PURPLE_PLOT_DIRECTORY;
+import static com.hartwig.hmftools.orange.TestOrangeConfigFactory.QSEE_DIR;
 import static com.hartwig.hmftools.orange.TestOrangeConfigFactory.REFERENCE_SAMPLE_ID;
 import static com.hartwig.hmftools.orange.TestOrangeConfigFactory.SIGS_DIR;
 import static com.hartwig.hmftools.orange.TestOrangeConfigFactory.TUMOR_SAMPLE_ID;
@@ -129,7 +130,7 @@ public class ReportGeneratorTestApplication
                 RefGenomeVersion.V37, Collections.emptySet(), LocalDate.now(),
                 null, MELANOMA_DOID, PIPELINE_VERSION_FILE, PURPLE_DATA_DIRECTORY, PURPLE_PLOT_DIRECTORY, LINX_SOMATIC_DATA_DIRECTORY,
                 LINX_GERMLINE_DATA_DIRECTORY, LINX_PLOT_DIRECTORY, LILAC_DIR, CHORD_DIR, CUPPA_DIR, PEACH_DIR, SIGS_DIR,
-                VIRUS_DIR, ISOFOX_DIR, true);
+                VIRUS_DIR, ISOFOX_DIR, QSEE_DIR, true);
     }
 
     private static OrangeRecord removeUnreported(final OrangeRecord report)
