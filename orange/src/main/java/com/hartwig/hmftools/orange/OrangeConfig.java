@@ -422,7 +422,7 @@ public class OrangeConfig
             final String doidJsonFile, final String pipelineVersionFile, final String purpleDataDirectory, final String purplePlotDirectory,
             final String linxSomaticDataDirectory, final String linxGermlineDataDirectory, final String linxPlotDirectory,
             final String lilacDir, final String chordDir, final String cuppaDir, final String peachDir, final String sigsDir,
-            final String virusDir, final String isofoxDir, final boolean addDisclaimer)
+            final String virusDir, final String isofoxDir, final String qseeDir, final boolean addDisclaimer)
     {
         RunType = runType;
         TumorId = tumorId;
@@ -439,7 +439,7 @@ public class OrangeConfig
         PipelineVersionFile = pipelineVersionFile;
         PurpleDataDirectory = purpleDataDirectory;
         PurplePlotDirectory = purplePlotDirectory;
-        QSeeDirectory = null;
+        QSeeDirectory = qseeDir;
         LinxSomaticDataDirectory = linxSomaticDataDirectory;
         LinxGermlineDataDirectory = linxGermlineDataDirectory;
         LinxPlotDirectory = checkAddDirSeparator(linxPlotDirectory);

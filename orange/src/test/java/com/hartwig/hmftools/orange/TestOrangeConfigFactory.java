@@ -34,6 +34,7 @@ public final class TestOrangeConfigFactory
     public static final String CUPPA_DIR = RUN_DIRECTORY + "/cuppa/";
     public static final String PEACH_DIR = RUN_DIRECTORY + "/peach/";
     public static final String SIGS_DIR = RUN_DIRECTORY + "/sigs/";
+    public static final String QSEE_DIR = RUN_DIRECTORY + "/qsee/";
 
     public static OrangeConfig createMinimalConfig()
     {
@@ -42,7 +43,7 @@ public final class TestOrangeConfigFactory
                 RefGenomeVersion.V37, Collections.emptySet(), LocalDate.now(),
                 "", DOID_JSON, PIPELINE_VERSION_FILE, PURPLE_DATA_DIRECTORY, PURPLE_PLOT_DIRECTORY, LINX_SOMATIC_DATA_DIRECTORY,
                 LINX_GERMLINE_DATA_DIRECTORY, LINX_PLOT_DIRECTORY,
-                LILAC_DIR, CHORD_DIR, CUPPA_DIR, PEACH_DIR,SIGS_DIR, VIRUS_DIR, ISOFOX_DIR, false);
+                LILAC_DIR, CHORD_DIR, CUPPA_DIR, PEACH_DIR,SIGS_DIR, VIRUS_DIR, ISOFOX_DIR, QSEE_DIR, false);
     }
 
     public static OrangeConfig createTargetedConfig()
@@ -52,7 +53,7 @@ public final class TestOrangeConfigFactory
                 RefGenomeVersion.V37, Set.of(MELANOMA_DOID), LocalDate.now(),
                 "", DOID_JSON, PIPELINE_VERSION_FILE, PURPLE_DATA_DIRECTORY, PURPLE_PLOT_DIRECTORY, LINX_SOMATIC_DATA_DIRECTORY,
                 LINX_GERMLINE_DATA_DIRECTORY, LINX_PLOT_DIRECTORY,
-                LILAC_DIR, CHORD_DIR, CUPPA_DIR, PEACH_DIR,SIGS_DIR, VIRUS_DIR, ISOFOX_DIR, true);
+                LILAC_DIR, CHORD_DIR, CUPPA_DIR, PEACH_DIR,SIGS_DIR, VIRUS_DIR, ISOFOX_DIR, QSEE_DIR, true);
     }
 
     public static OrangeConfig createWGSConfigTumorOnly()
@@ -62,7 +63,7 @@ public final class TestOrangeConfigFactory
                 RefGenomeVersion.V37, Collections.emptySet(), LocalDate.now(),
                 "", DOID_JSON, PIPELINE_VERSION_FILE, PURPLE_DATA_DIRECTORY, PURPLE_PLOT_DIRECTORY, LINX_SOMATIC_DATA_DIRECTORY,
                 LINX_GERMLINE_DATA_DIRECTORY, LINX_PLOT_DIRECTORY,
-                LILAC_DIR, CHORD_DIR, CUPPA_DIR, PEACH_DIR,SIGS_DIR, VIRUS_DIR, ISOFOX_DIR, true);
+                LILAC_DIR, CHORD_DIR, CUPPA_DIR, PEACH_DIR,SIGS_DIR, VIRUS_DIR, ISOFOX_DIR, QSEE_DIR, true);
     }
 
     public static OrangeConfig createWGSConfigTumorNormal()
@@ -72,7 +73,7 @@ public final class TestOrangeConfigFactory
                 RefGenomeVersion.V37, Set.of(MELANOMA_DOID), LocalDate.now(),
                 "", DOID_JSON, PIPELINE_VERSION_FILE, PURPLE_DATA_DIRECTORY, PURPLE_PLOT_DIRECTORY, LINX_SOMATIC_DATA_DIRECTORY,
                 LINX_GERMLINE_DATA_DIRECTORY, LINX_PLOT_DIRECTORY,
-                LILAC_DIR, CHORD_DIR, CUPPA_DIR, PEACH_DIR,SIGS_DIR, VIRUS_DIR, ISOFOX_DIR, true);
+                LILAC_DIR, CHORD_DIR, CUPPA_DIR, PEACH_DIR,SIGS_DIR, VIRUS_DIR, ISOFOX_DIR, QSEE_DIR, true);
     }
 
     public static OrangeConfig createWGTSConfigTumorNormal()
@@ -82,6 +83,6 @@ public final class TestOrangeConfigFactory
                 RefGenomeVersion.V37, Set.of(MELANOMA_DOID), LocalDate.now(),
                 "", DOID_JSON, PIPELINE_VERSION_FILE, PURPLE_DATA_DIRECTORY, PURPLE_PLOT_DIRECTORY, LINX_SOMATIC_DATA_DIRECTORY,
                 LINX_GERMLINE_DATA_DIRECTORY, LINX_PLOT_DIRECTORY,
-                LILAC_DIR, CHORD_DIR, CUPPA_DIR, PEACH_DIR,SIGS_DIR, VIRUS_DIR, ISOFOX_DIR, true);
+                LILAC_DIR, CHORD_DIR, CUPPA_DIR, PEACH_DIR,SIGS_DIR, VIRUS_DIR, ISOFOX_DIR, QSEE_DIR, true);
     }
 }
