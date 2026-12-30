@@ -27,16 +27,16 @@ public class Cdr3LocusSummaryFile
 
     public static List<Cdr3LocusSummary> read(final String filename)
     {
-        try (DelimFileReader reader = new DelimFileReader(filename))
+        try(DelimFileReader reader = new DelimFileReader(filename))
         {
-            return reader.stream().map(row -> ImmutableCdr3LocusSummary.builder()
-                    .locus(row.get(Column.locus))
-                    .readsUsed(row.getInt(Column.readsUsed))
-                    .readsTotal(row.getInt(Column.readsTotal))
-                    .downSampled(Boolean.parseBoolean(row.get(Column.downSampled)))
-                    .sequences(row.getInt(Column.sequences))
-                    .passSequences(row.getInt(Column.passSequences))
-                .build()).collect(Collectors.toList());
+            return reader.stream().map(row -> new Cdr3LocusSummary(
+                            row.get(Column.locus),
+                            row.getInt(Column.readsUsed),
+                            row.getInt(Column.readsTotal),
+                            Boolean.parseBoolean(row.get(Column.downSampled)),
+                            row.getInt(Column.sequences),
+                            row.getInt(Column.passSequences)))
+                    .collect(Collectors.toList());
         }
     }
 }

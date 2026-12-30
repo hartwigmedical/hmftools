@@ -32,13 +32,13 @@ public class Cdr3SequenceFile
 
     public static List<Cdr3Sequence> read(final String filename)
     {
-        try (DelimFileReader reader = new DelimFileReader(filename))
+        try(DelimFileReader reader = new DelimFileReader(filename))
         {
             return reader.stream().map(row -> readRow(row)).collect(Collectors.toList());
         }
     }
 
-    private static ImmutableCdr3Sequence readRow(final DelimFileReader.Row row)
+    private static Cdr3Sequence readRow(final DelimFileReader.Row row)
     {
         String blastnStatus;
         try
@@ -51,16 +51,15 @@ public class Cdr3SequenceFile
             blastnStatus = row.get(Column.alignmentStatus);
         }
 
-        return ImmutableCdr3Sequence.builder()
-                .cdr3Seq(row.get(Column.cdr3Seq))
-                .cdr3AA(row.get(Column.cdr3AA))
-                .locus(row.get(Column.locus))
-                .filter(row.get(Column.filter))
-                .blastnStatus(blastnStatus)
-                .minHighQualBaseReads(row.getInt(Column.minHighQualBaseReads))
-                .assignedReads(row.getInt(Column.assignedReads))
-                .inFrame(Boolean.parseBoolean(row.get(Column.inFrame)))
-                .containsStop(Boolean.parseBoolean(row.get(Column.containsStop)))
-                .build();
+        return new Cdr3Sequence(
+                row.get(Column.cdr3Seq),
+                row.get(Column.cdr3AA),
+                row.get(Column.locus),
+                row.get(Column.filter),
+                blastnStatus,
+                row.getInt(Column.minHighQualBaseReads),
+                row.getInt(Column.assignedReads),
+                Boolean.parseBoolean(row.get(Column.inFrame)),
+                Boolean.parseBoolean(row.get(Column.containsStop)));
     }
 }

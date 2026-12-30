@@ -12,8 +12,6 @@ import java.util.List;
 
 import com.hartwig.hmftools.common.cider.Cdr3LocusSummary;
 import com.hartwig.hmftools.common.cider.Cdr3Sequence;
-import com.hartwig.hmftools.common.cider.ImmutableCdr3LocusSummary;
-import com.hartwig.hmftools.common.cider.ImmutableCdr3Sequence;
 import com.hartwig.hmftools.patientdb.database.hmfpatients.tables.records.Cdr3locussummaryRecord;
 import com.hartwig.hmftools.patientdb.database.hmfpatients.tables.records.Cdr3sequenceRecord;
 
@@ -83,17 +81,16 @@ public class CiderDAO
 
         for(Record record : queryResult)
         {
-            result.add(ImmutableCdr3Sequence.builder()
-                    .cdr3Seq(record.get(CDR3SEQUENCE.CDR3SEQ))
-                    .cdr3AA(record.get(CDR3SEQUENCE.CDR3AA))
-                    .locus(record.get(CDR3SEQUENCE.LOCUS))
-                    .filter(record.get(CDR3SEQUENCE.FILTER))
-                    .blastnStatus(record.get(CDR3SEQUENCE.BLASTNSTATUS))
-                    .minHighQualBaseReads(record.get(CDR3SEQUENCE.MINHIGHQUALBASEREADS))
-                    .assignedReads(record.get(CDR3SEQUENCE.ASSIGNEDREADS))
-                    .inFrame(DatabaseUtil.byteToBoolean(record.get(CDR3SEQUENCE.INFRAME)))
-                    .containsStop(DatabaseUtil.byteToBoolean(record.get(CDR3SEQUENCE.CONTAINSSTOP)))
-                    .build());
+            result.add(new Cdr3Sequence(
+                    record.get(CDR3SEQUENCE.CDR3SEQ),
+                    record.get(CDR3SEQUENCE.CDR3AA),
+                    record.get(CDR3SEQUENCE.LOCUS),
+                    record.get(CDR3SEQUENCE.FILTER),
+                    record.get(CDR3SEQUENCE.BLASTNSTATUS),
+                    record.get(CDR3SEQUENCE.MINHIGHQUALBASEREADS),
+                    record.get(CDR3SEQUENCE.ASSIGNEDREADS),
+                    DatabaseUtil.byteToBoolean(record.get(CDR3SEQUENCE.INFRAME)),
+                    DatabaseUtil.byteToBoolean(record.get(CDR3SEQUENCE.CONTAINSSTOP))));
         }
         return result;
     }
@@ -135,14 +132,13 @@ public class CiderDAO
 
         for(Record record : queryResult)
         {
-            result.add(ImmutableCdr3LocusSummary.builder()
-                            .locus(record.get(CDR3LOCUSSUMMARY.LOCUS))
-                            .readsUsed(record.get(CDR3LOCUSSUMMARY.READSUSED))
-                            .readsTotal(record.get(CDR3LOCUSSUMMARY.READSTOTAL))
-                            .downSampled(DatabaseUtil.byteToBoolean(record.get(CDR3LOCUSSUMMARY.DOWNSAMPLED)))
-                            .sequences(record.get(CDR3LOCUSSUMMARY.SEQUENCES))
-                            .passSequences(record.get(CDR3LOCUSSUMMARY.PASSSEQUENCES))
-                    .build());
+            result.add(new Cdr3LocusSummary(
+                    record.get(CDR3LOCUSSUMMARY.LOCUS),
+                    record.get(CDR3LOCUSSUMMARY.READSUSED),
+                    record.get(CDR3LOCUSSUMMARY.READSTOTAL),
+                    DatabaseUtil.byteToBoolean(record.get(CDR3LOCUSSUMMARY.DOWNSAMPLED)),
+                    record.get(CDR3LOCUSSUMMARY.SEQUENCES),
+                    record.get(CDR3LOCUSSUMMARY.PASSSEQUENCES)));
         }
         return result;
     }

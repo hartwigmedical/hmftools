@@ -3,7 +3,7 @@ package com.hartwig.hmftools.compar.cider;
 import java.util.Collections;
 import java.util.function.Consumer;
 
-import com.hartwig.hmftools.common.cider.ImmutableCdr3Sequence;
+import com.hartwig.hmftools.common.cider.Cdr3Sequence;
 import com.hartwig.hmftools.compar.TestComparableItemBuilder;
 
 public class TestCiderVdjDataBuilder
@@ -24,17 +24,8 @@ public class TestCiderVdjDataBuilder
 
     private CiderVdjData build()
     {
-        return new CiderVdjData(ImmutableCdr3Sequence.builder()
-                .cdr3Seq(cdr3Seq)
-                .locus(locus)
-                .filter(filter)
-                .cdr3AA("")
-                .blastnStatus("")
-                .minHighQualBaseReads(-1)
-                .assignedReads(-1)
-                .inFrame(true)
-                .containsStop(false)
-                .build(),
+        return new CiderVdjData(
+                new Cdr3Sequence(cdr3Seq, "", locus, filter, "", -1, -1, true, false),
                 new CiderVdjComparer(null, Collections.emptyMap()).fieldsList());
     }
 }

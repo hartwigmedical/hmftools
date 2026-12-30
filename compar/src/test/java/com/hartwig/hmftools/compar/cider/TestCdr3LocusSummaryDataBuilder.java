@@ -3,7 +3,7 @@ package com.hartwig.hmftools.compar.cider;
 import java.util.Collections;
 import java.util.function.Consumer;
 
-import com.hartwig.hmftools.common.cider.ImmutableCdr3LocusSummary;
+import com.hartwig.hmftools.common.cider.Cdr3LocusSummary;
 import com.hartwig.hmftools.compar.TestComparableItemBuilder;
 
 public class TestCdr3LocusSummaryDataBuilder
@@ -26,14 +26,8 @@ public class TestCdr3LocusSummaryDataBuilder
 
     private Cdr3LocusSummaryData build()
     {
-        return new Cdr3LocusSummaryData(ImmutableCdr3LocusSummary.builder()
-                .locus(locus)
-                .passSequences(passSequenceCount)
-                .readsUsed(-1)
-                .readsTotal(-1)
-                .downSampled(false)
-                .sequences(-1)
-                .build(),
+        return new Cdr3LocusSummaryData(
+                new Cdr3LocusSummary(locus, -1, -1, false, -1, passSequenceCount),
                 new Cdr3LocusSummaryComparer(null, Collections.emptyMap()).fieldsList());
     }
 }
