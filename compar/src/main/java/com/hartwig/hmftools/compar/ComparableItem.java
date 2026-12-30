@@ -20,6 +20,8 @@ import com.hartwig.hmftools.compar.common.field.IntFieldValue;
 import com.hartwig.hmftools.compar.common.field.LongFieldValue;
 import com.hartwig.hmftools.compar.common.field.StringFieldValue;
 
+import org.jetbrains.annotations.Nullable;
+
 public abstract class ComparableItem
 {
     protected final Map<String,FieldValue> mValues;
@@ -75,7 +77,7 @@ public abstract class ComparableItem
         mValues.put(fieldName, new BoolFieldValue(findField(fieldName, fields), value));
     }
 
-    public void addStringValue(final String fieldName, final String value, final List<FieldInfo> fields)
+    public void addStringValue(final String fieldName, @Nullable final String value, final List<FieldInfo> fields)
     {
         mValues.put(fieldName, new StringFieldValue(findField(fieldName, fields), value));
     }

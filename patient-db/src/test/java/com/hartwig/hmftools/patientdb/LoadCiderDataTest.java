@@ -20,7 +20,7 @@ public class LoadCiderDataTest extends DatabaseTestBase
     public void canWriteCdr3Sequence()
     {
         Cdr3Sequence sequence = new Cdr3Sequence(
-                "CCT", "P", "IGL", "NO_VDJ_ALIGNMENT;MIN_LENGTH", "NO_VDJ_ALIGNMENT", 1, 2, true, false);
+                "CCT", "P", "IGL", "NO_VDJ_ALIGNMENT;MIN_LENGTH", "NO_VDJ_ALIGNMENT", 1, 2, true, false, null, null, null, null);
 
         databaseAccess.writeCdr3Sequences(TEST_SAMPLE_ID, List.of(sequence));
         List<Cdr3sequenceRecord> records = fetchTable(Tables.CDR3SEQUENCE, Cdr3sequenceRecord.class);

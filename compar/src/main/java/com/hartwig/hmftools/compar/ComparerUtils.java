@@ -15,7 +15,7 @@ import java.util.Map;
 import com.google.common.collect.Lists;
 import com.hartwig.hmftools.compar.chord.ChordComparer;
 import com.hartwig.hmftools.compar.cider.Cdr3LocusSummaryComparer;
-import com.hartwig.hmftools.compar.cider.CiderVdjComparer;
+import com.hartwig.hmftools.compar.cider.Cdr3SequenceComparer;
 import com.hartwig.hmftools.compar.common.CategoryType;
 import com.hartwig.hmftools.compar.common.MatchLevel;
 import com.hartwig.hmftools.compar.common.field.FieldCheck;
@@ -172,7 +172,7 @@ public final class ComparerUtils
                 return new SnpGenotypeComparer(config, categoryFieldOverrides);
 
             case CDR3_SEQUENCE:
-                return new CiderVdjComparer(config, categoryFieldOverrides);
+                return new Cdr3SequenceComparer(config, categoryFieldOverrides);
 
             case CDR3_LOCUS_SUMMARY:
                 return new Cdr3LocusSummaryComparer(config, categoryFieldOverrides);

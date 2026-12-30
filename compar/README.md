@@ -632,10 +632,18 @@ Data key: SampleId, Chromosome, Position, Ref
 ### CDR3 Sequence (Cider)
 Data key: SampleId, Cdr3AA, Cdr3Seq
 
-| Field  | Match Type & Thresholds |
-|--------|-------------------------|
-| Filter | Exact                   |
-| Locus  | Exact                   |
+| Field                | Match Type & Thresholds |
+|----------------------|-------------------------|
+| Filter               | Exact                   |
+| Locus                | Exact                   |
+| AssignedReads        | Exact                   |
+| MinHighQualBaseReads | Exact                   |
+| VGene                | Exact                   |
+| DGene                | Exact                   |
+| JGene                | Exact                   |
+| SHMStatus            | Exact                   |
+
+At REPORTABLE, only sequences with filter PASS are compared. Rows with the DUPLICATE filter are never compared.
 
 ### CDR3 Locus Summary (Cider)
 Data key: SampleId, Locus

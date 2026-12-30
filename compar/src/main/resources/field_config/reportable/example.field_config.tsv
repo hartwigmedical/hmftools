@@ -127,6 +127,12 @@ SNP_GENOTYPE	Genotype	true	none	none
 SNP_GENOTYPE	VcfSampleId	true	none	none
 CDR3_SEQUENCE	Filter	true	none	none
 CDR3_SEQUENCE	Locus	true	none	none
+CDR3_SEQUENCE	AssignedReads	true	none	none
+CDR3_SEQUENCE	MinHighQualBaseReads	true	none	none
+CDR3_SEQUENCE	VGene	true	none	none
+CDR3_SEQUENCE	DGene	true	none	none
+CDR3_SEQUENCE	JGene	true	none	none
+CDR3_SEQUENCE	SHMStatus	true	none	none
 CDR3_LOCUS_SUMMARY	PassSequences	true	none	5.0%
 TELOMERE_LENGTH	TelomereLength	true	none	5.0%
 V_CHORD	BreastCancerHrdScore	true	0.1	none

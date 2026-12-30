@@ -90,7 +90,11 @@ public class CiderDAO
                     record.get(CDR3SEQUENCE.MINHIGHQUALBASEREADS),
                     record.get(CDR3SEQUENCE.ASSIGNEDREADS),
                     DatabaseUtil.byteToBoolean(record.get(CDR3SEQUENCE.INFRAME)),
-                    DatabaseUtil.byteToBoolean(record.get(CDR3SEQUENCE.CONTAINSSTOP))));
+                    DatabaseUtil.byteToBoolean(record.get(CDR3SEQUENCE.CONTAINSSTOP)),
+                    null,
+                    null,
+                    null,
+                    null));
         }
         return result;
     }

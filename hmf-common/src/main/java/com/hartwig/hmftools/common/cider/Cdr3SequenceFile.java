@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.stream.Collectors;
 
+import com.google.common.base.Strings;
 import com.hartwig.hmftools.common.utils.file.DelimFileReader;
 
 public class Cdr3SequenceFile
@@ -19,7 +20,11 @@ public class Cdr3SequenceFile
         minHighQualBaseReads,
         assignedReads,
         inFrame,
-        containsStop
+        containsStop,
+        vGene,
+        dGene,
+        jGene,
+        SHMStatus
     }
 
     private static final String OLD_BLASTN_STATUS_COLUMN_NAME = "blastnStatus";
@@ -34,11 +39,12 @@ public class Cdr3SequenceFile
     {
         try(DelimFileReader reader = new DelimFileReader(filename))
         {
-            return reader.stream().map(row -> readRow(row)).collect(Collectors.toList());
+            boolean hasShmStatus = reader.hasColumn(Column.SHMStatus);
+            return reader.stream().map(row -> readRow(row, hasShmStatus)).collect(Collectors.toList());
         }
     }
 
-    private static Cdr3Sequence readRow(final DelimFileReader.Row row)
+    private static Cdr3Sequence readRow(final DelimFileReader.Row row, boolean hasShmStatus)
     {
         String blastnStatus;
         try
@@ -60,6 +66,10 @@ public class Cdr3SequenceFile
                 row.getInt(Column.minHighQualBaseReads),
                 row.getInt(Column.assignedReads),
                 Boolean.parseBoolean(row.get(Column.inFrame)),
-                Boolean.parseBoolean(row.get(Column.containsStop)));
+                Boolean.parseBoolean(row.get(Column.containsStop)),
+                Strings.emptyToNull(row.get(Column.vGene)),
+                Strings.emptyToNull(row.get(Column.dGene)),
+                Strings.emptyToNull(row.get(Column.jGene)),
+                hasShmStatus ? Strings.emptyToNull(row.get(Column.SHMStatus)) : null);
     }
 }
