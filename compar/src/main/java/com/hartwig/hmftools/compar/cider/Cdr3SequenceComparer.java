@@ -59,7 +59,7 @@ public class Cdr3SequenceComparer extends ItemComparer
         List<Cdr3Sequence> sequences;
         try
         {
-            sequences = Cdr3SequenceFile.read(Cdr3SequenceFile.generateFilename(fileSources.Cider, sampleId));
+            sequences = Cdr3SequenceFile.read(Cdr3SequenceFile.generateFilenameForReading(fileSources.Cider, sampleId));
         }
         catch(UncheckedIOException e)
         {

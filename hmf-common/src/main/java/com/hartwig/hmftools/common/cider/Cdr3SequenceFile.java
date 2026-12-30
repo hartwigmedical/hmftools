@@ -1,6 +1,10 @@
 package com.hartwig.hmftools.common.cider;
 
+import static com.hartwig.hmftools.common.utils.file.FileDelimiters.ZIP_EXTENSION;
+
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.stream.Collectors;
@@ -28,11 +32,27 @@ public class Cdr3SequenceFile
     }
 
     private static final String OLD_BLASTN_STATUS_COLUMN_NAME = "blastnStatus";
-    private static final String FILE_EXTENSION = ".cider.vdj.tsv.gz";
+    private static final String UNZIPPED_FILE_EXTENSION = ".cider.vdj.tsv";
+    private static final String FILE_EXTENSION = UNZIPPED_FILE_EXTENSION + ZIP_EXTENSION;
 
     public static String generateFilename(String basePath, String sample)
     {
         return basePath + File.separator + sample + FILE_EXTENSION;
+    }
+
+    public static String generateFilenameForReading(String basePath, String sample)
+    {
+        // For convenience, also allow reading the unzipped file.
+        String zippedFilename = generateFilename(basePath, sample);
+        String unzippedFilename = basePath + File.separator + sample + UNZIPPED_FILE_EXTENSION;
+        if(Files.exists(Paths.get(zippedFilename)) || !Files.exists(Paths.get(unzippedFilename)))
+        {
+            return zippedFilename;
+        }
+        else
+        {
+            return unzippedFilename;
+        }
     }
 
     public static List<Cdr3Sequence> read(final String filename)
