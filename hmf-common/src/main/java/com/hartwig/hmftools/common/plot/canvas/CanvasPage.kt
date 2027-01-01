@@ -11,7 +11,8 @@ import org.jetbrains.letsPlot.themes.theme
 class CanvasPage(
     val rootCell: CanvasCell,
     val pageWidth: Double,
-    val pageHeight: Double
+    val pageHeight: Double,
+    val margin: Double = 0.0
 )
 {
     companion object
@@ -51,19 +52,19 @@ class CanvasPage(
     private fun alignLayoutCell(layoutCell: CanvasCell): List<AlignedPlot>
     {
         val decorations: Decorations = layoutCell.decorations
-        val panelWidth: Double = pageWidth - decorations.left - decorations.right
-        val panelHeight: Double = pageHeight - decorations.top - decorations.bottom
+        val panelWidth: Double = pageWidth - 2 * margin - decorations.left - decorations.right
+        val panelHeight: Double = pageHeight - 2 * margin - decorations.top - decorations.bottom
         require(panelWidth > 0) { "page width($pageWidth) leaves no space for panels after decorations" }
         require(panelHeight > 0) { "page height($pageHeight) leaves no space for panels after decorations" }
 
         val layoutOuterBounds = DoubleRectangle(
-            xRange = DoubleSpan(0.0, pageWidth),
-            yRange = DoubleSpan(0.0, pageHeight)
+            xRange = DoubleSpan(margin, pageWidth - margin),
+            yRange = DoubleSpan(margin, pageHeight - margin)
         )
 
         val layoutPanelBounds = DoubleRectangle(
-            xRange = DoubleSpan(decorations.left, pageWidth - decorations.right),
-            yRange = DoubleSpan(decorations.top, pageHeight - decorations.bottom)
+            xRange = DoubleSpan(margin + decorations.left, pageWidth - margin - decorations.right),
+            yRange = DoubleSpan(margin + decorations.top, pageHeight - margin - decorations.bottom)
         )
 
         val alignedPlots: List<AlignedPlot> = layoutCell.alignTo(layoutOuterBounds, layoutPanelBounds)

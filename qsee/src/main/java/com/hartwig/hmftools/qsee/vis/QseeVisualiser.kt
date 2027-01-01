@@ -20,6 +20,8 @@ import com.hartwig.hmftools.qsee.vis.feature.GcBiasPlot
 import com.hartwig.hmftools.qsee.vis.feature.MissedGeneVariantPlot
 import com.hartwig.hmftools.qsee.vis.feature.MsIndelErrorPlot
 import com.hartwig.hmftools.qsee.vis.feature.SummaryTablePlot
+import com.hartwig.hmftools.common.plot.PageSizing
+import com.hartwig.hmftools.common.plot.PlotPdfWriter
 import com.hartwig.hmftools.common.plot.canvas.CanvasCell
 import com.hartwig.hmftools.common.plot.canvas.CanvasGrid
 import com.hartwig.hmftools.common.plot.canvas.CanvasPage
@@ -35,8 +37,6 @@ import org.jetbrains.letsPlot.intern.figure.SubPlotsFigure
 class QseeVisualiser(private val config: QseeVisualiserConfig)
 {
     private val isSinglePatient: Boolean = config.TumorIds.size <= 1 && config.ReferenceIds.size <= 1
-
-    private val pdfWriter: ReportPdfWriter = ReportPdfWriter(PAGE_WIDTH_INCHES, PAGE_HEIGHT_INCHES)
 
     fun run()
     {
@@ -77,7 +77,8 @@ class QseeVisualiser(private val config: QseeVisualiserConfig)
         val page2: Figure = createPage2(tumorId, visData)
         val pages: List<Figure> = listOf(page1, page2)
 
-        pdfWriter.write(pages, reportPath)
+        val pdfWriter = PlotPdfWriter(PageSizing.FitToPlot(pxPerInch = PX_PER_INCH))
+        pdfWriter.write(plots = pages, pdfPath = reportPath)
     }
 
     private fun createPage1(tumorId: String, visData: AnyFrame): SubPlotsFigure

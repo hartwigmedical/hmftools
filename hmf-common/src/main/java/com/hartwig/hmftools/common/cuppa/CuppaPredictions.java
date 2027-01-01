@@ -237,14 +237,17 @@ public class CuppaPredictions
         return new CuppaPredictions(sortPredictionEntries);
     }
 
+    public static final String VIS_DATA_FILE_ID = "cuppa.vis_data.tsv";
+    public static final String VIS_PDF_FILE_ID = "cuppa.vis.pdf";
+
     public static String generateVisDataTsvFilename(final String basePath, final String sample)
     {
-        return checkAddDirSeparator(basePath) + sample + ".cuppa.vis_data.tsv";
+        return checkAddDirSeparator(basePath) + sample + "." + VIS_DATA_FILE_ID;
     }
 
-    public static String generateVisPlotFilename(final String basePath, final String sample)
+    public static String generateVisPdfFilename(final String basePath, final String sample)
     {
-        return checkAddDirSeparator(basePath) + sample + ".cuppa.vis.png";
+        return checkAddDirSeparator(basePath) + sample + "." + VIS_PDF_FILE_ID;
     }
 
 }
